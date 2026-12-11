@@ -162,8 +162,8 @@
   function drawRoute() {
     routeLayer.clearLayers();
     if (!trail) return;
-    trail.legs.forEach((L, i) => {
-      const latlngs = L.pts.map((p) => [p.lat, p.lng]);
+    trail.legs.forEach((leg, i) => {
+      const latlngs = leg.pts.map((p) => [p.lat, p.lng]);
       const done = i < walk.leg;
       L.polyline([latlngs], { color: '#ffffff', weight: 9, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
       L.polyline([latlngs], { color: done ? '#8c9399' : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8a96', weight: 5.5, opacity: done ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
