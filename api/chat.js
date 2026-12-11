@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   try {
     if (mode === 'build') {
       const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}`;
-      const text = await geminiText(prompt, { jsonMode: true });
+      const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error('walk builder returned no JSON: ' + text.slice(0, 200));
       let j;
@@ -34,8 +34,8 @@ export default async function handler(req, res) {
     }
 
     const voiceRules = mode === 'voice'
-      ? 'This is a spoken conversation through headphones: answer in one to three short, natural spoken sentences. No lists, no headings, no links, no emoji.'
-      : 'Keep answers to 2–4 sentences unless asked for more. Plain text only, no markdown.';
+      ? 'This is a spoken conversation through headphones: answer in ONE or TWO short, natural spoken sentences (max 40 words). No lists, no headings, no links, no emoji. Be brief and fast.'
+      : 'Keep answers to 2–3 short sentences unless asked for more. Plain text only, no markdown. Be brief.';
 
     const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
@@ -48,7 +48,7 @@ If the visitor asks for a walk or route, append a fenced JSON block at the end l
 \`\`\`
 ${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
-    const raw = await geminiText(prompt);
+    const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 220 : 700 });
     const walk = extractWalk(raw);
     const text = stripWalkBlock(raw) || raw;
     return sendJson(res, 200, { text, set_walk: walk ? { title: walk.title, stops: walk.stops, br: walk.br || 'none' } : null });

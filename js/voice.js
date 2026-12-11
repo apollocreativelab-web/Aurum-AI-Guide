@@ -83,12 +83,16 @@
 
   async function speak(text, langCode) {
     if (!text) return;
-    // Try server TTS first (better voice, works on iPhone too)
+    // Try server TTS first (natural Gemini/ElevenLabs voice, works on iPhone too)
     try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
       const r = await fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang: langCode || 'en' })
+        body: JSON.stringify({ text, lang: langCode || 'en' }),
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (r.ok) {
         const blob = await r.blob();
         if (blob.size > 100) {

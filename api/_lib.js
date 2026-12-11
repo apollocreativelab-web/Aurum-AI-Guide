@@ -52,7 +52,8 @@ export async function readJson(req) {
 }
 
 // Minimal Gemini REST call (no SDK needed). Returns text.
-export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = null, jsonMode = false } = {}) {
+// Retries transient 503/429 (high demand) with backoff so voice turns don't hang.
+export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = null, jsonMode = false, maxTokens = 1024 } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not set');
   const parts = [{ text: prompt }];
@@ -63,16 +64,33 @@ export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = 
   }
   const body = {
     contents: [{ parts }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 4096 }
+    generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
   };
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  });
-  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text()).slice(0, 300));
-  const j = await r.json();
-  const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  return text.trim();
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (r.status === 503 || r.status === 429) {
+        lastErr = new Error('Gemini ' + r.status + ' (busy, retrying)');
+        await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+        continue;
+      }
+      if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text()).slice(0, 300));
+      const j = await r.json();
+      const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      return text.trim();
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 2) await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+    }
+  }
+  throw lastErr || new Error('Gemini failed');
 }
 
 // Map AI-invented stop ids (e.g. bath_abbey) back to real catalog ids (abbey).

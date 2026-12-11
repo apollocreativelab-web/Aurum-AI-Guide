@@ -229,7 +229,7 @@
   }
   function bumpSilence() {
     clearTimeout(silT);
-    silT = setTimeout(endTurn, 1200); // short pause = end of turn (hands-free)
+    silT = setTimeout(endTurn, 700); // short pause = end of turn (hands-free, fast like Gemini)
   }
   function endTurn() {
     clearTimeout(silT);
@@ -257,14 +257,18 @@
     const replyIdx = window.AurumUI?.pushMsg('g', '…');
     let text = '';
     try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: 'voice', message: q, lang: lang(),
           context: window.AurumUI?.context(),
           history: window.AurumUI?.recentHistory(8)
-        })
+        }),
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (r.ok) {
         const j = await r.json();
         text = j.text || '';

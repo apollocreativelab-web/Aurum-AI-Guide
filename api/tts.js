@@ -26,26 +26,29 @@ export default async function handler(req, res) {
     } catch (e) { /* fall through */ }
   }
 
-  // 2) Gemini TTS if key present
+  // 2) Gemini TTS if key present — natural neural voice (same family as Gemini Live)
   const gKey = process.env.GEMINI_API_KEY;
   if (gKey) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-preview-tts:generateContent?key=${gKey}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
-          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } }
-        })
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const b64 = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (b64) {
-          res.statusCode = 200; res.setHeader('Content-Type', 'audio/wav');
-          return res.end(Buffer.from(b64, 'base64'));
+    const voice = process.env.GEMINI_TTS_VOICE || 'Kore';
+    for (const model of ['gemini-3.8-flash-preview-tts', 'gemini-2.5-flash-preview-tts']) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${gKey}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
+          })
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const b64 = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (b64) {
+            res.statusCode = 200; res.setHeader('Content-Type', 'audio/wav');
+            return res.end(Buffer.from(b64, 'base64'));
+          }
         }
-      }
-    } catch (e) { /* fall through */ }
+      } catch (e) { /* try next model */ }
+    }
   }
 
   // 3) No server voice configured — client falls back to browser speechSynthesis
