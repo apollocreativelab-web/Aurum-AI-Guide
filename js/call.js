@@ -215,13 +215,15 @@
   // ---- Hands-free turn handling (called from voice.js) ----
   function onPartial(t) {
     if (!callActive) return;
-    // Barge-in: visitor talks over Aurum -> stop playback immediately, switch to listening
+    // Barge-in: visitor talks over Aurum -> stop playback immediately, switch to listening.
+    // Keep whatever they have said so far; it will be sent when they pause.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 2) {
       speakGen++; // invalidate the pending speakThen continuation
       window.AurumVoice.stopSpeaking();
       $('tWho').textContent = '';
       tState('listen', 'Listening… just talk');
       turnSent = false;
+      talkBusy = false;
     }
     partial = t;
     $('tHeard').textContent = (heard + ' ' + t).trim();
@@ -239,7 +241,7 @@
   }
   function endTurn() {
     clearTimeout(silT);
-    if (!callActive || turnSent) return;
+    if (!callActive || turnSent || talkBusy) return;
     const q = (heard + ' ' + partial).trim();
     if (!q) return;
     sendTurn(q);

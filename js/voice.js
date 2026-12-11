@@ -64,6 +64,8 @@
   // ---- Text-to-speech: server /api/tts (Gemini/ElevenLabs) else browser speechSynthesis ----
   let currentUtter = null;
   let speaking = false;
+  let currentAudio = null;
+  let speakGen = 0;
   const speakWaiters = [];
 
   function browserSpeak(text, langCode) {
@@ -83,6 +85,7 @@
 
   async function speak(text, langCode) {
     if (!text) return;
+    const gen = ++speakGen;
     // Try server TTS first (natural Gemini/ElevenLabs voice, works on iPhone too)
     try {
       const ctrl = new AbortController();
@@ -93,25 +96,31 @@
         signal: ctrl.signal
       });
       clearTimeout(timer);
+      if (gen !== speakGen) return; // interrupted while fetching voice
       if (r.ok) {
         const blob = await r.blob();
-        if (blob.size > 100) {
+        if (blob.size > 100 && gen === speakGen) {
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
+          currentAudio = audio;
           speaking = true;
           await new Promise((res) => {
-            audio.onended = () => { speaking = false; URL.revokeObjectURL(url); res(); };
-            audio.onerror = () => { speaking = false; URL.revokeObjectURL(url); res(); };
+            audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+            audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
             audio.play().catch(() => res());
           });
           return;
         }
       }
     } catch (e) { /* fall through to browser TTS */ }
+    if (gen !== speakGen) return;
     await browserSpeak(text, langCode || 'en');
   }
 
   function stopSpeaking() {
+    speakGen++; // invalidate any in-flight speak() so it cannot restart audio
+    try { if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } } catch (e) {}
+    currentAudio = null;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
     speaking = false;
     speakWaiters.splice(0).forEach((fn) => fn());
