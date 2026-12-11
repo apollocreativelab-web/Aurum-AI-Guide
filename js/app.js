@@ -404,6 +404,7 @@
   }
   $('photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
   $('camFab').addEventListener('click', () => $('photo').click());
+  $('locFab')?.addEventListener('click', () => M.centreOnMe());
   $('camG').addEventListener('click', () => $('photo').click());
 
   // ---- Mic buttons (chat / walk builder) ----

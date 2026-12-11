@@ -43,6 +43,8 @@
     icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
     interactive: false, zIndexOffset: 1000
   }).addTo(map);
+  // Accuracy circle around the blue dot (shows GPS precision)
+  const meCircle = L.circle([START.lat, START.lng], { radius: 30, color: '#2f7cf6', weight: 1, fillColor: '#2f7cf6', fillOpacity: 0.12, interactive: false }).addTo(map);
 
   let trail = null;
   let walk = { leg: 0, d: 0, run: false, last: 0 };
@@ -88,7 +90,10 @@
     }
   }
 
-  function moveMe() { meMarker.setLatLng([me.lat, me.lng]); }
+  function moveMe() {
+    meMarker.setLatLng([me.lat, me.lng]);
+    try { meCircle.setLatLng([me.lat, me.lng]); if (gpsAccuracy) meCircle.setRadius(Math.max(15, gpsAccuracy)); } catch (e) {}
+  }
 
   // ---- OSRM foot routing (free, no key) with straight-line fallback ----
   async function osrmLeg(from, to) {
@@ -228,7 +233,11 @@
     if (gpsWatch == null) {
       gpsWatch = navigator.geolocation.watchPosition(
         onGpsFix,
-        () => { useGps = false; gpsFixed = false; window.AurumUI?.updateLocLabel?.(); },
+        (err) => {
+          useGps = false; gpsFixed = false;
+          window.AurumUI?.updateLocLabel?.();
+          if (err && err.code === 1) window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Aurum');
+        },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
       );
     }
@@ -287,7 +296,12 @@
     set pendingBreak(v) { pendingBreak = v; },
     applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, moveMe,
     setFollow(v) { follow = v; },
-    centreOnMe() { map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16)); follow = !!walk.run; }
+    centreOnMe() {
+      startGps(); refreshPosition();
+      map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
+      follow = true;
+      if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
+    }
   };
 
   // Overview + locate buttons (zoom buttons are Leaflet's own)
