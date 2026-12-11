@@ -20,6 +20,15 @@
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
+  // ---- Keep screen awake while Aurum is open (Wake Lock API) ----
+  let wakeLock = null;
+  async function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* needs user gesture / low battery */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  document.addEventListener('pointerdown', keepAwake, { passive: true });
+
   // ---- Artwork (same SVG illustrations as demo, themed by CSS vars) ----
   function art(kind) {
     const b = 'var(--brand)', a = 'var(--accent)', g = 'var(--gold)';
