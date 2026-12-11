@@ -15,7 +15,9 @@ export default async function handler(req, res) {
     if (mode === 'build') {
       const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}`;
       const text = await geminiText(prompt, { jsonMode: true });
-      const j = JSON.parse(text.match(/\{[\s\S]*\}/)[0]);
+      const m = text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('walk builder returned no JSON: ' + text.slice(0, 200));
+      const j = JSON.parse(m[0]);
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
 
