@@ -75,6 +75,31 @@ export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = 
   return text.trim();
 }
 
+// Map AI-invented stop ids (e.g. bath_abbey) back to real catalog ids (abbey).
+const ID_ALIASES = {
+  parade_gardens: 'parade', bath_abbey: 'abbey', pulteney_bridge: 'pulteney',
+  royal_crescent: 'crescent', the_circus: 'circus', roman_baths: 'roman',
+  jane_austen_centre: 'austen', assembly_rooms: 'assembly', thermae_bath_spa: 'thermae',
+  guildhall_market: 'market', queen_square: 'queensq', theatre_royal: 'theatre',
+  royal_victoria_park: 'park', herschel_museum: 'herschel',
+  great_pulteney_street: 'pulteneyst', holburne_museum: 'holburne',
+  walcot_street: 'walcot', milsom_street: 'milsom'
+};
+export function normalizeStops(stops) {
+  const { S } = loadData();
+  const valid = new Set(S.map((s) => s.id));
+  const byName = {};
+  for (const s of S) byName[s.n.toLowerCase().replace(/^the /, '')] = s.id;
+  const out = [];
+  for (const raw of stops || []) {
+    let id = String(raw).trim().toLowerCase();
+    if (ID_ALIASES[id]) id = ID_ALIASES[id];
+    else if (!valid.has(id) && byName[id.replace(/_/g, ' ')]) id = byName[id.replace(/_/g, ' ')];
+    if (valid.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
 // Parse a set_walk tool call out of a chat reply if the model emitted JSON.
 // We instruct the model to append a fenced JSON block; this extracts it.
 export function extractWalk(text) {
@@ -83,6 +108,7 @@ export function extractWalk(text) {
   if (!m) return null;
   try {
     const j = JSON.parse(m[1]);
+    j.stops = normalizeStops(j.stops);
     if (Array.isArray(j.stops) && j.stops.length) return j;
   } catch (e) {}
   return null;

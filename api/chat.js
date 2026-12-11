@@ -1,6 +1,6 @@
 // POST /api/chat  { mode: 'chat'|'voice'|'build', message, lang, context, history }
 // Returns { text, set_walk? } — set_walk redraws the walk on the map.
-import { catalog, venues, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock } from './_lib.js';
+import { catalog, venues, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -29,6 +29,7 @@ export default async function handler(req, res) {
         if (!stops.length) throw e;
         j = { title: titleM ? titleM[1] : 'Your walk', intro: introM ? introM[1] : '', stops, br: brM ? brM[1] : null };
       }
+      j.stops = normalizeStops(j.stops);
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
 
