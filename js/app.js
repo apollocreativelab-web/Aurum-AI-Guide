@@ -72,6 +72,7 @@
   });
   function tab(w) {
     for (const x of ['T', 'G']) { $('tab' + x).setAttribute('aria-selected', x === w); $('pane' + x).hidden = x !== w; }
+    if (w === 'G') beginConversation(); // capture position once when chat opens
   }
   $('tabT').addEventListener('click', () => tab('T'));
   $('tabG').addEventListener('click', () => { tab('G'); expand(); });
@@ -309,21 +310,17 @@
     const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'Bath Spa station';
     return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos}`;
   }
-  // Always fetch the latest GPS fix right before sending a chat/voice message
+  // Position is captured ONCE when a conversation starts (call answered / chat
+  // opened) and reused for the whole conversation — not sent on every message.
+  let convoContext = null;
+  function beginConversation() {
+    convoContext = context();
+    try { M.refreshPosition(); } catch (e) {}
+    return convoContext;
+  }
   function freshContext() {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) { resolve(context()); return; }
-      let done = false;
-      const finish = () => { if (!done) { done = true; resolve(context()); } };
-      try {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => { M.refreshPosition(); setTimeout(finish, 50); },
-          finish,
-          { enableHighAccuracy: true, maximumAge: 0, timeout: 6000 }
-        );
-      } catch (e) { finish(); }
-      setTimeout(finish, 6500);
-    });
+    if (!convoContext) convoContext = context();
+    return Promise.resolve(convoContext);
   }
   function offline(q) {
     const s = S.find((s) => q.toLowerCase().includes(s.n.toLowerCase().replace(/^the /, '')));
@@ -453,7 +450,7 @@
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
-    expand, collapse, tab, pushMsg, setMsg, recentHistory, context, freshContext, offline, trCache,
+    expand, collapse, tab, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
     ask, build, local, updateLocLabel
   };
 

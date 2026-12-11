@@ -40,8 +40,7 @@ export default async function handler(req, res) {
     const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
 ${venues()}
-Landmarks you know (ids for walks):
-${catalog()}
+Landmarks (ids for walks): ${catalog().replace(/\n/g, '; ')}
 If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):
 \`\`\`json
 {"title":"Short walk name","stops":["id",...],"br":"wine"|"coffee"|"food"|"none"}

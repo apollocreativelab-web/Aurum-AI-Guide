@@ -125,6 +125,7 @@
 
   function startCall() {
     if (callActive) { showCall(false); return; }
+    window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
     $('tDemo').hidden = false; $('tDemo').textContent = 'Play a sample call';
     showCall(false); $('tSub').textContent = 'Calling…'; tState('think', '');
@@ -154,6 +155,7 @@
   async function answerCall() {
     const s = callStop;
     stopRing(); clearTimeout(ringTO);
+    window.AurumUI?.beginConversation?.(); // capture position once, at answer
     callActive = true;
     showCall(false); startTimer();
     $('tCont').hidden = false; $('tCont').textContent = contLabel();
