@@ -17,7 +17,18 @@ export default async function handler(req, res) {
       const text = await geminiText(prompt, { jsonMode: true });
       const m = text.match(/\{[\s\S]*\}/);
       if (!m) throw new Error('walk builder returned no JSON: ' + text.slice(0, 200));
-      const j = JSON.parse(m[0]);
+      let j;
+      try { j = JSON.parse(m[0]); }
+      catch (e) {
+        // Model sometimes truncates long JSON — salvage stops/br with regex
+        const stopsM = m[0].match(/"stops"\s*:\s*\[([^\]]*)\]/);
+        const stops = stopsM ? [...stopsM[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+        const titleM = m[0].match(/"title"\s*:\s*"([^"]+)"/);
+        const introM = m[0].match(/"intro"\s*:\s*"([^"]+)"/);
+        const brM = m[0].match(/"br"\s*:\s*"(wine|coffee|food)"/);
+        if (!stops.length) throw e;
+        j = { title: titleM ? titleM[1] : 'Your walk', intro: introM ? introM[1] : '', stops, br: brM ? brM[1] : null };
+      }
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
 
