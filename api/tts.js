@@ -1,5 +1,26 @@
-// POST /api/tts { text, lang } -> audio/mpeg (ElevenLabs if configured, else Gemini TTS, else 501 -> browser voice)
+// POST /api/tts { text, lang } -> audio (Edge TTS natural voice, free/no key; ElevenLabs if configured; Gemini TTS; else 501 -> browser voice)
 import { sendJson, readJson } from './_lib.js';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+
+const EDGE_VOICES = {
+  en: 'en-GB-SoniaNeural', de: 'de-DE-KatjaNeural', fr: 'fr-FR-DeniseNeural',
+  es: 'es-ES-ElviraNeural', it: 'it-IT-ElsaNeural', nl: 'nl-NL-FennaNeural',
+  pl: 'pl-PL-AgnieszkaNeural', zh: 'zh-CN-XiaoxiaoNeural', ja: 'ja-JP-NanamiNeural', ko: 'ko-KR-SunHiNeural'
+};
+
+async function edgeSpeak(text, lang) {
+  const voice = EDGE_VOICES[lang] || EDGE_VOICES.en;
+  const tts = new MsEdgeTTS();
+  try {
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(text);
+    const chunks = [];
+    for await (const c of audioStream) chunks.push(c);
+    return Buffer.concat(chunks);
+  } finally {
+    try { tts.close(); } catch (e) {}
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -8,7 +29,16 @@ export default async function handler(req, res) {
   const text = (body.text || '').slice(0, 1200);
   if (!text) return sendJson(res, 400, { error: 'text required' });
 
-  // 1) ElevenLabs (best voices) if keys present
+  // 1) Edge TTS — natural neural voices, free, no key, fast (~1s)
+  try {
+    const buf = await edgeSpeak(text, body.lang || 'en');
+    if (buf && buf.length > 100) {
+      res.statusCode = 200; res.setHeader('Content-Type', 'audio/mpeg');
+      return res.end(buf);
+    }
+  } catch (e) { /* fall through */ }
+
+  // 2) ElevenLabs (most natural) if keys present — short answers keep character use low
   const elKey = process.env.ELEVENLABS_API_KEY;
   const elVoice = process.env.ELEVENLABS_VOICE_ID;
   if (elKey && elVoice) {
@@ -26,7 +56,7 @@ export default async function handler(req, res) {
     } catch (e) { /* fall through */ }
   }
 
-  // 2) Gemini TTS if key present — natural neural voice (same family as Gemini Live)
+  // 3) Gemini TTS if key present — natural neural voice (same family as Gemini Live)
   const gKey = process.env.GEMINI_API_KEY;
   if (gKey) {
     const voice = process.env.GEMINI_TTS_VOICE || 'Kore';
@@ -51,6 +81,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // 3) No server voice configured — client falls back to browser speechSynthesis
+  // 4) No server voice available — client falls back to browser speechSynthesis
   return sendJson(res, 501, { error: 'no tts configured' });
 }
