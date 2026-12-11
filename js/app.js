@@ -275,11 +275,46 @@
   function pushMsg(r, t, img) { msgs.push({ r, t, img }); renderMsgs(); return msgs.length - 1; }
   function setMsg(i, t) { if (msgs[i]) { msgs[i].t = t; renderMsgs(); } }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
+  function nearestPlaces() {
+    const here = M.me;
+    const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4)
+      .map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ');
+    const vs = V.map((v) => ({ n: v.n, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 2)
+      .map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
+    return { ls, vs };
+  }
+  function updateLocLabel() {
+    const el = $('locLabel'); if (!el) return;
+    if (!M.gpsFixed) { el.textContent = '📍 Locating you… (allow Location for accurate answers)'; return; }
+    const { ls } = nearestPlaces();
+    const acc = M.gpsAccuracy != null ? ` · GPS ±${Math.round(M.gpsAccuracy)} m` : '';
+    el.textContent = `📍 You are near: ${ls}${acc}`;
+  }
   function context() {
-    if (!M.trail) return 'No walk selected.';
+    const { ls, vs } = nearestPlaces();
+    const pos = M.gpsFixed
+      ? `Visitor's LIVE GPS position: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)} (accuracy ±${M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : '?'} m). Nearest landmarks: ${ls}. Nearest sample venues: ${vs}. Use this position to answer where the visitor is and what is nearby — do not assume they are at the walk start.`
+      : `Visitor position unknown (GPS not yet fixed; last known ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}). Nearest landmarks to last known position: ${ls}.`;
+    if (!M.trail) return `No walk selected. ${pos}`;
     const nx = M.walk.leg < M.trail.stops.length ? byId[M.trail.stops[M.walk.leg]].n : 'none (walk finished)';
     const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'Bath Spa station';
-    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. Visitor position: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}.`;
+    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos}`;
+  }
+  // Always fetch the latest GPS fix right before sending a chat/voice message
+  function freshContext() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) { resolve(context()); return; }
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(context()); } };
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { M.refreshPosition(); setTimeout(finish, 50); },
+          finish,
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 6000 }
+        );
+      } catch (e) { finish(); }
+      setTimeout(finish, 6500);
+    });
   }
   function offline(q) {
     const s = S.find((s) => q.toLowerCase().includes(s.n.toLowerCase().replace(/^the /, '')));
@@ -299,9 +334,10 @@
     const idx = pushMsg('g', '…');
     let text = '';
     try {
+      const ctx = await freshContext();
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: context(), history: recentHistory(8) })
+        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(8) })
       });
       if (r.ok) {
         const j = await r.json();
@@ -407,13 +443,15 @@
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
-    expand, collapse, tab, pushMsg, setMsg, recentHistory, context, offline, trCache,
-    ask, build, local
+    expand, collapse, tab, pushMsg, setMsg, recentHistory, context, freshContext, offline, trCache,
+    ask, build, local, updateLocLabel
   };
 
   // ---- Start ----
   applyPrefs();
   renderMsgs();
+  updateLocLabel();
+  M.startGps(); // continuous GPS so chat/voice always know the latest position
   layout();
   M.applyTrail(PRE[0], true).then(() => { M.drawPins(); });
   M.drawPins();

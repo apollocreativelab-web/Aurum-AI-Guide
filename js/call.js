@@ -259,11 +259,12 @@
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 30000);
+      const ctx = window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context();
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: 'voice', message: q, lang: lang(),
-          context: window.AurumUI?.context(),
+          context: ctx,
           history: window.AurumUI?.recentHistory(8)
         }),
         signal: ctrl.signal

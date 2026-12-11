@@ -203,28 +203,41 @@
     requestAnimationFrame(step);
   }
 
+  let gpsAccuracy = null;
+  let gpsFixed = false;
+  function onGpsFix(pos) {
+    me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    gpsAccuracy = pos.coords.accuracy;
+    gpsFixed = true;
+    moveMe();
+    if (follow) map.panTo([me.lat, me.lng]);
+    window.AurumUI?.updateLocLabel?.();
+    // Arrival: within 35 m of next stop
+    if (trail && walk.run && walk.leg < trail.stops.length) {
+      const nx = byId[trail.stops[walk.leg]];
+      if (dist(me, nx) < 35) {
+        walk.run = false; walk.leg++;
+        drawRoute(); drawPins();
+        window.AurumUI?.arrive(walk.leg - 1);
+      }
+    }
+  }
   function startGps() {
     if (!navigator.geolocation) return false;
     useGps = true;
-    gpsWatch = navigator.geolocation.watchPosition(
-      (pos) => {
-        me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        moveMe();
-        if (follow) map.panTo([me.lat, me.lng]);
-        // Arrival: within 35 m of next stop
-        if (trail && walk.run && walk.leg < trail.stops.length) {
-          const nx = byId[trail.stops[walk.leg]];
-          if (dist(me, nx) < 35) {
-            walk.run = false; walk.leg++;
-            drawRoute(); drawPins();
-            window.AurumUI?.arrive(walk.leg - 1);
-          }
-        }
-      },
-      () => { useGps = false; },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
-    );
+    if (gpsWatch == null) {
+      gpsWatch = navigator.geolocation.watchPosition(
+        onGpsFix,
+        () => { useGps = false; gpsFixed = false; window.AurumUI?.updateLocLabel?.(); },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+      );
+    }
     return true;
+  }
+  // One-shot fix for chat context (does not start a walk)
+  function refreshPosition() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(onGpsFix, () => {}, { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 });
   }
   function stopGps() {
     if (gpsWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatch);
@@ -266,6 +279,10 @@
     get trail() { return trail; },
     get walk() { return walk; },
     get me() { return me; },
+    get gpsFixed() { return gpsFixed; },
+    get gpsAccuracy() { return gpsAccuracy; },
+    get useGps() { return useGps; },
+    startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
     applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, moveMe,
