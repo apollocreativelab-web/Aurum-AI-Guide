@@ -34,8 +34,8 @@ export default async function handler(req, res) {
     }
 
     const voiceRules = mode === 'voice'
-      ? 'This is a spoken conversation through headphones: answer in ONE or TWO short, natural spoken sentences (max 40 words). No lists, no headings, no links, no emoji. Be brief and fast.'
-      : 'Keep answers to 2–3 short sentences unless asked for more. Plain text only, no markdown. Be brief.';
+      ? 'This is a spoken conversation through headphones: answer in 2–4 natural spoken sentences (about 50–80 words) — enough detail to be interesting, still easy to listen to. No lists, no headings, no links, no emoji.'
+      : 'Keep answers to 3–5 short sentences unless asked for more. Plain text only, no markdown.';
 
     const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
@@ -47,7 +47,7 @@ If the visitor asks for a walk or route, append a fenced JSON block at the end l
 \`\`\`
 ${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
-    const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 220 : 700 });
+    const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900 });
     const walk = extractWalk(raw);
     const text = stripWalkBlock(raw) || raw;
     return sendJson(res, 200, { text, set_walk: walk ? { title: walk.title, stops: walk.stops, br: walk.br || 'none' } : null });

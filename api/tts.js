@@ -22,6 +22,26 @@ async function edgeSpeak(text, lang) {
   }
 }
 
+// Stream Edge TTS audio to the client as it is generated (first sound in <1s)
+async function edgeStream(res, text, lang) {
+  const voice = EDGE_VOICES[lang] || EDGE_VOICES.en;
+  const tts = new MsEdgeTTS();
+  try {
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(text);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Transfer-Encoding', 'chunked');
+    for await (const c of audioStream) res.write(c);
+    res.end();
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    try { tts.close(); } catch (e) {}
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
   let body;
@@ -29,14 +49,8 @@ export default async function handler(req, res) {
   const text = (body.text || '').slice(0, 1200);
   if (!text) return sendJson(res, 400, { error: 'text required' });
 
-  // 1) Edge TTS — natural neural voices, free, no key, fast (~1s)
-  try {
-    const buf = await edgeSpeak(text, body.lang || 'en');
-    if (buf && buf.length > 100) {
-      res.statusCode = 200; res.setHeader('Content-Type', 'audio/mpeg');
-      return res.end(buf);
-    }
-  } catch (e) { /* fall through */ }
+  // 1) Edge TTS streamed — natural neural voices, free, no key, first sound <1s
+  if (await edgeStream(res, text, body.lang || 'en')) return;
 
   // 2) ElevenLabs (most natural) if keys present — short answers keep character use low
   const elKey = process.env.ELEVENLABS_API_KEY;

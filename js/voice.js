@@ -96,7 +96,7 @@
   async function speak(text, langCode) {
     if (!text) return;
     const gen = ++speakGen;
-    // Try server TTS first (natural Gemini/ElevenLabs voice, works on iPhone too)
+    // Server TTS streamed: audio starts playing as soon as the first chunk arrives
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 20000);
@@ -107,20 +107,18 @@
       });
       clearTimeout(timer);
       if (gen !== speakGen) return; // interrupted while fetching voice
-      if (r.ok) {
-        const blob = await r.blob();
-        if (blob.size > 100 && gen === speakGen) {
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          currentAudio = audio;
-          speaking = true;
-          await new Promise((res) => {
-            audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
-            audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
-            audio.play().catch(() => res());
-          });
-          return;
-        }
+      if (r.ok && r.body) {
+        const url = URL.createObjectURL(await r.blob());
+        if (gen !== speakGen) { URL.revokeObjectURL(url); return; }
+        const audio = new Audio(url);
+        currentAudio = audio;
+        speaking = true;
+        await new Promise((res) => {
+          audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+          audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+          audio.play().catch(() => res());
+        });
+        return;
       }
     } catch (e) { /* fall through to browser TTS */ }
     if (gen !== speakGen) return;
