@@ -66,20 +66,23 @@
   function resetCall() {
     heard = ''; partial = '';
     $('tWho').textContent = ''; $('tHeard').textContent = ''; $('tReply').textContent = '';
-    $('tForm').hidden = true; $('tCont').hidden = true;
+    $('tCont').hidden = true;
   }
   function showCall(ringing) {
     $('ringCtl').hidden = !ringing; $('callCtl').hidden = ringing; $('callPill').hidden = true;
     window.AurumUI?.openModal('talk');
   }
 
+  let speakGen = 0;
   async function speakThen(text) {
     if (!callActive) return;
+    const gen = ++speakGen;
     $('tWho').textContent = 'AURUM'; $('tHeard').textContent = ''; $('tReply').textContent = text;
-    tState('speak', 'Aurum is speaking…');
-    // Keep mic open during speech for barge-in (visitor can interrupt)
+    tState('speak', 'Aurum is speaking… you can interrupt');
+    // Mic stays open during speech so the visitor can barge in (Gemini-style)
+    if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
     await window.AurumVoice.speak(text, lang());
-    if (!callActive) return;
+    if (!callActive || gen !== speakGen) return; // interrupted — visitor turn already handled
     yourTurn();
   }
 
@@ -91,8 +94,7 @@
       tState('listen', 'Listening… just talk');
       window.AurumVoice.startListening();
     } else {
-      $('tForm').hidden = false;
-      tState('type', 'Your turn: type your question');
+      tState('listen', 'Listening? just talk');
     }
   }
 
@@ -213,9 +215,13 @@
   // ---- Hands-free turn handling (called from voice.js) ----
   function onPartial(t) {
     if (!callActive) return;
-    // Barge-in: visitor starts talking while Aurum is speaking -> stop playback
+    // Barge-in: visitor talks over Aurum -> stop playback immediately, switch to listening
     if (window.AurumVoice.isSpeaking() && t.trim().length > 2) {
+      speakGen++; // invalidate the pending speakThen continuation
       window.AurumVoice.stopSpeaking();
+      $('tWho').textContent = '';
+      tState('listen', 'Listening… just talk');
+      turnSent = false;
     }
     partial = t;
     $('tHeard').textContent = (heard + ' ' + t).trim();
@@ -240,8 +246,7 @@
   }
   function onMicDenied() {
     if (!callActive) return;
-    $('tForm').hidden = false;
-    tState('type', 'Microphone not allowed — type instead');
+    tState('listen', 'Microphone not allowed — please allow the mic in browser settings');
   }
 
   async function sendTurn(q) {
@@ -308,7 +313,7 @@
   async function playDemo() {
     const run = ++demoRun;
     window.AurumVoice.stopSpeaking(); window.AurumVoice.stopListening();
-    $('tForm').hidden = true; $('tDemo').hidden = true;
+    $('tDemo').hidden = true;
     for (const [who, text] of SCRIPT) {
       if (run !== demoRun) return;
       if (who === 'v') {
@@ -327,7 +332,7 @@
     if (run !== demoRun) return;
     $('tWho').textContent = ''; $('tDemo').hidden = false; $('tDemo').textContent = 'Play it again';
     if (window.AurumVoice.hasSTT) { tState('idle', 'Now try it yourself: just talk'); window.AurumVoice.startListening(); }
-    else { $('tForm').hidden = false; tState('type', 'Now try it yourself'); }
+    else { tState('listen', 'Now try it yourself: just talk'); }
   }
 
   // ---- Wire up ----
@@ -336,22 +341,11 @@
     if (st === 'listen') { endTurn(); return; }
     if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
     if (st === 'think') return;
-    if (!window.AurumVoice.hasSTT) { $('tIn').focus(); return; }
+    if (!window.AurumVoice.hasSTT) { tState('listen', 'Voice input is not supported in this browser'); return; }
     yourTurn();
   });
   $('tEnd')?.addEventListener('click', closeTalk);
-  $('tForm')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const q = $('tIn').value.trim(); if (!q || talkBusy) return;
-    $('tIn').value = ''; $('tIn').blur();
-    window.AurumVoice.stopSpeaking();
-    turnSent = false; sendTurn(q);
-  });
   $('tDemo')?.addEventListener('click', playDemo);
-  $('tType')?.addEventListener('click', () => {
-    const f = $('tForm'); f.hidden = !f.hidden;
-    if (!f.hidden) { window.AurumVoice.stopSpeaking(); $('tIn').focus(); }
-  });
   $('talk')?.addEventListener('click', (e) => { if (e.target.id === 'talk' && $('talk').dataset.state !== 'ringing') minimise(); });
   $('tMin')?.addEventListener('click', minimise);
   $('callPill')?.addEventListener('click', () => { $('callPill').hidden = true; window.AurumUI?.openModal('talk'); });
