@@ -63,7 +63,7 @@ export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = 
   }
   const body = {
     contents: [{ parts }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+    generationConfig: { temperature: 0.7, maxOutputTokens: 4096 }
   };
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
