@@ -52,7 +52,7 @@ export async function readJson(req) {
 }
 
 // Minimal Gemini REST call (no SDK needed). Returns text.
-export async function geminiText(prompt, { model = 'gemini-2.0-flash', images = null, jsonMode = false } = {}) {
+export async function geminiText(prompt, { model = 'gemini-3.8-flash', images = null, jsonMode = false } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not set');
   const parts = [{ text: prompt }];

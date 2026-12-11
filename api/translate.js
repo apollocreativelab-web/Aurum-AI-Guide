@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   try {
     const out = await geminiText(
       `Translate this short tourist-guide story about ${name} in Bath into ${langName(lang)}. Keep names of places in their usual form. Reply with the translation only.\n\n${text}`,
-      { model: 'gemini-2.0-flash' }
+      { model: 'gemini-3.8-flash' }
     );
     return sendJson(res, 200, { text: out });
   } catch (e) {
