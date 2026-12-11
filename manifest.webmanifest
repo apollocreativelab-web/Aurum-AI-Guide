@@ -1,0 +1,17 @@
+{
+  "name": "Aurum — AI guide to Bath",
+  "short_name": "Aurum",
+  "description": "Walking-tour guide to Bath with AI guide, calls at stops, chat, photo questions and read-aloud stories.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#13414a",
+  "theme_color": "#13414a",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

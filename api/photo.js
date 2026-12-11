@@ -1,0 +1,63 @@
+// POST /api/photo  multipart: image (jpeg), question, lang, near
+// Returns { text }
+import { stories, langName, sendJson, geminiText } from './_lib.js';
+
+export const config = { api: { bodyParser: false } };
+
+async function readMultipart(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const buf = Buffer.concat(chunks);
+  const ct = req.headers['content-type'] || '';
+  const boundary = ct.split('boundary=')[1];
+  if (!boundary) throw new Error('no boundary');
+  const parts = {};
+  const sep = Buffer.from('--' + boundary);
+  let start = buf.indexOf(sep);
+  while (start !== -1) {
+    let end = buf.indexOf(sep, start + sep.length);
+    if (end === -1) break;
+    const part = buf.subarray(start + sep.length, end);
+    const headerEnd = part.indexOf('\r\n\r\n');
+    if (headerEnd !== -1) {
+      const headers = part.subarray(0, headerEnd).toString('utf8');
+      const data = part.subarray(headerEnd + 4, part.length - 2); // strip trailing CRLF
+      const nameMatch = headers.match(/name="([^"]+)"/);
+      const fileMatch = headers.match(/filename="([^"]*)"/);
+      const typeMatch = headers.match(/Content-Type:\s*([^\r\n]+)/i);
+      if (nameMatch) {
+        const name = nameMatch[1];
+        if (fileMatch && fileMatch[1]) parts[name] = { data: Buffer.from(data), mime: (typeMatch && typeMatch[1].trim()) || 'image/jpeg' };
+        else parts[name] = data.toString('utf8');
+      }
+    }
+    start = end;
+  }
+  return parts;
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  try {
+    const parts = await readMultipart(req);
+    const img = parts.image;
+    if (!img) return sendJson(res, 400, { error: 'image required' });
+    const q = parts.question || 'What is this?';
+    const lang = parts.lang || 'en';
+    const near = parts.near || '';
+    const prompt = `You are Aurum, a warm, knowledgeable walking guide for visitors to Bath, UK. Many visitors are older or from abroad: use clear, simple language. Plain text, no markdown. Reply in ${langName(lang)}.
+The visitor has just taken this photo and asks: "${q}"
+${near}
+Work out what the photo shows: a landmark, a building or architectural detail, a carving or plaque, a shop, a café, a pub or a restaurant, or something else. Use the visitor's position to help.
+- If it is a landmark or building, say what it is and share one or two memorable facts, then suggest what to look for.
+- If it is a café, pub or restaurant, describe what you can see (style, what it seems to serve, any menu or sign you can read). Never invent ratings, prices or opening hours. If it matches one of the sample partner venues listed, say so and note that it is a sample venue in this demo.
+- If you cannot tell for sure, say what it might be and how confident you are. Never guess a name as if it were certain.
+Keep it to 3–5 sentences.
+Known landmark stories you can draw on:
+${stories()}`;
+    const text = await geminiText(prompt, { images: [{ mime: img.mime, data: img.data.toString('base64') }] });
+    return sendJson(res, 200, { text });
+  } catch (e) {
+    return sendJson(res, 502, { error: String(e.message || e) });
+  }
+}

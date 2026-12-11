@@ -1,0 +1,279 @@
+/* Aurum map — Leaflet + CARTO Voyager (free) + OSRM foot routing + GPS/simulated walk */
+(function () {
+  'use strict';
+  const D = window.AURUM_DATA;
+  const S = D.S, V = D.V, START = D.START;
+  const byId = Object.fromEntries(S.map((s) => [s.id, s]));
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : m + ' min');
+  const km = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m');
+  const walkMin = (m) => m / 75; // ~4.5 km/h gentle pace for older visitors
+
+  function haversine(a, b) {
+    const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r;
+    const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(h));
+  }
+  function dist(a, b) { return haversine(a, b); }
+
+  // ---- Leaflet map ----
+  const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([51.3815, -2.3595], 15);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  const lightTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 20
+  });
+  const darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 20
+  });
+  function applyTileTheme() {
+    const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) { map.removeLayer(lightTiles); darkTiles.addTo(map); }
+    else { map.removeLayer(darkTiles); lightTiles.addTo(map); }
+  }
+  applyTileTheme();
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTileTheme);
+
+  const pinsLayer = L.layerGroup().addTo(map);
+  const routeLayer = L.layerGroup().addTo(map);
+  const meMarker = L.marker([START.lat, START.lng], {
+    icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
+    interactive: false, zIndexOffset: 1000
+  }).addTo(map);
+
+  let trail = null;
+  let walk = { leg: 0, d: 0, run: false, last: 0 };
+  let follow = false;
+  let pendingBreak = false;
+  let me = { lat: START.lat, lng: START.lng };
+  let gpsWatch = null;
+  let useGps = false;
+
+  const venueIcon = (k) => ({ coffee: '☕', wine: '🍷', food: '🍽' }[k] || '•');
+
+  function drawPins() {
+    pinsLayer.clearLayers();
+    const inTrail = trail ? new Set(trail.stops) : new Set();
+    for (const s of S) {
+      if (inTrail.has(s.id)) continue;
+      const m = L.marker([s.lat, s.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="pin-dot"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+      });
+      m.on('click', () => window.AurumUI?.openStop(s, false));
+      m.addTo(pinsLayer);
+    }
+    for (const v of V) {
+      const big = trail && trail.venue && trail.venue.id === v.id;
+      const m = L.marker([v.lat, v.lng], {
+        icon: L.divIcon({ className: '', html: `<div class="pin-venue">${venueIcon(v.k)}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
+        zIndexOffset: big ? 500 : 0
+      });
+      m.on('click', () => window.AurumUI?.openVenue(v, false));
+      m.addTo(pinsLayer);
+    }
+    if (trail) {
+      trail.stops.forEach((id, i) => {
+        const s = byId[id];
+        const done = i < walk.leg;
+        const m = L.marker([s.lat, s.lng], {
+          icon: L.divIcon({ className: '', html: `<div class="pin-num${done ? ' done' : ''}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          zIndexOffset: 600
+        });
+        m.on('click', () => window.AurumUI?.openStop(s, false));
+        m.addTo(pinsLayer);
+      });
+    }
+  }
+
+  function moveMe() { meMarker.setLatLng([me.lat, me.lng]); }
+
+  // ---- OSRM foot routing (free, no key) with straight-line fallback ----
+  async function osrmLeg(from, to) {
+    const url = `https://router.project-osrm.org/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('osrm ' + r.status);
+      const j = await r.json();
+      const route = j.routes && j.routes[0];
+      if (!route) throw new Error('no route');
+      const pts = route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
+      const cum = [0];
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) { len += dist(pts[i - 1], pts[i]); cum.push(len); }
+      return { pts, cum, len };
+    } catch (e) {
+      // Offline / OSRM down: straight line so the walk still works
+      const len = dist(from, to);
+      return { pts: [from, to], cum: [0, len], len };
+    }
+  }
+
+  function nnOrder(ids) {
+    const left = ids.slice(), out = [];
+    let cur = START;
+    while (left.length) {
+      left.sort((a, b) => dist(cur, byId[a]) - dist(cur, byId[b]));
+      const n = left.shift(); out.push(n); cur = byId[n];
+    }
+    return out;
+  }
+
+  async function applyTrail(t, quiet) {
+    let ids = [...new Set((t.stops || []).filter((i) => byId[i]))];
+    if (!ids.length) return false;
+    if (!t.fixed) ids = nnOrder(ids);
+    const br = ['wine', 'coffee', 'food'].includes(t.br) ? t.br : null;
+    let venue = null, brAfter = -1;
+    if (br) {
+      brAfter = br === 'wine' ? ids.length - 1 : (t.brAt != null ? Math.min(t.brAt, ids.length - 1) : Math.floor((ids.length - 1) / 2));
+      const at = byId[ids[brAfter]];
+      venue = V.filter((v) => v.k === br).sort((a, b) => dist(at, a) - dist(at, b))[0] || null;
+    }
+    const legs = [];
+    let cur = START, len = 0, mins = 0;
+    for (const i of ids) {
+      const L = await osrmLeg(cur, byId[i]);
+      legs.push(L); len += L.len; mins += walkMin(L.len) + byId[i].m; cur = byId[i];
+    }
+    if (venue) mins += 30;
+    const sf = ids.every((i) => byId[i].sf !== false);
+    trail = {
+      title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, legs, len,
+      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a
+    };
+    walk = { leg: 0, d: 0, run: false, last: 0 };
+    me = { lat: START.lat, lng: START.lng }; moveMe();
+    pendingBreak = false; follow = false;
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail();
+    fitTrail();
+    if (!quiet) window.AurumUI?.closeModal('story');
+    return true;
+  }
+
+  function drawRoute() {
+    routeLayer.clearLayers();
+    if (!trail) return;
+    trail.legs.forEach((L, i) => {
+      const latlngs = L.pts.map((p) => [p.lat, p.lng]);
+      const done = i < walk.leg;
+      L.polyline([latlngs], { color: '#ffffff', weight: 9, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+      L.polyline([latlngs], { color: done ? '#8c9399' : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8a96', weight: 5.5, opacity: done ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+    });
+  }
+
+  function fitTrail() {
+    if (!trail) return;
+    const pts = [[START.lat, START.lng], ...trail.stops.map((i) => [byId[i].lat, byId[i].lng])];
+    if (trail.venue) pts.push([trail.venue.lat, trail.venue.lng]);
+    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 320], maxZoom: 17 });
+  }
+
+  function posAt(L, d) {
+    let i = 1;
+    while (i < L.cum.length - 1 && L.cum[i] < d) i++;
+    const a = L.pts[i - 1], b = L.pts[i];
+    const seg = L.cum[i] - L.cum[i - 1] || 1;
+    const f = Math.min(1, Math.max(0, (d - L.cum[i - 1]) / seg));
+    return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f };
+  }
+
+  let lastStatus = 0;
+  function step(ts) {
+    if (!walk.run || useGps) return;
+    const L = trail.legs[walk.leg];
+    if (!L) return;
+    const dt = walk.last ? Math.min((ts - walk.last) / 1000, 0.1) : 0;
+    walk.last = ts;
+    walk.d += dt * 55; // simulated pace ~55 m/s demo speed (demo used same)
+    if (walk.d >= L.len) {
+      walk.d = 0; walk.leg++; walk.run = false; walk.last = 0;
+      const arrived = byId[trail.stops[walk.leg - 1]];
+      me = { lat: arrived.lat, lng: arrived.lng }; moveMe();
+      drawRoute(); drawPins();
+      window.AurumUI?.arrive(walk.leg - 1);
+      return;
+    }
+    me = posAt(L, walk.d); moveMe();
+    if (follow) map.panTo([me.lat, me.lng], { animate: false });
+    if (ts - lastStatus > 500) { lastStatus = ts; window.AurumUI?.status(); }
+    requestAnimationFrame(step);
+  }
+
+  function startGps() {
+    if (!navigator.geolocation) return false;
+    useGps = true;
+    gpsWatch = navigator.geolocation.watchPosition(
+      (pos) => {
+        me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        moveMe();
+        if (follow) map.panTo([me.lat, me.lng]);
+        // Arrival: within 35 m of next stop
+        if (trail && walk.run && walk.leg < trail.stops.length) {
+          const nx = byId[trail.stops[walk.leg]];
+          if (dist(me, nx) < 35) {
+            walk.run = false; walk.leg++;
+            drawRoute(); drawPins();
+            window.AurumUI?.arrive(walk.leg - 1);
+          }
+        }
+      },
+      () => { useGps = false; },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+    return true;
+  }
+  function stopGps() {
+    if (gpsWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch = null; useGps = false;
+  }
+
+  function toggleWalk() {
+    if (!trail) return;
+    if (walk.leg >= trail.stops.length) {
+      walk = { leg: 0, d: 0, run: false, last: 0 };
+      me = { lat: START.lat, lng: START.lng }; moveMe();
+      drawRoute(); drawPins(); window.AurumUI?.renderTrail();
+    }
+    walk.run = !walk.run; walk.last = 0;
+    if (walk.run) {
+      follow = true;
+      window.AurumUI?.collapse();
+      // Prefer real GPS; fall back to simulated walk along the route
+      if (!useGps) {
+        const started = startGps();
+        if (!started) useGps = false;
+      }
+      if (!useGps) requestAnimationFrame(step);
+      map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
+    }
+    window.AurumUI?.status();
+  }
+
+  function continueWalk() {
+    if (!trail || walk.leg >= trail.stops.length) return;
+    walk.run = true; walk.last = 0; follow = true;
+    window.AurumUI?.status();
+    if (!useGps) requestAnimationFrame(step);
+  }
+
+  // Expose
+  window.AurumMap = {
+    map, byId, S, V, START, dist, fmt, km, walkMin, esc,
+    get trail() { return trail; },
+    get walk() { return walk; },
+    get me() { return me; },
+    get pendingBreak() { return pendingBreak; },
+    set pendingBreak(v) { pendingBreak = v; },
+    applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, moveMe,
+    setFollow(v) { follow = v; },
+    centreOnMe() { map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16)); follow = !!walk.run; }
+  };
+
+  // Overview + locate buttons (zoom buttons are Leaflet's own)
+  document.addEventListener('DOMContentLoaded', () => {
+    $('overview')?.addEventListener('click', () => { follow = false; fitTrail(); });
+  });
+})();

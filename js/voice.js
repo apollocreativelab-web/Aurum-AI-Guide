@@ -1,0 +1,154 @@
+/* Aurum voice — hands-free Gemini-style loop + browser TTS/STT fallbacks.
+   Flow: listen (continuous) -> on final, send to AI -> speak reply -> listen again.
+   No button press between turns. Barge-in: speaking while Aurum talks stops TTS. */
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  // ---- Browser speech recognition (Chrome/Android best; Safari partial) ----
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  let recog = null;
+  let recogOn = false;
+  let recogWanted = false; // true while a hands-free session should keep listening
+
+  function ensureRecog() {
+    if (!SR || recog) return recog;
+    recog = new SR();
+    recog.continuous = true;
+    recog.interimResults = true;
+    recog.lang = (window.AurumStore?.lang || 'en') + (window.AurumStore?.lang === 'zh' ? '-CN' : '');
+    recog.onresult = (e) => {
+      let interim = '', finalText = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      if (window.AurumCall?.onPartial) window.AurumCall.onPartial(interim);
+      if (finalText.trim() && window.AurumCall?.onFinal) window.AurumCall.onFinal(finalText.trim());
+    };
+    recog.onend = () => {
+      recogOn = false;
+      // Auto-restart for hands-free conversation (Gemini-style)
+      if (recogWanted && window.AurumCall?.isActive?.()) {
+        try { recog.start(); recogOn = true; } catch (e) { /* already starting */ }
+      }
+    };
+    recog.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        recogWanted = false;
+        document.body.classList.remove('has-dict');
+        window.AurumCall?.onMicDenied?.();
+      }
+      // 'no-speech' / 'aborted' are normal in continuous mode — onend restarts
+    };
+    return recog;
+  }
+
+  function startListening() {
+    if (!SR) return false;
+    ensureRecog();
+    recogWanted = true;
+    try { recog.start(); recogOn = true; } catch (e) { /* already running */ }
+    return true;
+  }
+  function stopListening() {
+    recogWanted = false;
+    try { recog && recog.stop(); } catch (e) {}
+    recogOn = false;
+  }
+  function setLang(code) {
+    if (recog) recog.lang = code + (code === 'zh' ? '-CN' : '');
+  }
+
+  // ---- Text-to-speech: server /api/tts (Gemini/ElevenLabs) else browser speechSynthesis ----
+  let currentUtter = null;
+  let speaking = false;
+  const speakWaiters = [];
+
+  function browserSpeak(text, langCode) {
+    return new Promise((resolve) => {
+      if (!('speechSynthesis' in window)) { resolve(); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = langCode === 'zh' ? 'zh-CN' : langCode;
+      u.rate = 0.98;
+      currentUtter = u;
+      speaking = true;
+      u.onend = () => { speaking = false; resolve(); };
+      u.onerror = () => { speaking = false; resolve(); };
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  async function speak(text, langCode) {
+    if (!text) return;
+    // Try server TTS first (better voice, works on iPhone too)
+    try {
+      const r = await fetch('/api/tts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang: langCode || 'en' })
+      });
+      if (r.ok) {
+        const blob = await r.blob();
+        if (blob.size > 100) {
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          speaking = true;
+          await new Promise((res) => {
+            audio.onended = () => { speaking = false; URL.revokeObjectURL(url); res(); };
+            audio.onerror = () => { speaking = false; URL.revokeObjectURL(url); res(); };
+            audio.play().catch(() => res());
+          });
+          return;
+        }
+      }
+    } catch (e) { /* fall through to browser TTS */ }
+    await browserSpeak(text, langCode || 'en');
+  }
+
+  function stopSpeaking() {
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+    speaking = false;
+    speakWaiters.splice(0).forEach((fn) => fn());
+  }
+  function isSpeaking() { return speaking; }
+
+  // One-shot dictation for chat boxes / walk builder (non-call)
+  let dictTarget = null;
+  function dictateTo(inputEl, btnEl) {
+    if (!SR) return;
+    ensureRecog();
+    dictTarget = inputEl;
+    const wasOn = btnEl && btnEl.classList.contains('on');
+    if (wasOn) { try { recog.stop(); } catch (e) {} btnEl.classList.remove('on'); return; }
+    recogWanted = false; // one-shot: don't auto-restart into call loop
+    // Temporarily route finals to the input
+    const prevFinal = window.AurumCall?.onFinal;
+    recog.onresult = (e) => {
+      let finalText = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+      }
+      if (finalText.trim()) {
+        inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + finalText.trim();
+        btnEl && btnEl.classList.remove('on');
+        try { recog.stop(); } catch (err) {}
+      }
+    };
+    try { recog.start(); btnEl && btnEl.classList.add('on'); } catch (e) {}
+    setTimeout(() => { btnEl && btnEl.classList.remove('on'); }, 20000);
+  }
+
+  if (SR) document.body.classList.add('has-dict');
+  if ('speechSynthesis' in window) document.body.classList.add('has-tts');
+
+  window.AurumVoice = {
+    hasSTT: !!SR,
+    hasTTS: 'speechSynthesis' in window,
+    startListening, stopListening, setLang,
+    speak, stopSpeaking, isSpeaking,
+    dictateTo,
+    get listening() { return recogOn; }
+  };
+})();

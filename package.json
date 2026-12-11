@@ -1,0 +1,11 @@
+{
+  "name": "aurum-bath-guide",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aurum — AI walking-tour guide PWA for Bath",
+  "type": "module",
+  "scripts": {
+    "dev": "npx serve . -l 3000",
+    "start": "npx serve . -l 3000"
+  }
+}

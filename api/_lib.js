@@ -1,0 +1,92 @@
+// Shared server helpers for Aurum API functions (Vercel serverless).
+// Env vars (set in Vercel dashboard, never in code):
+//   GEMINI_API_KEY  — Google AI Studio key (free tier) — chat, walk builder, photo, translate
+//   ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID (optional) — nicer TTS; falls back to Gemini TTS, then browser voice
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+let cachedData = null;
+export function loadData() {
+  if (cachedData) return cachedData;
+  try {
+    const raw = readFileSync(join(process.cwd(), 'js', 'data.js'), 'utf8');
+    const json = raw.replace(/^\/\*[\s\S]*?\*\//, '').replace(/^window\.AURUM_DATA\s*=\s*/, '').replace(/;\s*$/, '');
+    cachedData = JSON.parse(json);
+  } catch (e) {
+    cachedData = { S: [], V: [] };
+  }
+  return cachedData;
+}
+
+export function catalog() {
+  const { S } = loadData();
+  return S.map((s) => `${s.id}: ${s.n} [${s.t.join(', ')}${s.sf === false ? ', not step-free inside' : ''}] ${s.m} min at stop`).join('\n');
+}
+export function venues() {
+  const { V } = loadData();
+  return V.map((v) => `${v.id}: ${v.n} (${v.k}) – ${v.d}`).join('\n');
+}
+export function stories() {
+  const { S } = loadData();
+  return S.map((s) => `${s.n}: ${s.s}`).join('\n');
+}
+
+export const LANG_NAMES = {
+  en: 'English', de: 'German (Deutsch)', fr: 'French (Français)', es: 'Spanish (Español)',
+  it: 'Italian (Italiano)', nl: 'Dutch (Nederlands)', pl: 'Polish (Polski)',
+  zh: 'Chinese (中文)', ja: 'Japanese (日本語)', ko: 'Korean (한국어)'
+};
+export function langName(code) { return LANG_NAMES[code] || 'English'; }
+
+export function sendJson(res, status, obj) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(obj));
+}
+
+export async function readJson(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : {};
+}
+
+// Minimal Gemini REST call (no SDK needed). Returns text.
+export async function geminiText(prompt, { model = 'gemini-2.0-flash', images = null, jsonMode = false } = {}) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY not set');
+  const parts = [{ text: prompt }];
+  if (images) {
+    for (const img of images) {
+      parts.push({ inline_data: { mime_type: img.mime, data: img.data } });
+    }
+  }
+  const body = {
+    contents: [{ parts }],
+    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+  };
+  if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text()).slice(0, 300));
+  const j = await r.json();
+  const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  return text.trim();
+}
+
+// Parse a set_walk tool call out of a chat reply if the model emitted JSON.
+// We instruct the model to append a fenced JSON block; this extracts it.
+export function extractWalk(text) {
+  if (!text) return null;
+  const m = text.match(/```json\s*(\{[\s\S]*?\})\s*```/) || text.match(/(\{"title"[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\})/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[1]);
+    if (Array.isArray(j.stops) && j.stops.length) return j;
+  } catch (e) {}
+  return null;
+}
+export function stripWalkBlock(text) {
+  return (text || '').replace(/```json\s*\{[\s\S]*?\}\s*```/g, '').trim();
+}

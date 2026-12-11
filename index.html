@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-style="modern">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aurum – AI guide to Bath</title>
+<meta name="description" content="Aurum is a walking-tour guide to Bath. Pick a ready-made walk or describe your own, follow it on a real street map, and talk to your guide by phone at each landmark.">
+<meta name="theme-color" content="#13414a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&family=Cormorant+Garamond:wght@600;700&family=Cinzel:wght@600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<section id="mapwrap" aria-label="Map of central Bath">
+  <div id="map" role="application" aria-label="Street map of central Bath showing the walk"></div>
+  <div class="top">
+    <div class="bar">
+      <div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--brand)"/><circle cx="20" cy="20" r="15" fill="none" stroke="var(--gold)" stroke-width="1.5"/><path d="M11 25c3-6 6-9 9-9s6 3 9 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="20" cy="12" r="2.4" fill="#fff"/></svg><div><b>Aurum</b><small>Your guide to Bath</small></div></div>
+      <button class="round callbtn" id="callTop" aria-label="Call Aurum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
+      <button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
+    </div>
+    <div id="status" hidden></div>
+  </div>
+  <div id="banner" role="status"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><div><b id="banT"></b><span id="banS"></span></div></div>
+  <div class="fabs" id="fabs"><button class="pri" id="talkFab" aria-label="Call Aurum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Call Aurum</span></button><button id="camFab" aria-label="Take a photo and ask Aurum about it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo</span></button></div>
+  <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+  <span class="attrib" id="attrib">© OpenStreetMap contributors · © CARTO</span>
+</section>
+
+<aside id="sheet" aria-label="Walks and guide">
+  <button class="grab" id="grab" aria-label="Expand or collapse panel"><i></i></button>
+  <div class="seg" role="tablist">
+    <button role="tab" id="tabT" aria-selected="true">Walks</button>
+    <button role="tab" id="tabG" aria-selected="false">Ask Aurum</button>
+  </div>
+  <div class="scroller" id="scroller">
+    <div class="pane" id="paneT">
+      <div class="lede">
+        <h2 id="tTitle">Georgian Bath</h2>
+        <div class="meta" id="tMeta"></div>
+      </div>
+      <div class="actions">
+        <button class="btn pri" id="walkbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start walk</span></button>
+        <button class="btn" id="overview" aria-label="Show whole walk on map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <ol class="stops" id="stops"></ol>
+
+      <div class="card">
+        <h3>Plan your own walk</h3>
+        <p class="note" style="margin-top:-6px">Tell Aurum how long you have, what you enjoy and anything you need.</p>
+        <textarea id="q" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine"></textarea>
+        <div class="chips" id="ex"></div>
+        <div class="row">
+          <button class="btn mic" id="micQ" aria-label="Speak your request"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Speak</span></button>
+          <button class="btn pri grow" id="build">Create my walk</button>
+        </div>
+        <p class="note" id="bmsg" role="status"></p>
+      </div>
+
+      <div class="lede"><h3>Popular walks</h3></div>
+      <div class="rail" id="pre"></div>
+      <p class="note">Cafés and bars marked in gold are sample venues, standing in for clearly labelled sponsored listings.</p>
+    </div>
+
+    <div class="pane" id="paneG" hidden>
+      <button class="btn pri talkcta" id="talkCta"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>Call Aurum and talk</button>
+      <div class="lede"><h2>Ask Aurum</h2><p class="note">Ask about anything you see, send a photo of a building, café or restaurant, or ask for a new walk.</p></div>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div>
+        <div class="chips" id="gx" style="margin-bottom:6px"></div>
+        <form class="send" id="gform"><button type="button" class="btn" id="camG" aria-label="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><input id="gin" placeholder="Ask, or send a photo" autocomplete="off" aria-label="Your question"><button type="button" class="btn mic" id="micG" aria-label="Speak your question"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn pri" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div class="modal" id="story" role="dialog" aria-modal="true" aria-labelledby="sH">
+  <div class="box">
+    <div class="hero" id="sArt"><button class="x" id="sX" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="body">
+      <div class="kick" id="sK"></div>
+      <h2 id="sH"></h2>
+      <p class="note" id="sTr" hidden>Translating…</p>
+      <p class="story" id="sB"></p>
+      <div class="btns">
+        <button class="btn pri" id="sGo"></button>
+        <button class="btn listen" id="sListen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg><span>Listen</span></button>
+        <button class="btn" id="sAsk">Ask Aurum</button>
+        <button class="btn" id="sCall" style="background:#22a55b;color:#fff;border:0">Call Aurum about this</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="talk" role="dialog" aria-modal="true" aria-labelledby="cName" data-state="idle">
+  <div class="box">
+    <div class="tb">
+      <p class="cname" id="cName">Aurum</p>
+      <p id="tSub">Your guide to Bath</p>
+      <div class="orb" aria-hidden="true">A</div>
+      <p id="tState" aria-live="polite"></p>
+      <p id="tWho"></p>
+      <p id="tHeard"></p>
+      <p id="tReply" aria-live="polite"></p>
+      <button class="btn" id="tDemo">Play a sample call</button>
+    </div>
+    <div class="ringc" id="ringCtl" hidden>
+      <label><button class="dec" id="tDecline" aria-label="Decline"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>Decline</label>
+      <label><button class="ans" id="tAnswer" aria-label="Answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>Answer</label>
+    </div>
+    <div class="tctl" id="callCtl">
+      <button class="btn" id="tCont" hidden>Continue walk</button>
+      <form id="tForm" hidden><input id="tIn" placeholder="Tap to speak or type" aria-label="Your question" autocomplete="off" enterkeyhint="send"><button class="btn" aria-label="Send">Ask</button></form>
+      <div class="cbtns">
+        <button class="cb" id="tType"><span class="ci"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="6" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="18" cy="6" r="1.8"/><circle cx="6" cy="12" r="1.8"/><circle cx="18" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/><circle cx="6" cy="18" r="1.8"/></svg></span>Keypad</button>
+        <button class="cb mic" id="tMic"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>Speak</button>
+        <button class="endc" id="tEnd" aria-label="End call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
+        <button class="cb" id="tMin"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>Minimise</button>
+      </div>
+    </div>
+  </div>
+</div>
+<button id="callPill" hidden aria-label="Return to call with Aurum"><i></i>On call · <span id="pillT">00:00</span></button>
+
+<div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="setH" class="grow" style="font-size:1.7rem">Settings</h2><button class="btn" id="setX">Done</button></div>
+      <p class="lbl">Style</p>
+      <div class="styles" id="styles"></div>
+      <p class="lbl">Text size</p>
+      <div class="opts" id="sizes"></div>
+      <p class="lbl">Aurum calls me when I reach a stop</p>
+      <div class="opts" id="ringOpt"></div>
+      <p class="lbl">Guide language</p>
+      <select id="lang" aria-label="Guide language"></select>
+      <p class="note">Aurum tells stories and answers in the language you choose. Buttons and menus stay in English.</p>
+      <p class="note">Map © OpenStreetMap contributors · © CARTO. Walking routes by OSRM (foot profile).</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/js/data.js"></script>
+<script src="/js/map.js"></script>
+<script src="/js/voice.js"></script>
+<script src="/js/call.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

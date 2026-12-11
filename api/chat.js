@@ -1,0 +1,44 @@
+// POST /api/chat  { mode: 'chat'|'voice'|'build', message, lang, context, history }
+// Returns { text, set_walk? } — set_walk redraws the walk on the map.
+import { catalog, venues, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock } from './_lib.js';
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  let body;
+  try { body = await readJson(req); } catch (e) { return sendJson(res, 400, { error: 'bad json' }); }
+  const { mode = 'chat', message = '', lang = 'en', context = '', history = [] } = body;
+  if (!message.trim()) return sendJson(res, 400, { error: 'message required' });
+
+  const hist = (history || []).slice(-8).map((m) => `${m.r === 'u' ? 'Visitor' : 'Aurum'}: ${m.t}`).join('\n');
+
+  try {
+    if (mode === 'build') {
+      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}`;
+      const text = await geminiText(prompt, { jsonMode: true });
+      const j = JSON.parse(text.match(/\{[\s\S]*\}/)[0]);
+      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
+    }
+
+    const voiceRules = mode === 'voice'
+      ? 'This is a spoken conversation through headphones: answer in one to three short, natural spoken sentences. No lists, no headings, no links, no emoji.'
+      : 'Keep answers to 2–4 sentences unless asked for more. Plain text only, no markdown.';
+
+    const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
+For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
+${venues()}
+Landmarks you know (ids for walks):
+${catalog()}
+If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):
+\`\`\`json
+{"title":"Short walk name","stops":["id",...],"br":"wine"|"coffee"|"food"|"none"}
+\`\`\`
+${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
+
+    const raw = await geminiText(prompt);
+    const walk = extractWalk(raw);
+    const text = stripWalkBlock(raw) || raw;
+    return sendJson(res, 200, { text, set_walk: walk ? { title: walk.title, stops: walk.stops, br: walk.br || 'none' } : null });
+  } catch (e) {
+    return sendJson(res, 502, { error: String(e.message || e) });
+  }
+}
