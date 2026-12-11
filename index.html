@@ -149,6 +149,12 @@
   </div>
 </div>
 
+<div id="installBar" hidden style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:950;background:var(--brand);color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px #0006">
+  <div style="flex:1"><b style="display:block;font-family:var(--hf)">Install Aurum</b><span style="font-size:.85rem;opacity:.9">Add Aurum to your home screen for full-screen use, even offline.</span></div>
+  <button class="btn" id="installYes" style="background:#fff;color:var(--brand);border:0">Install</button>
+  <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
+</div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/data.js"></script>
 <script src="/js/map.js"></script>

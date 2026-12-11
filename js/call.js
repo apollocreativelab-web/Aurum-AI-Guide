@@ -213,18 +213,23 @@
   }
 
   // ---- Hands-free turn handling (called from voice.js) ----
+  // Barge-in: any speech recognised while Aurum talks stops her instantly.
+  // The visitor's words so far are kept and sent when they pause.
+  function onBargeIn(text) {
+    if (!callActive) return;
+    speakGen++; // invalidate the pending speakThen continuation
+    window.AurumVoice.stopSpeaking();
+    $('tWho').textContent = '';
+    tState('listen', 'Listening… just talk');
+    turnSent = false;
+    talkBusy = false;
+    partial = text;
+    $('tHeard').textContent = (heard + ' ' + text).trim();
+    bumpSilence();
+  }
   function onPartial(t) {
     if (!callActive) return;
-    // Barge-in: visitor talks over Aurum -> stop playback immediately, switch to listening.
-    // Keep whatever they have said so far; it will be sent when they pause.
-    if (window.AurumVoice.isSpeaking() && t.trim().length > 2) {
-      speakGen++; // invalidate the pending speakThen continuation
-      window.AurumVoice.stopSpeaking();
-      $('tWho').textContent = '';
-      tState('listen', 'Listening… just talk');
-      turnSent = false;
-      talkBusy = false;
-    }
+    if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
     partial = t;
     $('tHeard').textContent = (heard + ' ' + t).trim();
     bumpSilence();
@@ -360,7 +365,7 @@
 
   window.AurumCall = {
     startCall, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk,
-    onPartial, onFinal, onMicDenied,
+    onPartial, onFinal, onBargeIn, onMicDenied,
     isActive: () => callActive,
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }

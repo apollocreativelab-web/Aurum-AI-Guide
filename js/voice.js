@@ -24,6 +24,16 @@
         if (r.isFinal) finalText += r[0].transcript;
         else interim += r[0].transcript;
       }
+      // While Aurum is speaking, ANY recognised speech is treated as barge-in
+      // (the mic also hears her own voice — stopping on it is still correct:
+      // the visitor hears her stop and takes the turn).
+      if (window.AurumCall?.isActive?.() && isSpeaking()) {
+        const heardAny = (interim + ' ' + finalText).trim();
+        if (heardAny.length > 1 && window.AurumCall?.onBargeIn) {
+          window.AurumCall.onBargeIn(heardAny);
+          return;
+        }
+      }
       if (window.AurumCall?.onPartial) window.AurumCall.onPartial(interim);
       if (finalText.trim() && window.AurumCall?.onFinal) window.AurumCall.onFinal(finalText.trim());
     };

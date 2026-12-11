@@ -457,6 +457,30 @@
     ask, build, local, updateLocLabel
   };
 
+  // ---- PWA install prompt (ask on open) ----
+  let deferredInstall = null;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    if (!isStandalone && !store.installDismissed) $('installBar').hidden = false;
+  });
+  $('installYes')?.addEventListener('click', async () => {
+    $('installBar').hidden = true;
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch (e) {}
+      deferredInstall = null;
+    } else {
+      banner('To install', 'Browser menu ⋮ → “Install app” / “Add to Home screen”');
+    }
+  });
+  $('installNo')?.addEventListener('click', () => {
+    $('installBar').hidden = true;
+    store.installDismissed = true; save();
+  });
+  window.addEventListener('appinstalled', () => { $('installBar').hidden = true; });
+
   // ---- Start ----
   applyPrefs();
   renderMsgs();
