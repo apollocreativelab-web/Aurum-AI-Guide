@@ -71,7 +71,7 @@ button{cursor:pointer;border:0;background:none}
 .me-dot{width:20px;height:20px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 0 6px #2f7cf633,0 2px 8px #0006}
 
 /* Sheet / bottom panel */
-#sheet{position:fixed;left:0;right:0;bottom:0;height:84svh;background:var(--bg);border-radius:24px 24px 0 0;box-shadow:0 -6px 30px #0000002e;z-index:650;display:flex;flex-direction:column;transform:translateY(calc(84svh - var(--peek)));transition:transform .4s cubic-bezier(.2,.8,.2,1);--peek:300px}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:84svh;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:24px 24px 0 0;box-shadow:0 -6px 30px #0000002e;z-index:650;display:flex;flex-direction:column;transform:translateY(calc(84svh - var(--peek)));transition:transform .4s cubic-bezier(.2,.8,.2,1);--peek:300px}
 #sheet.full{transform:none}
 .grab{display:block;width:100%;padding:10px 0 4px;flex:none}
 .grab i{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
@@ -81,7 +81,7 @@ button{cursor:pointer;border:0;background:none}
 .scroller{flex:1;overflow:hidden;padding:16px 16px calc(env(safe-area-inset-bottom) + 24px)}
 #sheet.full .scroller{overflow:auto}
 @media(min-width:900px){
-  #sheet{top:0;right:auto;width:440px;height:auto;border-radius:0;transform:none;box-shadow:4px 0 24px #0000001f}
+  #sheet{top:0;right:auto;width:440px;height:auto;border-radius:0;border-top:0;border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent);transform:none;box-shadow:4px 0 24px #0000001f}
   .grab{display:none}.seg{margin-top:84px}.scroller{overflow:auto}
   #mapwrap{left:440px}
 }
