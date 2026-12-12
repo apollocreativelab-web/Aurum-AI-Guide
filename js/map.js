@@ -1,4 +1,4 @@
-/* Aurum map — Leaflet + OpenStreetMap tiles (free, no key) + OSRM foot routing + GPS/simulated walk */
+/* Aurum map — Leaflet + plain muted tiles (CartoDB Positron) + OSRM foot routing + GPS/simulated walk */
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -20,15 +20,31 @@
   // ---- Leaflet map ----
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([51.3815, -2.3595], 15);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
-  // OpenStreetMap standard tiles — free, no API key (CARTO now requires a key; OpenFreeMap raster is vector-only)
-  const lightTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  // Plain muted basemap (CartoDB Positron light / Dark Matter dark) — minimal colour,
+  // streets and labels only. Falls back to OpenStreetMap if CARTO is unavailable.
+  const lightTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 20
+  });
+  const darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 20
+  });
+  const osmFallback = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19
   });
-  const darkTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19
-  });
+  let tileErrors = 0;
+  function watchTiles(layer) {
+    layer.on('tileerror', () => {
+      tileErrors++;
+      if (tileErrors === 3 && map.hasLayer(layer)) {
+        map.removeLayer(layer);
+        osmFallback.addTo(map);
+      }
+    });
+  }
+  watchTiles(lightTiles); watchTiles(darkTiles);
   function applyTileTheme() {
     const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     if (dark) { map.removeLayer(lightTiles); darkTiles.addTo(map); }
