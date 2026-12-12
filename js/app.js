@@ -230,7 +230,7 @@
   });
   // Single action on attraction cards: talk to the guide about this place.
   // Opens the voice call, greets ("Hey there…") and tells the story — interruptible.
-  $('sTalk').addEventListener('click', () => {
+  $('sTalk')?.addEventListener('click', () => {
     const s = sheetItem;
     closeModal('story');
     if (sheetMode === 'stop' && s) window.AurumCall.talkAbout(s);
