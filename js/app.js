@@ -288,15 +288,34 @@
     collapse();
   });
 
-  // ---- Chat ----
-  const msgs = [{ r: 'g', t: "Good day, and welcome to Bath. I'm Aurum, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." }];
+  // ---- Single persistent guide memory (calls + chat + photos share one context) ----
+  const GREETING = { r: 'g', t: "Good day, and welcome to Bath. I'm Aurum, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." };
+  let msgs = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem('aurum-memory') || 'null');
+    msgs = Array.isArray(saved) && saved.length ? saved : [{ ...GREETING }];
+  } catch (e) { msgs = [{ ...GREETING }]; }
+  function saveMemory() {
+    try {
+      const trimmed = msgs.slice(-60).map((m) => ({ r: m.r, t: m.t })); // photos not stored (size)
+      localStorage.setItem('aurum-memory', JSON.stringify(trimmed));
+    } catch (e) {}
+  }
   function renderMsgs() {
     $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">A</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}<p>${esc(m.t)}</p></div></div>`).join('');
     if (!$('paneG').hidden) { const sc = $('scroller'); sc.scrollTop = sc.scrollHeight; }
   }
-  function pushMsg(r, t, img) { msgs.push({ r, t, img }); renderMsgs(); return msgs.length - 1; }
-  function setMsg(i, t) { if (msgs[i]) { msgs[i].t = t; renderMsgs(); } }
+  function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); return msgs.length - 1; }
+  function setMsg(i, t) { if (msgs[i]) { msgs[i].t = t; saveMemory(); renderMsgs(); } }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
+  function clearMemory() {
+    msgs = [{ ...GREETING }];
+    convoContext = null;
+    try { localStorage.removeItem('aurum-memory'); } catch (e) {}
+    saveMemory(); renderMsgs();
+    banner('Guide memory cleared', 'Aurum has forgotten this conversation');
+  }
+  $('clearMemory')?.addEventListener('click', clearMemory);
   function nearestPlaces() {
     const here = M.me;
     const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4)
@@ -355,7 +374,7 @@
       const ctx = await freshContext();
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(8) })
+        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) })
       });
       if (r.ok) {
         const j = await r.json();
@@ -399,7 +418,8 @@
   }
   async function askPhoto(file) {
     if (!file || busy) return;
-    tab('G'); expand();
+    const inCall = window.AurumCall?.isActive?.();
+    if (!inCall) { tab('G'); expand(); }
     let blob;
     try { blob = await shrink(file); } catch (e) { pushMsg('g', "Sorry, I couldn't open that picture. Could you try another one?"); return; }
     const q = $('gin').value.trim(); $('gin').value = '';
@@ -419,15 +439,20 @@
     if (!text) text = "Photo questions need a connection right now. In the meantime, you can ask me about any landmark by name — try the Roman Baths or the Royal Crescent.";
     setMsg(idx, text);
     busy = false;
+    // In a voice call: speak what Aurum sees and invite a follow-up question
+    if (inCall && window.AurumCall?.isActive?.()) {
+      window.AurumCall.speakPhotoResult(text);
+    }
   }
   $('photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
-  $('camFab').addEventListener('click', () => $('photo').click());
+  $('camFab')?.addEventListener('click', () => $('photo').click());
   $('locToggle')?.addEventListener('click', () => {
     const locked = M.toggleLock();
     $('locToggle').setAttribute('aria-pressed', String(locked));
     $('locToggle').setAttribute('aria-label', locked ? 'Unlock map (free pan)' : 'Lock map to my location');
   });
-  $('camG').addEventListener('click', () => $('photo').click());
+  $('camG')?.addEventListener('click', () => $('photo').click());
+  $('tPhoto')?.addEventListener('click', () => $('photo').click());
 
   // ---- Mic buttons (chat / walk builder) ----
   $('micQ').addEventListener('click', () => window.AurumVoice.dictateTo($('q'), $('micQ')));

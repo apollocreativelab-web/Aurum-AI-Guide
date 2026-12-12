@@ -285,6 +285,15 @@
     closeTalk();
   }
 
+  // Photo taken mid-call: Aurum describes it aloud and asks what you'd like to know.
+  async function speakPhotoResult(text) {
+    if (!callActive) return;
+    window.AurumVoice.stopSpeaking();
+    const en = lang() === 'en';
+    const spoken = en ? `${text} What would you like to know about it?` : text;
+    await speakThen(spoken);
+  }
+
   async function sendTurn(q) {
     if (turnSent || talkBusy) return;
     turnSent = true; talkBusy = true; clearTimeout(silT);
@@ -311,7 +320,7 @@
         body: JSON.stringify({
           mode: 'voice', message: q, lang: lang(),
           context: ctx,
-          history: window.AurumUI?.recentHistory(8)
+          history: window.AurumUI?.recentHistory(20)
         }),
         signal: ctrl.signal
       });
@@ -398,7 +407,7 @@
   $('talkCta')?.addEventListener('click', startCall);
 
   window.AurumCall = {
-    startCall, talkAbout, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
+    startCall, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
     onPartial, onFinal, onBargeIn, onMicDenied,
     isActive: () => callActive,
     get callStop() { return callStop; },
