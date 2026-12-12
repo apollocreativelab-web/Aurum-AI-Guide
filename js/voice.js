@@ -93,9 +93,9 @@
     });
   }
 
-  // Speak one sentence via server TTS. Edge TTS renders the whole clip before
-  // sending much audio, so short sentences start almost immediately.
-  async function speakSentence(text, langCode, gen) {
+  // Fetch one sentence clip via server TTS (no playback). Edge TTS renders the
+  // whole clip before sending much audio, so short sentences return fast.
+  async function fetchClip(text, langCode, gen) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 20000);
@@ -105,38 +105,37 @@
         signal: ctrl.signal
       });
       clearTimeout(timer);
-      if (gen !== speakGen) return false;
-      if (r.ok) {
-        const blob = await r.blob();
-        if (blob.size > 100 && gen === speakGen) {
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          currentAudio = audio;
-          speaking = true;
-          await new Promise((res) => {
-            audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
-            audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
-            audio.play().catch(() => res());
-          });
-          return true;
-        }
-      }
-    } catch (e) { /* fall through */ }
-    return false;
+      if (gen !== speakGen || !r.ok) return null;
+      const blob = await r.blob();
+      if (blob.size <= 100 || gen !== speakGen) return null;
+      return URL.createObjectURL(blob);
+    } catch (e) { return null; }
+  }
+
+  function playClip(url) {
+    return new Promise((res) => {
+      const audio = new Audio(url);
+      currentAudio = audio;
+      speaking = true;
+      audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+      audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+      audio.play().catch(() => res());
+    });
   }
 
   async function speak(text, langCode) {
     if (!text) return;
     const gen = ++speakGen;
-    // Split into sentences; speak the first right away, queue the rest.
+    // Split into sentences; fetch ALL clips in parallel so the first sentence
+    // plays as soon as it arrives and later ones are already buffered.
     const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [text];
-    for (const sentence of sentences) {
+    const clips = sentences.map((sentence) => fetchClip(sentence, langCode, gen));
+    for (let i = 0; i < sentences.length; i++) {
       if (gen !== speakGen) return;
-      const ok = await speakSentence(sentence, langCode, gen);
-      if (!ok) {
-        if (gen !== speakGen) return;
-        await browserSpeak(sentence, langCode || 'en');
-      }
+      const url = await clips[i];
+      if (gen !== speakGen) { if (url) URL.revokeObjectURL(url); return; }
+      if (url) await playClip(url);
+      else await browserSpeak(sentences[i], langCode || 'en');
     }
   }
 
