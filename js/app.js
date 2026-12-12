@@ -98,8 +98,23 @@
     acc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="4" r="2"/><path d="M12 7v6h5l2 6M12 10H8M9 14a5 5 0 1 0 6 6"/></svg>'
   };
 
+  // Floating walk pill: shown only once a walk is selected.
+  function updateWalkPill() {
+    const pill = $('walkPill'); if (!pill) return;
+    const t = M.trail;
+    pill.hidden = !t;
+    if (!t) return;
+    const fin = M.walk.leg >= t.stops.length;
+    const playBtn = $('pillPlay');
+    if (playBtn) {
+      playBtn.querySelector('span').textContent = fin ? 'Again' : M.walk.run ? 'Pause' : (M.walk.leg > 0 || M.walk.d > 0) ? 'Resume' : 'Start';
+      playBtn.querySelector('svg').innerHTML = M.walk.run ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+    }
+  }
+
   function renderTrail() {
     const t = M.trail; if (!t) return;
+    updateWalkPill();
     $('tTitle').textContent = t.title;
     $('tMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${t.sf ? `<span>${IC.acc}Step-free at street level</span>` : ''}`;
     let h = '';
@@ -114,6 +129,7 @@
   }
 
   function status() {
+    updateWalkPill();
     const t = M.trail; if (!t) return;
     const st = $('status'), fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
@@ -255,9 +271,14 @@
     return { title: tags.length ? `${T[tags[0]]} walk` : 'Bath highlights', intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br };
   }
 
-  async function build(q) {
-    q = q.trim(); if (!q) { $('q').focus(); return; }
-    $('build').disabled = true; $('build').textContent = 'Planning your walk…'; $('bmsg').textContent = '';
+  async function build(q, fromMenu) {
+    q = q.trim();
+    const qEl = fromMenu ? $('qMenu') : $('q');
+    const btnEl = fromMenu ? $('buildMenu') : $('build');
+    const msgEl = fromMenu ? $('bmsgMenu') : $('bmsg');
+    if (!q) { qEl?.focus(); return; }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Planning your walk…'; }
+    if (msgEl) msgEl.textContent = '';
     let r = null;
     try {
       const res = await fetch('/api/chat', {
@@ -274,18 +295,57 @@
     if (!r) r = local(q);
     r.fixed = 0;
     await M.applyTrail(r);
-    $('bmsg').textContent = r.intro || 'Your walk is ready. Press Start walk when you are.';
-    $('build').disabled = false; $('build').textContent = 'Create my walk';
+    if (msgEl) msgEl.textContent = r.intro || 'Your walk is ready. Press Start when you are.';
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create my walk'; }
+    if (fromMenu) closeModal('menu');
     collapse();
   }
-  $('build')?.addEventListener('click', () => build($('q').value));
-  $('ex').innerHTML = EX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  $('ex')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent); });
-  $('pre').innerHTML = PRE.map((p) => `<button class="walk" data-t="${esc(p.title)}"><span class="art">${art(p.a)}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`).join('');
-  $('pre')?.addEventListener('click', async (e) => {
-    const b = e.target.closest('.walk'); if (!b) return;
-    await M.applyTrail(PRE.find((p) => p.title === b.dataset.t));
+  $('build')?.addEventListener('click', () => build($('q').value, false));
+  $('buildMenu')?.addEventListener('click', () => build($('qMenu').value, true));
+  const exHtml = EX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  if ($('ex')) $('ex').innerHTML = exHtml;
+  if ($('exMenu')) $('exMenu').innerHTML = exHtml;
+  $('ex')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent, false); });
+  $('exMenu')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('qMenu').value = b.textContent; build(b.textContent, true); });
+  const preHtml = PRE.map((p) => `<button class="walk" data-t="${esc(p.title)}"><span class="art">${art(p.a)}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`).join('');
+  if ($('pre')) $('pre').innerHTML = preHtml;
+  if ($('preMenu')) $('preMenu').innerHTML = preHtml;
+  async function pickPreset(title) {
+    await M.applyTrail(PRE.find((p) => p.title === title));
+    closeModal('menu');
     collapse();
+  }
+  $('pre')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
+  $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
+
+  // ---- Hamburger menu + walk pill + walk details ----
+  $('menuBtn')?.addEventListener('click', () => openModal('menu'));
+  $('menuX')?.addEventListener('click', () => closeModal('menu'));
+  $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
+  $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
+  $('pillTalk')?.addEventListener('click', () => window.AurumCall?.startCall());
+  $('pillPlay')?.addEventListener('click', () => M.toggleWalk());
+  $('pillStop')?.addEventListener('click', () => M.stopWalk());
+  $('pillInfo')?.addEventListener('click', () => {
+    const t = M.trail; if (!t) return;
+    $('wiTitle').textContent = t.title;
+    $('wiMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${t.sf ? `<span>${IC.acc}Step-free at street level</span>` : ''}`;
+    let h = '';
+    t.stops.forEach((id, i) => {
+      const s = byId[id];
+      h += `<li data-s="${id}" class="${i < M.walk.leg ? 'done' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
+      if (t.venue && i === t.brAfter) h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${t.venue.k === 'wine' ? 'W' : t.venue.k === 'coffee' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">Sponsored · sample venue</span></span><span class="m">Break</span></li>`;
+    });
+    $('wiStops').innerHTML = h;
+    openModal('walkInfo');
+  });
+  $('wiX')?.addEventListener('click', () => closeModal('walkInfo'));
+  $('walkInfo')?.addEventListener('click', (e) => { if (e.target.id === 'walkInfo') closeModal('walkInfo'); });
+  $('wiStops')?.addEventListener('click', (e) => {
+    const li = e.target.closest('li'); if (!li) return;
+    closeModal('walkInfo');
+    if (li.dataset.s) openStop(byId[li.dataset.s], false);
+    else if (M.trail?.venue) openVenue(M.trail.venue, false);
   });
 
   // ---- Single persistent guide memory (calls + chat + photos share one context) ----
@@ -525,8 +585,9 @@
   updateLocLabel();
   M.startGps(); // continuous GPS so chat/voice always know the latest position
   layout();
-  M.applyTrail(PRE[0], true).then(() => { M.drawPins(); });
+  // No walk selected by default — pick one from the hamburger menu.
   M.drawPins();
+  updateWalkPill();
 
   // Service worker (PWA install + offline shell)
   if ('serviceWorker' in navigator) {

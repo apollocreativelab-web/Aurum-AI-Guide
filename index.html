@@ -25,6 +25,7 @@
   <div id="map" role="application" aria-label="Street map of central Bath showing the walk"></div>
   <div class="top">
     <div class="bar">
+      <button class="round" id="menuBtn" aria-label="Menu: walks and create a walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="topbtns">
         <button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
         <button class="round" id="locToggle" aria-label="Lock map to my location" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
@@ -35,6 +36,12 @@
   </div>
   <div id="banner" role="status"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><div><b id="banT"></b><span id="banS"></span></div></div>
   <div class="fabs" id="fabs"></div>
+  <div id="walkPill" hidden>
+    <button id="pillTalk" aria-label="Talk to the guide"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Talk</span></button>
+    <button id="pillPlay" aria-label="Start or pause walk"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start</span></button>
+    <button id="pillStop" aria-label="Stop walk"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span></button>
+    <button id="pillInfo" aria-label="Walk details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Details</span></button>
+  </div>
   <input type="file" id="photo" accept="image/*" capture="environment" hidden>
   <span class="attrib" id="attrib">© OpenStreetMap contributors · © CARTO</span>
 </section>
@@ -85,6 +92,38 @@
     </div>
   </div>
 </aside>
+
+<div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.7rem">Walks</h2><button class="btn" id="menuX">Done</button></div>
+      <div class="lede"><h3>Popular walks</h3></div>
+      <div class="rail" id="preMenu"></div>
+      <div class="card">
+        <h3>Create your own themed walk</h3>
+        <p class="note" style="margin-top:-6px">Tell Aurum how long you have, what you enjoy and anything you need.</p>
+        <textarea id="qMenu" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine"></textarea>
+        <div class="chips" id="exMenu"></div>
+        <div class="row">
+          <button class="btn mic" id="micQMenu" aria-label="Speak your request"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Speak</span></button>
+          <button class="btn pri grow" id="buildMenu">Create my walk</button>
+        </div>
+        <p class="note" id="bmsgMenu" role="status"></p>
+      </div>
+      <p class="note">Cafés and bars marked in gold are sample venues, standing in for clearly labelled sponsored listings.</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="walkInfo" role="dialog" aria-modal="true" aria-labelledby="wiH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="wiH" class="grow" style="font-size:1.7rem">Walk details</h2><button class="btn" id="wiX">Done</button></div>
+      <div class="lede"><h2 id="wiTitle"></h2><div class="meta" id="wiMeta"></div></div>
+      <ol class="stops" id="wiStops"></ol>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="story" role="dialog" aria-modal="true" aria-labelledby="sH">
   <div class="box">

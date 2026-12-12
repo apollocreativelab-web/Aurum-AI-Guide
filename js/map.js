@@ -300,6 +300,21 @@
     if (!useGps) requestAnimationFrame(step);
   }
 
+  // Stop the walk entirely and clear it (pill Stop button)
+  function stopWalk() {
+    walk = { leg: 0, d: 0, run: false, last: 0 };
+    trail = null;
+    pendingBreak = false;
+    follow = false;
+    me = { lat: START.lat, lng: START.lng };
+    if (gpsFixed) { /* keep real position */ }
+    moveMe();
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    window.AurumUI?.banner?.('Walk stopped', 'Pick a walk from the menu (top left)');
+  }
+
   // Expose
   window.AurumMap = {
     map, byId, S, V, START, dist, fmt, km, walkMin, esc,
@@ -312,7 +327,7 @@
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
-    applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, moveMe,
+    applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {
