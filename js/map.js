@@ -28,36 +28,29 @@
   });
   let glLayer = null;
   let glFailed = false;
+  function failGl() {
+    if (glFailed) return;
+    glFailed = true;
+    try { if (glLayer && map.hasLayer(glLayer)) map.removeLayer(glLayer); } catch (e) {}
+    if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
+  }
   function addGlLayer() {
-    if (!window.maplibregl || glFailed) { osmTiles.addTo(map); return; }
+    if (!window.maplibregl || !L.maplibreGL) { osmTiles.addTo(map); return; }
     try {
       glLayer = L.maplibreGL({
         style: 'https://tiles.openfreemap.org/styles/positron',
         attributionControl: false
       });
-      glLayer.on('error', () => {
-        if (!glFailed) {
-          glFailed = true;
-          try { map.removeLayer(glLayer); } catch (e) {}
-          osmTiles.addTo(map);
-        }
-      });
+      glLayer.on('error', failGl);
       glLayer.addTo(map);
-      // If tiles never arrive (offline/blocked), fall back after a grace period
+      // Fall back only if no canvas appears (blocked/offline) — give tiles time to load
       setTimeout(() => {
-        if (!glFailed && glLayer && map.hasLayer(glLayer)) {
-          const el = glLayer.getContainer?.();
-          const canvas = el?.querySelector?.('canvas');
-          if (!canvas) {
-            glFailed = true;
-            try { map.removeLayer(glLayer); } catch (e) {}
-            osmTiles.addTo(map);
-          }
-        }
-      }, 6000);
+        if (glFailed || !glLayer || !map.hasLayer(glLayer)) return;
+        const el = glLayer.getContainer?.();
+        if (!el?.querySelector?.('canvas')) failGl();
+      }, 8000);
     } catch (e) {
-      glFailed = true;
-      osmTiles.addTo(map);
+      failGl();
     }
   }
   addGlLayer();
