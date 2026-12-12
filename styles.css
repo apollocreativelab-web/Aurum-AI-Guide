@@ -37,7 +37,8 @@ button{cursor:pointer;border:0;background:none}
 .bar{display:flex;align-items:center;gap:10px}
 .topbtns{margin-left:auto;display:grid;gap:8px;justify-items:end}
 .topbtns .round{margin-left:0}
-#walkPill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:640;display:flex;gap:4px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);box-shadow:0 8px 30px #00000040}
+#walkPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + var(--peek,300px) + 14px);z-index:660;display:flex;gap:4px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);box-shadow:0 8px 30px #00000040}
+@media(min-width:900px){#walkPill{bottom:calc(env(safe-area-inset-bottom) + 18px);left:calc(440px + (100vw - 440px) / 2)}}
 #walkPill[hidden]{display:none!important}
 #walkPill button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;min-height:52px;padding:6px 10px;border-radius:999px;font-size:.78rem;font-weight:600;color:var(--ink)}
 #walkPill button svg{width:22px;height:22px}
