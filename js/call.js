@@ -123,6 +123,20 @@
     return s.s;
   }
 
+  // "Talk to the Guide" from an attraction card: greet + tell its story, interruptible.
+  async function talkAbout(s) {
+    window.AurumUI?.beginConversation?.(); // capture position once, at conversation start
+    callActive = true; callStop = s; resetCall();
+    $('tDemo').hidden = true;
+    showCall(false); startTimer();
+    $('tCont').hidden = false; $('tCont').textContent = contLabel();
+    tState('think', '');
+    const story = await storyFor(s);
+    if (!callActive) return;
+    const en = lang() === 'en';
+    speakThen(en ? `Hey there! You're at ${s.n}. ${story} Ask me anything about it — just talk, you can interrupt me.` : story);
+  }
+
   function startCall() {
     if (callActive) { showCall(false); return; }
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
@@ -258,9 +272,25 @@
     tState('listen', 'Microphone not allowed — please allow the mic in browser settings');
   }
 
+  // Voice chat ends when the visitor hangs up (button) or asks to end by voice.
+  const END_PHRASES = /^\W*(goodbye|bye|that'?s all|that is all|end (the )?(call|conversation|chat)|stop (the )?(call|conversation|chat)|hang up|i'?m done|thanks,? (that'?s all|bye)|no thanks,? (that'?s all|bye))\b/i;
+  async function endConversationByVoice() {
+    if (!callActive) return;
+    $('tWho').textContent = 'AURUM';
+    $('tReply').textContent = 'Goodbye! Enjoy Bath.';
+    tState('speak', 'Aurum is speaking…');
+    try { await window.AurumVoice.speak('Goodbye! Enjoy Bath.', lang()); } catch (e) {}
+    closeTalk();
+  }
+
   async function sendTurn(q) {
     if (turnSent || talkBusy) return;
     turnSent = true; talkBusy = true; clearTimeout(silT);
+    if (END_PHRASES.test(q)) {
+      talkBusy = false;
+      endConversationByVoice();
+      return;
+    }
     if (callStop && /^\W*(carry on|continue|next|let'?s go|move on|go on)\b/i.test(q)) {
       talkBusy = false; continueWalk(); return;
     }
@@ -366,7 +396,7 @@
   $('talkCta')?.addEventListener('click', startCall);
 
   window.AurumCall = {
-    startCall, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk,
+    startCall, talkAbout, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
     onPartial, onFinal, onBargeIn, onMicDenied,
     isActive: () => callActive,
     get callStop() { return callStop; },

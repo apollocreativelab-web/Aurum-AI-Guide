@@ -196,7 +196,7 @@
     $('sK').className = 'kick';
     $('sK').textContent = i >= 0 ? `Stop ${i + 1} of ${M.trail.stops.length}${walking ? ' · You are here' : ''}` : 'Landmark nearby';
     $('sH').textContent = s.n; showStoryText(s);
-    $('sAsk').hidden = false;
+    $('sTalk').hidden = false;
     const go = $('sGo');
     if (walking) { go.hidden = false; go.textContent = M.pendingBreak ? 'Time for a break?' : M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk'; }
     else if (i < 0) { go.hidden = false; go.textContent = 'Add to my walk'; }
@@ -210,7 +210,7 @@
     $('sK').className = 'kick sp'; $('sK').textContent = `Sponsored · ${label}`;
     $('sH').textContent = v.n; $('sTr').hidden = true;
     $('sB').textContent = v.d + '\n\nThis is a made-up sample venue for the demo. In the live app, paid listings appear here and are always clearly labelled.';
-    $('sAsk').hidden = true;
+    $('sTalk').hidden = true;
     const go = $('sGo'); go.hidden = !walking; go.dataset.mode = walking ? 'walk' : '';
     go.textContent = M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk';
     openModal('story');
@@ -228,20 +228,13 @@
     if (M.walk.leg >= M.trail.stops.length) { banner('Walk complete', 'Thank you for walking with Aurum'); status(); M.fitTrail(); return; }
     M.continueWalk();
   });
-  $('sCall').addEventListener('click', () => {
-    const s = sheetItem; closeModal('story');
-    window.AurumCall.startCall();
-    if (sheetMode === 'stop') window.AurumCall.callStop = s;
-  });
-  $('sAsk').addEventListener('click', () => {
-    const s = sheetItem; closeModal('story'); tab('G'); expand();
-    ask(`Tell me more about ${s.n}.`);
-  });
-  $('sListen').addEventListener('click', async () => {
-    if (window.AurumVoice.isSpeaking()) { window.AurumVoice.stopSpeaking(); $('sListen').querySelector('span').textContent = 'Listen'; return; }
-    $('sListen').querySelector('span').textContent = 'Stop';
-    await window.AurumVoice.speak($('sH').textContent + '. ' + $('sB').textContent, store.lang || 'en');
-    $('sListen').querySelector('span').textContent = 'Listen';
+  // Single action on attraction cards: talk to the guide about this place.
+  // Opens the voice call, greets ("Hey there…") and tells the story — interruptible.
+  $('sTalk').addEventListener('click', () => {
+    const s = sheetItem;
+    closeModal('story');
+    if (sheetMode === 'stop' && s) window.AurumCall.talkAbout(s);
+    else window.AurumCall.startCall();
   });
 
   // ---- Walk builder (AI via /api/chat, offline keyword fallback) ----

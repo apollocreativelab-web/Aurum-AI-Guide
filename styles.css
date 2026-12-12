@@ -140,7 +140,9 @@ textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:1
 /* Modals */
 .modal{position:fixed;inset:0;z-index:800;display:flex;align-items:flex-end;justify-content:center;background:#0000;pointer-events:none;visibility:hidden;transition:background .3s,visibility 0s .4s}
 .modal.on{background:#00000059;pointer-events:auto;visibility:visible;transition:background .3s}
-.modal .box{width:100%;max-width:600px;max-height:90svh;overflow:auto;background:var(--bg);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .4s cubic-bezier(.2,.8,.2,1);padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
+.modal .box{width:100%;max-width:600px;max-height:90svh;overflow:auto;background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .4s cubic-bezier(.2,.8,.2,1);padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
+#story .box{background:color-mix(in srgb,#ffffff 45%,transparent);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5)}
+:root[data-theme=dark] #story .box{background:color-mix(in srgb,#16191c 55%,transparent)}
 .modal.on .box{transform:none}
 @media(min-width:900px){.modal{align-items:center}.modal .box{border-radius:26px}}
 .hero{height:180px;position:relative}
