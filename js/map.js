@@ -1,4 +1,4 @@
-/* Aurum map — Leaflet + plain muted tiles (CartoDB Positron) + OSRM foot routing + GPS/simulated walk */
+/* Aurum map — Leaflet + plain OpenFreeMap Positron (MapLibre) + OSRM foot routing + GPS/simulated walk */
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -17,41 +17,50 @@
   }
   function dist(a, b) { return haversine(a, b); }
 
-  // ---- Leaflet map ----
+  // ---- Leaflet map with plain muted basemap ----
+  // Primary: OpenFreeMap Positron vector style via MapLibre (free, no key, no watermark,
+  // plain light-grey streets/labels). Fallback: OpenStreetMap raster tiles.
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([51.3815, -2.3595], 15);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
-  // Plain muted basemap (CartoDB Positron light / Dark Matter dark) — minimal colour,
-  // streets and labels only. Falls back to OpenStreetMap if CARTO is unavailable.
-  const lightTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: 'abcd', maxZoom: 20
-  });
-  const darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: 'abcd', maxZoom: 20
-  });
-  const osmFallback = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19
   });
-  let tileErrors = 0;
-  function watchTiles(layer) {
-    layer.on('tileerror', () => {
-      tileErrors++;
-      if (tileErrors === 3 && map.hasLayer(layer)) {
-        map.removeLayer(layer);
-        osmFallback.addTo(map);
-      }
-    });
+  let glLayer = null;
+  let glFailed = false;
+  function addGlLayer() {
+    if (!window.maplibregl || glFailed) { osmTiles.addTo(map); return; }
+    try {
+      glLayer = L.maplibreGL({
+        style: 'https://tiles.openfreemap.org/styles/positron',
+        attributionControl: false
+      });
+      glLayer.on('error', () => {
+        if (!glFailed) {
+          glFailed = true;
+          try { map.removeLayer(glLayer); } catch (e) {}
+          osmTiles.addTo(map);
+        }
+      });
+      glLayer.addTo(map);
+      // If tiles never arrive (offline/blocked), fall back after a grace period
+      setTimeout(() => {
+        if (!glFailed && glLayer && map.hasLayer(glLayer)) {
+          const el = glLayer.getContainer?.();
+          const canvas = el?.querySelector?.('canvas');
+          if (!canvas) {
+            glFailed = true;
+            try { map.removeLayer(glLayer); } catch (e) {}
+            osmTiles.addTo(map);
+          }
+        }
+      }, 6000);
+    } catch (e) {
+      glFailed = true;
+      osmTiles.addTo(map);
+    }
   }
-  watchTiles(lightTiles); watchTiles(darkTiles);
-  function applyTileTheme() {
-    const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (dark) { map.removeLayer(lightTiles); darkTiles.addTo(map); }
-    else { map.removeLayer(darkTiles); lightTiles.addTo(map); }
-  }
-  applyTileTheme();
-  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTileTheme);
+  addGlLayer();
 
   const pinsLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
