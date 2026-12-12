@@ -51,9 +51,9 @@
     $(id).classList.remove('on');
     if (id === 'story') window.AurumVoice?.stopSpeaking();
   }
-  $('story').addEventListener('click', (e) => { if (e.target.id === 'story') closeModal('story'); });
-  $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') closeModal('settings'); });
-  $('sX').addEventListener('click', () => closeModal('story'));
+  $('story')?.addEventListener('click', (e) => { if (e.target.id === 'story') closeModal('story'); });
+  $('settings')?.addEventListener('click', (e) => { if (e.target.id === 'settings') closeModal('settings'); });
+  $('sX')?.addEventListener('click', () => closeModal('story'));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeModal('story'); closeModal('settings'); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise(); }
   });
@@ -61,10 +61,10 @@
   const sheet = $('sheet');
   function expand() { sheet.classList.add('full'); }
   function collapse() { sheet.classList.remove('full'); $('scroller').scrollTop = 0; }
-  $('grab').addEventListener('click', () => (sheet.classList.contains('full') ? collapse() : expand()));
+  $('grab')?.addEventListener('click', () => (sheet.classList.contains('full') ? collapse() : expand()));
   let sy = null;
-  $('grab').addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true });
-  $('grab').addEventListener('touchend', (e) => {
+  $('grab')?.addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true });
+  $('grab')?.addEventListener('touchend', (e) => {
     if (sy == null) return;
     const d = e.changedTouches[0].clientY - sy;
     if (d < -30) expand(); else if (d > 30) collapse();
@@ -74,10 +74,10 @@
     for (const x of ['T', 'G']) { $('tab' + x).setAttribute('aria-selected', x === w); $('pane' + x).hidden = x !== w; }
     if (w === 'G') beginConversation(); // capture position once when chat opens
   }
-  $('tabT').addEventListener('click', () => tab('T'));
-  $('tabG').addEventListener('click', () => { tab('G'); expand(); });
-  $('q').addEventListener('focus', expand);
-  $('gin').addEventListener('focus', expand);
+  $('tabT')?.addEventListener('click', () => tab('T'));
+  $('tabG')?.addEventListener('click', () => { tab('G'); expand(); });
+  $('q')?.addEventListener('focus', expand);
+  $('gin')?.addEventListener('focus', expand);
 
   // ---- Banner / status ----
   let bt;
@@ -86,7 +86,7 @@
     $('banner').classList.add('on');
     clearTimeout(bt); bt = setTimeout(() => $('banner').classList.remove('on'), 3800);
   }
-  $('banner').addEventListener('click', () => {
+  $('banner')?.addEventListener('click', () => {
     $('banner').classList.remove('on');
     if (M.trail && M.walk.leg > 0) openStop(byId[M.trail.stops[M.walk.leg - 1]], !M.walk.run);
   });
@@ -127,12 +127,12 @@
     st.innerHTML = `<div class="k">Next stop · ${M.walk.leg + 1} of ${t.stops.length}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${Math.max(1, Math.round(walkMin(left)))} min walk${M.walk.run ? '' : ' · paused'}</div>${prog}`;
   }
 
-  $('stops').addEventListener('click', (e) => {
+  $('stops')?.addEventListener('click', (e) => {
     const li = e.target.closest('li'); if (!li) return;
     if (li.dataset.s) openStop(byId[li.dataset.s], false);
     else if (M.trail?.venue) openVenue(M.trail.venue, false);
   });
-  $('walkbtn').addEventListener('click', () => M.toggleWalk());
+  $('walkbtn')?.addEventListener('click', () => M.toggleWalk());
 
   function arrive(i) {
     const s = byId[M.trail.stops[i]];
@@ -215,7 +215,7 @@
     go.textContent = M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk';
     openModal('story');
   }
-  $('sGo').addEventListener('click', async () => {
+  $('sGo')?.addEventListener('click', async () => {
     const mode = $('sGo').dataset.mode;
     if (mode === 'add') {
       const s = sheetItem;
@@ -278,11 +278,11 @@
     $('build').disabled = false; $('build').textContent = 'Create my walk';
     collapse();
   }
-  $('build').addEventListener('click', () => build($('q').value));
+  $('build')?.addEventListener('click', () => build($('q').value));
   $('ex').innerHTML = EX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  $('ex').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent); });
+  $('ex')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent); });
   $('pre').innerHTML = PRE.map((p) => `<button class="walk" data-t="${esc(p.title)}"><span class="art">${art(p.a)}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`).join('');
-  $('pre').addEventListener('click', async (e) => {
+  $('pre')?.addEventListener('click', async (e) => {
     const b = e.target.closest('.walk'); if (!b) return;
     await M.applyTrail(PRE.find((p) => p.title === b.dataset.t));
     collapse();
@@ -386,9 +386,9 @@
     setMsg(idx, text);
     busy = false;
   }
-  $('gform').addEventListener('submit', (e) => { e.preventDefault(); const v = $('gin').value; $('gin').value = ''; ask(v); });
+  $('gform')?.addEventListener('submit', (e) => { e.preventDefault(); const v = $('gin').value; $('gin').value = ''; ask(v); });
   $('gx').innerHTML = GX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  $('gx').addEventListener('click', (e) => {
+  $('gx')?.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.textContent === 'Take a photo and ask') { $('photo').click(); return; }
     ask(b.textContent);
@@ -444,7 +444,7 @@
       window.AurumCall.speakPhotoResult(text);
     }
   }
-  $('photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
+  $('photo')?.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
   $('camFab')?.addEventListener('click', () => $('photo').click());
   $('locToggle')?.addEventListener('click', () => {
     const locked = M.toggleLock();
@@ -455,8 +455,8 @@
   $('tPhoto')?.addEventListener('click', () => $('photo').click());
 
   // ---- Mic buttons (chat / walk builder) ----
-  $('micQ').addEventListener('click', () => window.AurumVoice.dictateTo($('q'), $('micQ')));
-  $('micG').addEventListener('click', () => window.AurumVoice.dictateTo($('gin'), $('micG')));
+  $('micQ')?.addEventListener('click', () => window.AurumVoice.dictateTo($('q'), $('micQ')));
+  $('micG')?.addEventListener('click', () => window.AurumVoice.dictateTo($('gin'), $('micG')));
 
   // ---- Settings ----
   function applyPrefs() {
@@ -469,15 +469,15 @@
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('styles').innerHTML = STYLES.map((s) => `<button class="sty" data-id="${s.id}"><span class="sw" style="background:${s.c[0]}">${s.c.slice(1).map((c) => `<i style="background:${c}"></i>`).join('')}<span class="aa" style="font-family:${s.f}">Aa</span></span><span class="tx"><b>${s.n}</b><span>${s.d}</span></span></button>`).join('');
-  $('styles').addEventListener('click', (e) => { const b = e.target.closest('.sty'); if (!b) return; store.style = b.dataset.id; save(); applyPrefs(); M.drawRoute(); });
+  $('styles')?.addEventListener('click', (e) => { const b = e.target.closest('.sty'); if (!b) return; store.style = b.dataset.id; save(); applyPrefs(); M.drawRoute(); });
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
-  $('sizes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
+  $('sizes')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
   $('ringOpt').innerHTML = '<button data-id="on">Yes, call me</button><button data-id="off">No, just show it</button>';
-  $('ringOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ring = b.dataset.id === 'on'; save(); applyPrefs(); });
+  $('ringOpt')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ring = b.dataset.id === 'on'; save(); applyPrefs(); });
   $('lang').innerHTML = LANGS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
-  $('lang').addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
-  $('openSet').addEventListener('click', () => openModal('settings'));
-  $('setX').addEventListener('click', () => closeModal('settings'));
+  $('lang')?.addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
+  $('openSet')?.addEventListener('click', () => openModal('settings'));
+  $('setX')?.addEventListener('click', () => closeModal('settings'));
 
   // ---- Layout: position FABs above sheet peek ----
   function layout() {
