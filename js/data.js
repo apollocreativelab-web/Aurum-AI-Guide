@@ -1,4 +1,4 @@
-/* Aurum Bath data ? ported from Sulis demo (18 landmarks, 6 venues, 4 preset walks) */
+/* Aurum Bath data ? ported from Sulis demo (18 landmarks, 6 venues, 4 preset walks) + Wikimedia Commons photos */
 window.AURUM_DATA = {
  "S": [
   {
@@ -14,7 +14,10 @@ window.AURUM_DATA = {
    "m": 15,
    "p": 1,
    "a": "temple",
-   "s": "Around 2,000 years ago the Romans built a bathing and temple complex here, around Britain's hottest natural spring, and dedicated it to the goddess Sulis Minerva. The water rises at about 46°C, more than a million litres a day. Visitors threw curse tablets into the spring, asking the goddess to punish people who had stolen from them."
+   "s": "Around 2,000 years ago the Romans built a bathing and temple complex here, around Britain's hottest natural spring, and dedicated it to the goddess Sulis Minerva. The water rises at about 46°C, more than a million litres a day. Visitors threw curse tablets into the spring, asking the goddess to punish people who had stolen from them.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Roman_Baths_in_Bath_Spa%2C_England_-_July_2006.jpg/960px-Roman_Baths_in_Bath_Spa%2C_England_-_July_2006.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Diliff",
+   "imgTitle": "File:Roman Baths in Bath Spa, England - July 2006.jpg"
   },
   {
    "id": "abbey",
@@ -29,7 +32,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 2,
    "a": "abbey",
-   "s": "Edgar, the first king of all England, was crowned on this site in 973. Building of the present Abbey began in 1499 after Bishop Oliver King dreamed of angels climbing a ladder to heaven. Look at the west front: the angels are carved on stone ladders either side of the great door, and some are climbing down."
+   "s": "Edgar, the first king of all England, was crowned on this site in 973. Building of the present Abbey began in 1499 after Bishop Oliver King dreamed of angels climbing a ladder to heaven. Look at the west front: the angels are carved on stone ladders either side of the great door, and some are climbing down.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg/960px-Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Diliff",
+   "imgTitle": "File:Bath Abbey Nave Fan Vaulting, Somerset, UK - Diliff.jpg"
   },
   {
    "id": "pulteney",
@@ -44,7 +50,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 3,
    "a": "bridge",
-   "s": "Robert Adam designed this bridge, finished in 1774. It is one of very few bridges in the world with shops built along both sides. From the riverside you can see the horseshoe-shaped weir just downstream."
+   "s": "Robert Adam designed this bridge, finished in 1774. It is one of very few bridges in the world with shops built along both sides. From the riverside you can see the horseshoe-shaped weir just downstream.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Pulteney_Bridge%2C_Bath_2.jpg/960px-Pulteney_Bridge%2C_Bath_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "MichaelMaggs",
+   "imgTitle": "File:Pulteney Bridge, Bath 2.jpg"
   },
   {
    "id": "crescent",
@@ -59,7 +68,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 4,
    "a": "terrace",
-   "s": "John Wood the Younger built this sweep of 30 houses between 1767 and 1774. Buyers bought a length of the grand front and built whatever they liked behind it, so the back is a jumble of different styles. No. 1 Royal Crescent is now a museum of Georgian home life."
+   "s": "John Wood the Younger built this sweep of 30 houses between 1767 and 1774. Buyers bought a length of the grand front and built whatever they liked behind it, so the back is a jumble of different styles. No. 1 Royal Crescent is now a museum of Georgian home life.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Royal.crescent.aerial.bath.arp.jpg/960px-Royal.crescent.aerial.bath.arp.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Wikimedia Commons",
+   "imgTitle": "File:Royal.crescent.aerial.bath.arp.jpg"
   },
   {
    "id": "circus",
@@ -73,7 +85,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 5,
    "a": "terrace",
-   "s": "Three curved terraces form a perfect circle. John Wood the Elder designed it but died in 1754, soon after building began, and his son finished it. Wood was fascinated by Stonehenge, and the Circus is about the same diameter. Look up: the columns change style on each floor, and the frieze is carved with hundreds of symbols."
+   "s": "Three curved terraces form a perfect circle. John Wood the Elder designed it but died in 1754, soon after building began, and his son finished it. Wood was fascinated by Stonehenge, and the Circus is about the same diameter. Look up: the columns change style on each floor, and the frieze is carved with hundreds of symbols.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/The_Circus%2C_Bath_-_geograph.org.uk_-_2220588.jpg/960px-The_Circus%2C_Bath_-_geograph.org.uk_-_2220588.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Chris Denny",
+   "imgTitle": "File:The Circus, Bath - geograph.org.uk - 2220588.jpg"
   },
   {
    "id": "austen",
@@ -89,7 +104,10 @@ window.AURUM_DATA = {
    "p": 6,
    "sf": false,
    "a": "terrace",
-   "s": "Jane Austen lived in Bath from 1801 to 1806, including at 25 Gay Street, just up the hill. Bath is a setting in Northanger Abbey and Persuasion. The centre tells the story of her time here, with costumed guides and a Regency tea room."
+   "s": "Jane Austen lived in Bath from 1801 to 1806, including at 25 Gay Street, just up the hill. Bath is a setting in Northanger Abbey and Persuasion. The centre tells the story of her time here, with costumed guides and a Regency tea room.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Jane_Austen_Centre.jpg/960px-Jane_Austen_Centre.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Fahdshariff at English Wikipedia",
+   "imgTitle": "File:Jane Austen Centre.jpg"
   },
   {
    "id": "assembly",
@@ -105,7 +123,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 7,
    "a": "temple",
-   "s": "Opened in 1771, these rooms were the centre of Georgian social life: balls, concerts, card games and tea. Austen's characters dance, flirt and gossip here. The ballroom chandeliers are original."
+   "s": "Opened in 1771, these rooms were the centre of Georgian social life: balls, concerts, card games and tea. Austen's characters dance, flirt and gossip here. The ballroom chandeliers are original.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Fashion_Museum_and_Assembly_Rooms_Bath.jpg/960px-Fashion_Museum_and_Assembly_Rooms_Bath.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Mark Anderson",
+   "imgTitle": "File:Fashion Museum and Assembly Rooms Bath.jpg"
   },
   {
    "id": "thermae",
@@ -119,7 +140,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 8,
    "a": "temple",
-   "s": "Britain's only natural thermal spa, where you can still bathe in the same hot spring water the Romans used. The rooftop pool looks out over the Abbey and the hills around the city, and is especially atmospheric after dark."
+   "s": "Britain's only natural thermal spa, where you can still bathe in the same hot spring water the Romans used. The rooftop pool looks out over the Abbey and the hills around the city, and is especially atmospheric after dark.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Thermae_Bath_Spa_rooftop_pool.jpg/960px-Thermae_Bath_Spa_rooftop_pool.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Thermae_Spa_from_Bath_Abbey_Tower.jpg: NH53\nderivative work: Simple Bob (talk)",
+   "imgTitle": "File:Thermae Bath Spa rooftop pool.jpg"
   },
   {
    "id": "parade",
@@ -134,7 +158,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 9,
    "a": "bridge",
-   "s": "These riverside gardens sit below the Grand Parade. In summer there are deckchairs and flower beds, and the classic postcard view of Pulteney Bridge and the weir."
+   "s": "These riverside gardens sit below the Grand Parade. In summer there are deckchairs and flower beds, and the classic postcard view of Pulteney Bridge and the weir.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Jardines_Parade%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_50.JPG/960px-Jardines_Parade%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_50.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Diego Delso",
+   "imgTitle": "File:Jardines Parade, Bath, Inglaterra, 2014-08-12, DD 50.JPG"
   },
   {
    "id": "market",
@@ -149,7 +176,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 10,
    "a": "temple",
-   "s": "Markets have been held around here since the Middle Ages. Under the dome today there are stalls selling books, cheese, buttons, sweets and bric-a-brac. A good place to shelter from the rain."
+   "s": "Markets have been held around here since the Middle Ages. Under the dome today there are stalls selling books, cheese, buttons, sweets and bric-a-brac. A good place to shelter from the rain.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Guildhall_Market%2C_Bath_04.jpg/960px-Guildhall_Market%2C_Bath_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Simon Burchell",
+   "imgTitle": "File:Guildhall Market, Bath 04.jpg"
   },
   {
    "id": "queensq",
@@ -164,7 +194,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 11,
    "a": "terrace",
-   "s": "This was John Wood the Elder's first big project, begun in 1728. He made the north side look like one grand palace instead of a row of separate houses, a trick he went on to repeat across Bath."
+   "s": "This was John Wood the Elder's first big project, begun in 1728. He made the north side look like one grand palace instead of a row of separate houses, a trick he went on to repeat across Bath.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Queen_Square%2C_Bath_-_geograph.org.uk_-_3382760.jpg/960px-Queen_Square%2C_Bath_-_geograph.org.uk_-_3382760.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Richard Vince",
+   "imgTitle": "File:Queen Square, Bath - geograph.org.uk - 3382760.jpg"
   },
   {
    "id": "theatre",
@@ -178,7 +211,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 12,
    "a": "temple",
-   "s": "Opened in 1805, this is one of the oldest working theatres in Britain. Theatre staff will tell you about its resident ghost, the Grey Lady, said to watch from a box above the stage."
+   "s": "Opened in 1805, this is one of the oldest working theatres in Britain. Theatre staff will tell you about its resident ghost, the Grey Lady, said to watch from a box above the stage.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Theatre_Royal%2C_Bath.jpg/960px-Theatre_Royal%2C_Bath.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "MichaelMaggs",
+   "imgTitle": "File:Theatre Royal, Bath.jpg"
   },
   {
    "id": "park",
@@ -192,7 +228,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 13,
    "a": "park",
-   "s": "In 1830 an 11-year-old Princess Victoria opened this park, seven years before she became Queen. It has a botanical garden, a big playground and wide lawns with a view up to the Royal Crescent."
+   "s": "In 1830 an 11-year-old Princess Victoria opened this park, seven years before she became Queen. It has a botanical garden, a big playground and wide lawns with a view up to the Royal Crescent.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Footbridge%2C_Royal_Victoria_Park%2C_Bath_-_geograph.org.uk_-_3382792.jpg/960px-Footbridge%2C_Royal_Victoria_Park%2C_Bath_-_geograph.org.uk_-_3382792.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Richard Vince",
+   "imgTitle": "File:Footbridge, Royal Victoria Park, Bath - geograph.org.uk - 3382792.jpg"
   },
   {
    "id": "herschel",
@@ -208,7 +247,10 @@ window.AURUM_DATA = {
    "p": 14,
    "sf": false,
    "a": "terrace",
-   "s": "In 1781 William Herschel discovered the planet Uranus from the back garden of this house, using a telescope he had built himself. He was a professional musician in Bath at the time. His sister Caroline became a celebrated astronomer too."
+   "s": "In 1781 William Herschel discovered the planet Uranus from the back garden of this house, using a telescope he had built himself. He was a professional musician in Bath at the time. His sister Caroline became a celebrated astronomer too.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/William_Herschel_Museum_-_rear_of_building.jpg/960px-William_Herschel_Museum_-_rear_of_building.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Photograph by Mike Peel (www.mikepeel.net). Herschel Museum of Astronomy.",
+   "imgTitle": "File:William Herschel Museum - rear of building.jpg"
   },
   {
    "id": "pulteneyst",
@@ -223,7 +265,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 15,
    "a": "terrace",
-   "s": "About 1,000 feet long and 100 feet wide, this is one of the grandest Georgian streets in England. It was built to lead from the new bridge into Bathwick, then a brand-new part of town."
+   "s": "About 1,000 feet long and 100 feet wide, this is one of the grandest Georgian streets in England. It was built to lead from the new bridge into Bathwick, then a brand-new part of town.",
+   "img": "https://upload.wikimedia.org/wikipedia/commons/9/94/Great_Pulteney_Street%2C_Bath_-_geograph.org.uk_-_3465329.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "imgCredit": "Ian S",
+   "imgTitle": "File:Great Pulteney Street, Bath - geograph.org.uk - 3465329.jpg"
   },
   {
    "id": "holburne",
@@ -238,7 +283,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 16,
    "a": "temple",
-   "s": "An art museum in an 18th-century former hotel at the end of Great Pulteney Street, with Sydney Gardens behind it. Jane Austen lived across the road at 4 Sydney Place and walked in these gardens."
+   "s": "An art museum in an 18th-century former hotel at the end of Great Pulteney Street, with Sydney Gardens behind it. Jane Austen lived across the road at 4 Sydney Place and walked in these gardens.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/The_Holburne_Museum%2C_July_2016.jpg/960px-The_Holburne_Museum%2C_July_2016.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "David A. Russo",
+   "imgTitle": "File:The Holburne Museum, July 2016.jpg"
   },
   {
    "id": "walcot",
@@ -252,7 +300,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 17,
    "a": "terrace",
-   "s": "Bath's independent quarter, with makers' workshops, vintage and reclaim shops, cafés and a Saturday market. It feels a world away from the busy centre just down the hill."
+   "s": "Bath's independent quarter, with makers' workshops, vintage and reclaim shops, cafés and a Saturday market. It feels a world away from the busy centre just down the hill.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg/960px-Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Humphrey Bolton",
+   "imgTitle": "File:Farrow and Ball, Walcot Street, Bath - geograph.org.uk - 2171017.jpg"
   },
   {
    "id": "milsom",
@@ -267,7 +318,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 18,
    "a": "terrace",
-   "s": "Bath's smartest Georgian shopping street. It appears in both Persuasion and Northanger Abbey, where characters meet by chance while out shopping."
+   "s": "Bath's smartest Georgian shopping street. It appears in both Persuasion and Northanger Abbey, where characters meet by chance while out shopping.",
+   "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG/960px-Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "imgCredit": "Diego Delso",
+   "imgTitle": "File:Calle Milsom, Bath, Inglaterra, 2014-08-12, DD 57.JPG"
   }
  ],
  "V": [

@@ -148,10 +148,29 @@
   // ---- Story / venue cards ----
   let sheetItem = null, sheetMode = null;
   const trCache = {};
-  function setHero(kind) {
+  function setHero(kind, stop) {
     const h = $('sArt');
-    [...h.querySelectorAll('svg[aria-hidden]')].forEach((s) => s.remove());
-    h.insertAdjacentHTML('afterbegin', art(kind));
+    [...h.querySelectorAll('svg[aria-hidden], img')].forEach((s) => s.remove());
+    const oldCredit = h.querySelector('.img-credit');
+    if (oldCredit) oldCredit.remove();
+    if (stop && stop.img) {
+      const img = document.createElement('img');
+      img.src = stop.img;
+      img.alt = stop.n + ', Bath';
+      img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+      img.onerror = () => { img.remove(); h.insertAdjacentHTML('afterbegin', art(kind)); };
+      h.insertAdjacentHTML('afterbegin', '');
+      h.prepend(img);
+      if (stop.imgCredit) {
+        const c = document.createElement('div');
+        c.className = 'img-credit';
+        c.textContent = 'Photo: ' + stop.imgCredit + ' · Wikimedia Commons';
+        c.style.cssText = 'position:absolute;left:8px;bottom:6px;font-size:10px;color:#fff;background:#0009;padding:2px 7px;border-radius:6px;max-width:90%';
+        h.appendChild(c);
+      }
+    } else {
+      h.insertAdjacentHTML('afterbegin', art(kind));
+    }
   }
   async function showStoryText(s) {
     $('sB').textContent = s.s; $('sTr').hidden = true;
@@ -172,7 +191,7 @@
     $('sTr').hidden = true;
   }
   function openStop(s, walking) {
-    sheetMode = 'stop'; sheetItem = s; setHero(s.a);
+    sheetMode = 'stop'; sheetItem = s; setHero(s.a, s);
     const i = M.trail ? M.trail.stops.indexOf(s.id) : -1;
     $('sK').className = 'kick';
     $('sK').textContent = i >= 0 ? `Stop ${i + 1} of ${M.trail.stops.length}${walking ? ' · You are here' : ''}` : 'Landmark nearby';
