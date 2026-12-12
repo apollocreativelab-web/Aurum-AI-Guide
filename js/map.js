@@ -314,11 +314,22 @@
     set pendingBreak(v) { pendingBreak = v; },
     applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, moveMe,
     setFollow(v) { follow = v; },
+    get follow() { return follow; },
     centreOnMe() {
       startGps(); refreshPosition();
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
       follow = true;
       if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
+    },
+    // Location lock toggle (top-right icon): on = map follows you, off = free pan
+    toggleLock() {
+      follow = !follow;
+      if (follow) {
+        startGps(); refreshPosition();
+        map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
+        if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
+      }
+      return follow;
     }
   };
 

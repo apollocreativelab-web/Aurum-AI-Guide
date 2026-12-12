@@ -422,7 +422,11 @@
   }
   $('photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
   $('camFab').addEventListener('click', () => $('photo').click());
-  $('locFab')?.addEventListener('click', () => M.centreOnMe());
+  $('locToggle')?.addEventListener('click', () => {
+    const locked = M.toggleLock();
+    $('locToggle').setAttribute('aria-pressed', String(locked));
+    $('locToggle').setAttribute('aria-label', locked ? 'Unlock map (free pan)' : 'Lock map to my location');
+  });
   $('camG').addEventListener('click', () => $('photo').click());
 
   // ---- Mic buttons (chat / walk builder) ----

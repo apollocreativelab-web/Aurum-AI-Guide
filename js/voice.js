@@ -24,14 +24,17 @@
         if (r.isFinal) finalText += r[0].transcript;
         else interim += r[0].transcript;
       }
-      // While Aurum is speaking, ANY recognised speech is treated as barge-in
-      // (the mic also hears her own voice — stopping on it is still correct:
-      // the visitor hears her stop and takes the turn).
+      // Speaker echo guard: while Aurum talks on loudspeaker, the mic hears
+      // her own voice. Ignore anything that matches what she is saying;
+      // only genuine visitor speech (different words) counts as barge-in.
       if (window.AurumCall?.isActive?.() && isSpeaking()) {
         const heardAny = (interim + ' ' + finalText).trim();
-        if (heardAny.length > 1 && window.AurumCall?.onBargeIn) {
-          window.AurumCall.onBargeIn(heardAny);
-          return;
+        if (heardAny.length > 1) {
+          if (looksLikeEcho(heardAny)) return; // her own voice — ignore
+          if (window.AurumCall?.onBargeIn) {
+            window.AurumCall.onBargeIn(heardAny);
+            return;
+          }
         }
       }
       if (window.AurumCall?.onPartial) window.AurumCall.onPartial(interim);
@@ -77,6 +80,19 @@
   let currentAudio = null;
   let speakGen = 0;
   const speakWaiters = [];
+  // Words Aurum is currently saying (for speaker-echo filtering)
+  let spokenText = '';
+  function normWords(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+  }
+  function looksLikeEcho(heard) {
+    const h = normWords(heard);
+    if (!h.length || !spokenText) return false;
+    const s = new Set(normWords(spokenText));
+    const hits = h.filter((w) => s.has(w)).length;
+    // Mostly her own words -> echo. A real interruption uses different words.
+    return hits / h.length >= 0.6;
+  }
 
   function browserSpeak(text, langCode) {
     return new Promise((resolve) => {
@@ -126,6 +142,7 @@
   async function speak(text, langCode) {
     if (!text) return;
     const gen = ++speakGen;
+    spokenText = text;
     // Split into sentences; fetch ALL clips in parallel so the first sentence
     // plays as soon as it arrives and later ones are already buffered.
     const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [text];
@@ -141,6 +158,7 @@
 
   function stopSpeaking() {
     speakGen++; // invalidate any in-flight speak() so it cannot restart audio
+    spokenText = '';
     try { if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } } catch (e) {}
     currentAudio = null;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}

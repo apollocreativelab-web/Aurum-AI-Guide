@@ -35,6 +35,9 @@ button{cursor:pointer;border:0;background:none}
 .top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:grid;gap:10px;pointer-events:none;z-index:600}
 .top>*{pointer-events:auto}
 .bar{display:flex;align-items:center;gap:10px}
+.topbtns{margin-left:auto;display:grid;gap:8px;justify-items:end}
+.topbtns .round{margin-left:0}
+#locToggle[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 75%,transparent);color:#fff;border-color:transparent}
 .brand{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--bg) 35%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:999px;padding:6px 16px 6px 6px;box-shadow:0 2px 14px #0000002a;min-height:52px}
 .brand b{font-family:var(--hf);font-weight:var(--hw);font-size:1.3rem;color:var(--hc);line-height:1}
 .brand small{display:block;font-size:.72rem;color:var(--mute);line-height:1.2}

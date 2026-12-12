@@ -245,6 +245,8 @@
   }
   function onPartial(t) {
     if (!callActive) return;
+    // Echo filtering happens in voice.js; anything reaching here while
+    // Aurum speaks is genuine visitor speech.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
     partial = t;
     $('tHeard').textContent = (heard + ' ' + t).trim();
