@@ -137,9 +137,15 @@
     }
   }
 
-  function nnOrder(ids) {
+  // Walks always start from the visitor's current position (live GPS once
+  // fixed; Bath Spa station only as the pre-GPS fallback).
+  function walkStart() {
+    return gpsFixed ? { lat: me.lat, lng: me.lng } : { lat: START.lat, lng: START.lng };
+  }
+
+  function nnOrder(ids, from) {
     const left = ids.slice(), out = [];
-    let cur = START;
+    let cur = from || walkStart();
     while (left.length) {
       left.sort((a, b) => dist(cur, byId[a]) - dist(cur, byId[b]));
       const n = left.shift(); out.push(n); cur = byId[n];
@@ -150,7 +156,8 @@
   async function applyTrail(t, quiet) {
     let ids = [...new Set((t.stops || []).filter((i) => byId[i]))];
     if (!ids.length) return false;
-    if (!t.fixed) ids = nnOrder(ids);
+    const origin = walkStart(); // visitor's current location
+    if (!t.fixed) ids = nnOrder(ids, origin);
     const br = ['wine', 'coffee', 'food'].includes(t.br) ? t.br : null;
     let venue = null, brAfter = -1;
     if (br) {
@@ -159,7 +166,7 @@
       venue = V.filter((v) => v.k === br).sort((a, b) => dist(at, a) - dist(at, b))[0] || null;
     }
     const legs = [];
-    let cur = START, len = 0, mins = 0;
+    let cur = origin, len = 0, mins = 0;
     for (const i of ids) {
       const L = await osrmLeg(cur, byId[i]);
       legs.push(L); len += L.len; mins += walkMin(L.len) + byId[i].m; cur = byId[i];
@@ -168,10 +175,10 @@
     const sf = ids.every((i) => byId[i].sf !== false);
     trail = {
       title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, legs, len,
-      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a
+      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a, origin
     };
     walk = { leg: 0, d: 0, run: false, last: 0 };
-    me = { lat: START.lat, lng: START.lng }; moveMe();
+    if (!gpsFixed) { me = { lat: origin.lat, lng: origin.lng }; moveMe(); }
     pendingBreak = false; follow = false;
     drawRoute(); drawPins();
     window.AurumUI?.renderTrail();
@@ -193,7 +200,8 @@
 
   function fitTrail() {
     if (!trail) return;
-    const pts = [[START.lat, START.lng], ...trail.stops.map((i) => [byId[i].lat, byId[i].lng])];
+    const o = trail.origin || START;
+    const pts = [[o.lat, o.lng], ...trail.stops.map((i) => [byId[i].lat, byId[i].lng])];
     if (trail.venue) pts.push([trail.venue.lat, trail.venue.lng]);
     map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 320], maxZoom: 17 });
   }
@@ -278,13 +286,12 @@
     if (!trail) return;
     if (walk.leg >= trail.stops.length) {
       walk = { leg: 0, d: 0, run: false, last: 0 };
-      me = { lat: START.lat, lng: START.lng }; moveMe();
+      if (!gpsFixed && trail.origin) { me = { lat: trail.origin.lat, lng: trail.origin.lng }; moveMe(); }
       drawRoute(); drawPins(); window.AurumUI?.renderTrail();
     }
     walk.run = !walk.run; walk.last = 0;
     if (walk.run) {
       follow = true;
-      window.AurumUI?.collapse();
       // Prefer real GPS; fall back to simulated walk along the route
       if (!useGps) {
         const started = startGps();
@@ -309,8 +316,7 @@
     trail = null;
     pendingBreak = false;
     follow = false;
-    me = { lat: START.lat, lng: START.lng };
-    if (gpsFixed) { /* keep real position */ }
+    if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed
     moveMe();
     drawRoute(); drawPins();
     window.AurumUI?.renderTrail?.();

@@ -259,7 +259,7 @@
     try {
       const res = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en' })
+        body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en', context: context() })
       });
       if (res.ok) {
         const j = await res.json();
@@ -382,7 +382,7 @@
       : `Visitor position unknown (GPS not yet fixed; last known ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}). Nearest landmarks to last known position: ${ls}.`;
     if (!M.trail) return `No walk selected. ${pos}`;
     const nx = M.walk.leg < M.trail.stops.length ? byId[M.trail.stops[M.walk.leg]].n : 'none (walk finished)';
-    const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'Bath Spa station';
+    const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'the walk start (visitor\'s current position when the walk was planned)';
     return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos}`;
   }
   // Position is captured ONCE when a conversation starts (call answered / chat
