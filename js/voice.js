@@ -25,16 +25,18 @@
         else interim += r[0].transcript;
       }
       // Speaker echo guard: while Aurum talks on loudspeaker, the mic hears
-      // her own voice. Ignore anything that matches what she is saying;
-      // only genuine visitor speech (different words) counts as barge-in.
-      if (window.AurumCall?.isActive?.() && isSpeaking()) {
+      // her own voice. Ignore anything that matches what she is saying (or
+      // just said — speaker tail); only genuine visitor speech (different
+      // words) counts as barge-in.
+      if (window.AurumCall?.isActive?.() && (isSpeaking() || echoTailActive())) {
         const heardAny = (interim + ' ' + finalText).trim();
         if (heardAny.length > 1) {
           if (looksLikeEcho(heardAny)) return; // her own voice — ignore
-          if (window.AurumCall?.onBargeIn) {
+          if (isSpeaking() && window.AurumCall?.onBargeIn) {
             window.AurumCall.onBargeIn(heardAny);
             return;
           }
+          if (!isSpeaking()) return; // tail window: drop, don't treat as a turn
         }
       }
       if (window.AurumCall?.onPartial) window.AurumCall.onPartial(interim);
@@ -82,16 +84,40 @@
   const speakWaiters = [];
   // Words Aurum is currently saying (for speaker-echo filtering)
   let spokenText = '';
+  let spokenAt = 0; // when the current utterance started (ms)
+  let lastSpokeEnd = 0; // when she last finished speaking (ms)
   function normWords(s) {
     return String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+  }
+  // Longest run of consecutive heard words that also appears consecutively
+  // in what Aurum is saying. Echo comes back in her exact word order;
+  // a genuine interruption rarely does.
+  function longestRun(hay, needle) {
+    let best = 0;
+    for (let i = 0; i < needle.length; i++) {
+      let run = 0;
+      for (let j = 0; j < hay.length && i + j < needle.length; j++) {
+        if (hay[j] === needle[i + j]) { run++; if (run > best) best = run; }
+        else break;
+      }
+    }
+    return best;
   }
   function looksLikeEcho(heard) {
     const h = normWords(heard);
     if (!h.length || !spokenText) return false;
-    const s = new Set(normWords(spokenText));
-    const hits = h.filter((w) => s.has(w)).length;
-    // Mostly her own words -> echo. A real interruption uses different words.
-    return hits / h.length >= 0.6;
+    const s = normWords(spokenText);
+    const set = new Set(s);
+    const hits = h.filter((w) => set.has(w)).length;
+    const overlap = hits / h.length;
+    const run = longestRun(s, h);
+    // Echo if most words match hers, or a solid phrase of hers comes back verbatim.
+    return overlap >= 0.55 || run >= 4;
+  }
+  // Short window after she stops: loudspeaker tail/reverb can still trigger
+  // recognition for a moment. Drop results in this window.
+  function echoTailActive() {
+    return lastSpokeEnd > 0 && Date.now() - lastSpokeEnd < 900;
   }
 
   function browserSpeak(text, langCode) {
@@ -103,8 +129,8 @@
       u.rate = 0.98;
       currentUtter = u;
       speaking = true;
-      u.onend = () => { speaking = false; resolve(); };
-      u.onerror = () => { speaking = false; resolve(); };
+      u.onend = () => { speaking = false; lastSpokeEnd = Date.now(); resolve(); };
+      u.onerror = () => { speaking = false; lastSpokeEnd = Date.now(); resolve(); };
       window.speechSynthesis.speak(u);
     });
   }
@@ -133,8 +159,8 @@
       const audio = new Audio(url);
       currentAudio = audio;
       speaking = true;
-      audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
-      audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; } URL.revokeObjectURL(url); res(); };
+      audio.onended = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; lastSpokeEnd = Date.now(); } URL.revokeObjectURL(url); res(); };
+      audio.onerror = () => { if (currentAudio === audio) { speaking = false; currentAudio = null; lastSpokeEnd = Date.now(); } URL.revokeObjectURL(url); res(); };
       audio.play().catch(() => res());
     });
   }
@@ -143,6 +169,7 @@
     if (!text) return;
     const gen = ++speakGen;
     spokenText = text;
+    spokenAt = Date.now();
     // Split into sentences; fetch ALL clips in parallel so the first sentence
     // plays as soon as it arrives and later ones are already buffered.
     const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [text];
@@ -159,6 +186,7 @@
   function stopSpeaking() {
     speakGen++; // invalidate any in-flight speak() so it cannot restart audio
     spokenText = '';
+    lastSpokeEnd = Date.now();
     try { if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } } catch (e) {}
     currentAudio = null;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}

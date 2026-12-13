@@ -130,6 +130,174 @@
     }, 1500);
   }
 
+  // ---- Start-page intake: a short, natural chat that plans your walk ----
+  // One question at a time (theme -> length -> mobility -> children), then
+  // builds the walk from the visitor's current position. Never a form.
+  let intake = null; // { step, theme, length, mobility, children }
+  const INTAKE_INTRO = {
+    en: "Hello, and welcome to Bath — I'm Aurum, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
+    de: "Hallo und willkommen in Bath — ich bin Aurum, Ihr Reiseführer. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
+    fr: "Bonjour et bienvenue à Bath — je suis Aurum, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous ? Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
+    es: "Hola y bienvenido a Bath — soy Aurum, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
+    it: "Ciao e benvenuto a Bath — sono Aurum, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
+    nl: "Hallo en welkom in Bath — ik ben Aurum, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgische architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
+    pl: "Dzień dobry i witamy w Bath — jestem Aurum, twój przewodnik. Mogę zaplanować spacer, opowiedzieć historie mijsc i odpowiadać na pytania w drodze. Po prostu mów, możesz mi przerwać w każdej chwili. Więc — jaki rodzaj wycieczki byś chciał? Architektura gruzińska, historia rzymska, Jane Austen, czy coś spokojniejszego?",
+    zh: "您好，欢迎来到巴斯——我是奥鲁姆，你的导游。我可以为你规划散步路线，讲述沿途地方的故事，并随时回答你的问题。直接说话即可，你可以随时打断我。那么——你想要什么样的游览？乔治亚建筑、罗马历史、简·奥斯汀，还是更安静一些的？",
+    ja: "こんにちは、バースへようこそ——私はオーラム、あなたのガイドです。散歩コースを計画し、訪れる場所の物語を語り、途中で質問にお答えできます。どうぞお話しください、いつでも割り込んで構いません。さて——どんなツアーがお好みですか？ジョージア建築、ローマの歴史、ジェーン・オースティン、それとも静かなもの？",
+    ko: "안녕하세요, Bath에 오신 것을 환영합니다 — 저는 오럼, 당신의 가이드입니다. 산책 코스를 계획하고, 지나치는 장소들의 이야기를 들려드리고, 도중에 질문에 답해 드릴 수 있습니다. 편하게 말씀하세요, 언제든 저를 막으셔도 됩니다. 자 — 어떤 투어를 원하시나요? 조지아 건축, 로마 역사, 제인 오스틴, 아니면 더 조용한 것?"
+  };
+  const INTAKE_NEXT = {
+    en: [
+      "Lovely. And how long do you have — about an hour, a couple of hours, or most of the day?",
+      "Perfect. One more thing — how would you like to walk? Is a gentle, step-free route best, or are hills and stairs fine?",
+      "Thank you. And will there be children with you? If so, I'll keep it lively and easy.",
+      "Wonderful — let me put that together for you now, starting from where you are."
+    ],
+    de: [
+      "Schön. Und wie viel Zeit haben Sie — etwa eine Stunde, ein paar Stunden oder den größten Teil des Tages?",
+      "Perfekt. Noch eine Frage — wie möchten Sie laufen? Ist eine sanfte, stufenfreie Route am besten, oder sind Hügel und Treppen in Ordnung?",
+      "Danke. Und sind Kinder dabei? Dann halte ich es lebendig und einfach.",
+      "Wunderbar — ich stelle das jetzt für Sie zusammen, von Ihrem aktuellen Standort aus."
+    ],
+    fr: [
+      "Parfait. Et combien de temps avez-vous — environ une heure, quelques heures, ou la majeure partie de la journée ?",
+      "Parfait. Encore une chose — comment aimez-vous marcher ? Un parcours doux et sans marches vous conviendrait-il mieux, ou les collines et les escaliers sont-ils acceptables ?",
+      "Merci. Et y aura-t-il des enfants avec vous ? Si oui, je garderai un rythme vivant et facile.",
+      "Merveilleux — je prépare cela pour vous maintenant, à partir de votre position actuelle."
+    ],
+    es: [
+      "Encantador. ¿Y cuánto tiempo tienes? ¿Una hora, un par de horas, o la mayor parte del día?",
+      "Perfecto. Una cosa más: ¿cómo te gustaría caminar? ¿Es mejor una ruta suave y sin escalones, o están bien las colinas y las escaleras?",
+      "Gracias. ¿Y vendrán niños contigo? Si es así, lo haré animado y fácil.",
+      "Maravilloso — lo preparo ahora para ti, empezando desde donde estás."
+    ],
+    it: [
+      "Perfetto. E quanto tempo hai — circa un'ora, un paio d'ore, o la maggior parte della giornata?",
+      "Perfetto. Ancora una cosa — come ti piace camminare? È meglio un percorso dolce e senza gradini, o vanno bene colline e scale?",
+      "Grazie. E ci saranno bambini con te? Se sì, lo renderò vivace e facile.",
+      "Meraviglioso — lo preparo ora per te, partendo da dove sei."
+    ],
+    nl: [
+      "Mooi. En hoeveel tijd heb je — ongeveer een uur, een paar uur, of het grootste deel van de dag?",
+      "Perfect. Nog één ding — hoe wandel je het liefst? Is een rustige, traploze route het beste, of zijn heuvels en trappen prima?",
+      "Dank je. En gaan er kinderen mee? Dan houd ik het levendig en makkelijk.",
+      "Prachtig — ik stel het nu voor je samen, vanaf waar je nu bent."
+    ],
+    pl: [
+      "Świetnie. A ile masz czasu — około godziny, kilka godzin, czy większość dnia?",
+      "Doskonale. Jeszcze jedno — jak lubisz chodzić? Czy najlepsza jest łagodna trasa bez schodów, czy wzgórza i schody są w porządku?",
+      "Dziękuję. A czy będą z tobą dzieci? Jeśli tak, utrzymam żywe i łatwe tempo.",
+      "Wspaniale — przygotuję to teraz dla ciebie, zaczynając od miejsca, w którym jesteś."
+    ],
+    zh: [
+      "太好了。你有多少时间——大约一小时、几小时，还是大半天？",
+      "很好。还有一件事——你喜欢怎样走路？平缓无台阶的路线最好，还是山坡和楼梯也可以？",
+      "谢谢。会有孩子一起吗？如果有，我会保持轻松有趣的节奏。",
+      "太棒了——我现在就为你安排，从你现在的位置出发。"
+    ],
+    ja: [
+      "素晴らしいですね。お時間はどのくらいですか——1時間ほど、数時間、それとも一日中？",
+      "完璧です。もう一つ——歩き方はどうなさいますか？段差のない穏やかなコースがよろしいですか、それとも坂や階段も大丈夫ですか？",
+      "ありがとうございます。お子様もご一緒ですか？でしたら、楽しくて簡単なコースにします。",
+      "素晴らしいです——今すぐ、現在地から出発するコースを作成します。"
+    ],
+    ko: [
+      "좋아요. 시간은 얼마나 있으신가요 — 한 시간 정도, 몇 시간, 아니면 하루 종일?",
+      "완벽합니다. 한 가지만 더 — 어떻게 걷는 것을 선호하시나요? 계단이 없는 완만한 코스가 좋으신가요, 아니면 언덕과 계단도 괜찮으신가요?",
+      "감사합니다. 아이들도 함께인가요? 그렇다면 활기차고 쉬운 코스로 만들겠습니다.",
+      "훌륭합니다 — 지금 바로 현재 위치에서 출발하는 코스를 만들어 드리겠습니다."
+    ]
+  };
+
+  function startIntake() {
+    if (callActive) { showCall(false); return; }
+    window.AurumUI?.beginConversation?.(); // capture position once, at call start
+    callActive = true; callStop = null; resetCall();
+    intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
+    showCall(false); tState('think');
+    tone(0.4, 0.2, 2, 400, 450, 0.08);
+    setTimeout(() => {
+      if (!callActive) return;
+      startTimer();
+      speakThen(INTAKE_INTRO[lang()] || INTAKE_INTRO.en);
+    }, 1200);
+  }
+
+  // Intake turn: collect one answer, ask the next single question, then build.
+  async function intakeTurn(q) {
+    const lg = lang();
+    const next = INTAKE_NEXT[lg] || INTAKE_NEXT.en;
+    const keys = ['theme', 'length', 'mobility', 'children'];
+    intake[keys[intake.step]] = q;
+    intake.step++;
+    window.AurumUI?.pushMsg('u', q);
+    if (intake.step < 4) {
+      const replyIdx = window.AurumUI?.pushMsg('g', '…');
+      let text = next[intake.step - 1];
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20000);
+        const r = await fetch('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'intake', message: q, lang: lg,
+            context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context(),
+            history: window.AurumUI?.recentHistory(20),
+            intake: { step: intake.step, theme: intake.theme, length: intake.length, mobility: intake.mobility, children: intake.children }
+          }),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (r.ok) { const j = await r.json(); if (j.text) text = j.text; }
+      } catch (e) {}
+      window.AurumUI?.setMsg(replyIdx, text);
+      if (!callActive) return;
+      await speakThen(text);
+      return;
+    }
+    // All answers collected — build the walk from the visitor's position.
+    const done = intake; intake = null;
+    const summary = `Theme: ${done.theme}. Length: ${done.length}. Mobility: ${done.mobility}. Children: ${done.children}.`;
+    const replyIdx = window.AurumUI?.pushMsg('g', '…');
+    let text = next[3];
+    let built = false;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const r = await fetch('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'build', message: summary, lang: lg,
+          context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context()
+        }),
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (r.ok) {
+        const j = await r.json();
+        if (j.set_walk && j.set_walk.stops && j.set_walk.stops.length) {
+          await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+          built = true;
+          text = (j.text ? j.text + ' ' : '') + next[3];
+        }
+      }
+    } catch (e) {}
+    if (!built) {
+      // Offline fallback: keyword builder from the collected answers
+      try {
+        const local = window.AurumUI?.local ? window.AurumUI.local(summary) : null;
+        if (local) { await window.AurumMap.applyTrail(local, true); built = true; }
+      } catch (e) {}
+    }
+    window.AurumUI?.setMsg(replyIdx, text);
+    if (!callActive) return;
+    await speakThen(text);
+    if (built) {
+      window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
+      window.AurumUI?.status?.();
+    }
+  }
+
   function incomingCall(s) {
     if (callActive) { arrivalInCall(s); return; }
     callStop = s; resetCall();
@@ -191,7 +359,7 @@
   function minimise() { /* pill is already minimal ? nothing to minimise */ }
 
   function closeTalk() {
-    callActive = false; callStop = null;
+    callActive = false; callStop = null; intake = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
     window.AurumVoice.stopListening();
@@ -267,6 +435,11 @@
     if (END_PHRASES.test(q)) {
       talkBusy = false;
       endConversationByVoice();
+      return;
+    }
+    if (intake) {
+      talkBusy = false;
+      intakeTurn(q);
       return;
     }
     if (callStop && /^\W*(carry on|continue|next|let'?s go|move on|go on)\b/i.test(q)) {
@@ -351,9 +524,16 @@
   $('tDecline')?.addEventListener('click', declineCall);
   $('talkFab')?.addEventListener('click', startCall);
   $('talkCta')?.addEventListener('click', startCall);
+  $('startCall')?.addEventListener('click', () => {
+    const sp = $('startPage'); if (sp) sp.hidden = true;
+    startIntake();
+  });
+  $('startSkip')?.addEventListener('click', () => {
+    const sp = $('startPage'); if (sp) sp.hidden = true;
+  });
 
   window.AurumCall = {
-    startCall, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
+    startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
     onPartial, onFinal, onBargeIn, onMicDenied,
     isActive: () => callActive,
     get callStop() { return callStop; },

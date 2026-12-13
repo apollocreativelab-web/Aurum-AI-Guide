@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
   let body;
   try { body = await readJson(req); } catch (e) { return sendJson(res, 400, { error: 'bad json' }); }
-  const { mode = 'chat', message = '', lang = 'en', context = '', history = [] } = body;
+  const { mode = 'chat', message = '', lang = 'en', context = '', history = [], intake = null } = body;
   if (!message.trim()) return sendJson(res, 400, { error: 'message required' });
 
   const hist = (history || []).slice(-8).map((m) => `${m.r === 'u' ? 'Visitor' : 'Aurum'}: ${m.t}`).join('\n');
@@ -53,7 +53,9 @@ export default async function handler(req, res) {
 
     const voiceRules = mode === 'voice'
       ? 'This is a spoken conversation through headphones: answer in 2–4 natural spoken sentences (about 50–80 words) — enough detail to be interesting, still easy to listen to. No lists, no headings, no links, no emoji.'
-      : 'Keep answers to 3–5 short sentences unless asked for more. Plain text only, no markdown.';
+      : mode === 'intake'
+        ? 'This is the START of a spoken conversation: Aurum is planning a walk with the visitor. Ask ONE natural follow-up question at a time — never a list, never several questions in one go. Keep it to 1–2 short spoken sentences (about 25–40 words). Acknowledge what they just said warmly, then ask the next single thing. The flow is: theme -> length -> mobility (step-free?) -> children. Use the intake state in the context to know which question comes next. No lists, no headings, no links, no emoji.'
+        : 'Keep answers to 3–5 short sentences unless asked for more. Plain text only, no markdown.';
 
     const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
@@ -63,7 +65,7 @@ If the visitor asks for a walk or route, append a fenced JSON block at the end l
 \`\`\`json
 {"title":"Short walk name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}
 \`\`\`
-${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
+${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of 4 (theme="${intake.theme || ''}", length="${intake.length || ''}", mobility="${intake.mobility || ''}", children="${intake.children || ''}"). Ask about the NEXT missing item only.\n` : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
     const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900 });
     let walk = extractWalk(raw);
