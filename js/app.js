@@ -304,7 +304,6 @@
   $('menuX')?.addEventListener('click', () => closeModal('menu'));
   $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
-  $('pillTalk')?.addEventListener('click', () => window.AurumCall?.startCall());
   $('pillPlay')?.addEventListener('click', () => M.toggleWalk());
   $('pillStop')?.addEventListener('click', () => M.stopWalk());
   $('pillInfo')?.addEventListener('click', () => {
