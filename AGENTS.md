@@ -1,0 +1,89 @@
+# Hannah — AI guide to Bath (project notes)
+
+Read this + HANDOVER.md first every session. Don't scan the whole project.
+
+## What the app is
+Installable PWA: AI walking-tour guide "Hannah" for Bath, UK. Real map (Leaflet +
+MapLibre/OSM), GPS-triggered stop notifications, hands-free voice calls (Gemini
+Live), typed chat sharing one memory, photo Q&A, 185 layered POIs, 20 preset
+walks + AI-built walks, 4 styles / 3 text sizes / 10 guide languages.
+Audience: older + international tourists. Minimal icon-only UI over full-screen map.
+
+## Run / build / deploy
+- Local: `npm run dev` (serves :3000). No build step — static files + Vercel functions.
+- Deploy: `git push origin main` → Vercel auto-deploys (~60–90s). Repo:
+  `apollocreativelab-web/Aurum-AI-Guide`, prod `aurum-ai-guide.vercel.app`.
+- **Every deploy: bump `CACHE` in sw.js** (`aurum-vNN`) or phones serve stale code.
+- Verify live by fetching `/sw.js` + changed asset; edge cache for `/index.html` can lag minutes.
+- Syntax-check changed JS: `node --check <file>`.
+
+## Environment variables (names only — values live in Vercel only)
+- `GEMINI_API_KEY` (required) · `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (optional, unused) · `GEMINI_TTS_VOICE` (optional)
+
+## Architecture (data flow)
+- GPS watch → arrival (<35m) → ringing pill → answer → Gemini Live session speaks story.
+- Voice: browser mic (AudioWorklet, 16kHz PCM) → Live API → 24kHz PCM → hidden `<audio>` element.
+- Text chat + walk building + photos: `/api/chat`, `/api/photo` (Gemini text models).
+- Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`
+  executed client-side against `AurumMap`/`AurumUI`; results returned to model.
+- One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
+  voice transcriptions + typed chat both feed it. Position captured once per conversation.
+- Routing: OSRM foot profile per leg; walks always start at current GPS (`walkStart()`).
+
+## Key files
+- `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
+- `styles.css` — 4 themes, frosted glass, pill/mode styles, layer pin styles.
+- `js/data.js` — `window.AURUM_DATA`: 185 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos), 6 venues, START, 20 PRE walks, EX/GX, LANGS, STYLES, LAYERS.
+- `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation. Exposes `window.AurumMap`.
+- `js/live.js` — Gemini Live client: token connect, mic capture, PCM playback via `<audio>`, barge-in, tools executor, reconnect/resumption. Exposes `window.AurumLive`.
+- `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call), Live-first with classic fallback. Exposes `window.AurumCall`.
+- `js/voice.js` — classic pipeline: SpeechRecognition STT, Edge TTS sentence-parallel playback, echo guard. Exposes `window.AurumVoice`.
+- `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
+- `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s185, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
+- `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
+- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). No setup lock (it dropped client tools).
+- `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
+- `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
+- `api/translate.js` — story translation for non-English guide languages.
+- `sw.js` — PWA cache `aurum-vNN` (bump every deploy); shell network-first, tiles network-first, never cache `/api/*`.
+- `manifest.webmanifest`, `icons/`, `img/guide*.jpg`, `img/logo.png` — branding (user-provided logo + guide photo).
+- `poi-coordinates-needed.md/.csv` — POI coordinate checklist (done; user-verified coords already in data.js).
+
+## Conventions
+- Plain JS, no framework/build. Internal identifiers keep `Aurum*` names (user-facing = "Hannah").
+- Never name a loop variable `L` in map.js (shadows Leaflet global).
+- Guard DOM listeners with `?.` (cached HTML safety).
+- Minimal comments; comment only non-obvious code.
+- Commits end with `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+- Free tiers only — no billing. API key only in Vercel env, never in browser/repo.
+
+## Working rules (token economy)
+- Start of session: read AGENTS.md + HANDOVER.md. Don't scan the whole project.
+- Find things with grep/search; open only needed files/line ranges. Don't re-read unchanged files.
+- Summarise command output; don't paste long logs.
+- Concise replies: what changed and why.
+- On finish or "handover": overwrite HANDOVER.md, update AGENTS.md if durable facts changed, confirm safe to start fresh.
+- Suggest handover when the session gets long. Quality first: read more when diagnosis truly needs it.
+
+## Known issues / gotchas
+- **Mobile audio:** never force AudioContext sampleRate (24kHz forced = silent on iOS). Play Live only via hidden `<audio playsinline>` fed by MediaStreamDestination; unlock on pointerdown capture. Two paths = double voice.
+- **Echo on loudspeaker:** inherent in browsers; headphones recommended. Classic pipeline has an echo guard in voice.js.
+- **Free-tier Live:** ~3–5 concurrent sessions/project; busy → classic fallback voice. Daily quotas per model.
+- **Model chain:** voice/intake/chat = Lite-first (`fast:true`); build/photo = Flash-first. Per-attempt 12s timeout; timing logged `[gemini] ...` in Vercel logs.
+- **Token constraints:** `liveConnectConstraints` is SDK-only; REST needs `bidiGenerateContentSetup` — and any setup lock drops client tools. Mint unlocked tokens.
+- **Live tools:** must be `behavior: BLOCKING` + response `scheduling: INTERRUPT` or the model may not call them.
+- **guideTo:** POIs validated against real OSRM road route (≤ direct×1.15+150m); straight-line-only selection caused 3.8× detour loops.
+- **SW cache:** stale shell is the #1 cause of "fix didn't apply" reports. Network-first since v54.
+- New POIs (167) have no photos — cards use themed SVG illustrations; original 18 have Wikimedia photos.
+- Day-trip POIs (Wells, Bristol…) are at real far locations — pins correct, not walkable.
+
+## Decisions made (don't re-debate)
+- Gemini Live for voice (instant, interruptible, one voice) over STT→LLM→TTS chain.
+- One consistent voice per call: once Live drives a call, never fall back to Edge TTS mid-call.
+- Ephemeral tokens; API key never in browser. Token unlocked (setup lock broke tools).
+- British female voice: Kore + `languageCode: "en-GB"`.
+- Hybrid routing: Lite for voice/chat speed, full Flash for build/photo quality.
+- Single persistent pill (idle/call/ring modes); settings inside hamburger menu; no location button.
+- No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
+- Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
+- PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + OSRM public servers (self-host at scale).
