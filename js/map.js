@@ -20,7 +20,7 @@
   // ---- Leaflet map with plain muted basemap ----
   // Primary: OpenFreeMap Positron vector style via MapLibre (free, no key, no watermark,
   // plain light-grey streets/labels). Fallback: OpenStreetMap raster tiles.
-  const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([51.3815, -2.3595], 15);
+  const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([51.3815, -2.3595], 15);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
