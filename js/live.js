@@ -45,9 +45,25 @@
   }
 
   function ensureCtx() {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    // NOTE: do NOT force sampleRate 24000 — many phones (iOS especially) only
+    // allow 44.1/48kHz and a forced-rate context can stay suspended/silent.
+    // Buffers carry their own 24kHz rate; the browser resamples on playback.
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
+  }
+
+  // Unlock audio on a user gesture (mobile autoplay policy): resume + play a
+  // silent blip so the output route is established before Live audio arrives.
+  function unlockAudio() {
+    const ctx = ensureCtx();
+    try {
+      const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start();
+    } catch (e) {}
   }
 
   function b64ToBytes(b64) {
@@ -66,6 +82,7 @@
 
   function playPcm(b64) {
     const ctx = ensureCtx();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const bytes = b64ToBytes(b64);
     const n = Math.floor(bytes.length / 2);
     if (!n) return;
@@ -359,7 +376,7 @@
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
     wantConnected = true;
-    ensureCtx();
+    unlockAudio();
     const micOk = await startMic();
     if (!micOk) { wantConnected = false; return false; }
     const ok = await connect(systemInstruction);
@@ -399,11 +416,17 @@
     setState('idle');
   }
 
+  // Unlock audio inside the tap gesture itself (capture phase, before any
+  // async work) — mobile browsers only honour resume() from a gesture.
+  document.addEventListener('pointerdown', () => unlockAudio(), { capture: true });
+
   window.AurumLive = {
     get available() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.AudioWorkletNode); },
     get connected() { return connected; },
     get state() { return lastState; },
-    start, stop, sendText, sendClientContent, stopPlayback,
+    get ctxState() { return audioCtx ? audioCtx.state : 'none'; },
+    get ctxRate() { return audioCtx ? audioCtx.sampleRate : 0; },
+    start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
     setState
   };
 })();
