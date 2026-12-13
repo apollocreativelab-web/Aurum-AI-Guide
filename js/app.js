@@ -58,26 +58,17 @@
     if (e.key === 'Escape') { closeModal('story'); closeModal('settings'); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise(); }
   });
 
-  const sheet = $('sheet');
-  function expand() { sheet.classList.add('full'); }
-  function collapse() { sheet.classList.remove('full'); $('scroller').scrollTop = 0; }
-  $('grab')?.addEventListener('click', () => (sheet.classList.contains('full') ? collapse() : expand()));
-  let sy = null;
-  $('grab')?.addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true });
-  $('grab')?.addEventListener('touchend', (e) => {
-    if (sy == null) return;
-    const d = e.changedTouches[0].clientY - sy;
-    if (d < -30) expand(); else if (d > 30) collapse();
-    sy = null;
-  });
-  function tab(w) {
-    for (const x of ['T', 'G']) { $('tab' + x).setAttribute('aria-selected', x === w); $('pane' + x).hidden = x !== w; }
-    if (w === 'G') beginConversation(); // capture position once when chat opens
+  // No bottom sheet: full-screen map. Chat opens as its own modal from the
+  // top-right chat icon; walks are chosen from the hamburger menu.
+  function openChat() {
+    beginConversation(); // capture position once when chat opens
+    openModal('chat');
+    const sc = $('chat')?.querySelector('.box');
+    if (sc) sc.scrollTop = sc.scrollHeight;
   }
-  $('tabT')?.addEventListener('click', () => tab('T'));
-  $('tabG')?.addEventListener('click', () => { tab('G'); expand(); });
-  $('q')?.addEventListener('focus', expand);
-  $('gin')?.addEventListener('focus', expand);
+  $('chatBtn')?.addEventListener('click', openChat);
+  $('chatX')?.addEventListener('click', () => closeModal('chat'));
+  $('chat')?.addEventListener('click', (e) => { if (e.target.id === 'chat') closeModal('chat'); });
 
   // ---- Banner / status ----
   let bt;
@@ -114,22 +105,8 @@
 
   function renderTrail() {
     const t = M.trail;
-    const noWalk = $('noWalk'), chrome = $('walkChrome');
-    if (noWalk) noWalk.hidden = !!t;
-    if (chrome) chrome.hidden = !t;
-    const wb = $('walkbtn'); if (wb) wb.hidden = !!t; // pill is the single Start/Pause control
-    if (sheet) sheet.classList.toggle('peek', !t);
-    if (!t) { updateWalkPill(); return; }
-    updateWalkPill();
-    $('tTitle').textContent = t.title;
-    $('tMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${t.sf ? `<span>${IC.acc}Step-free at street level</span>` : ''}`;
-    let h = '';
-    t.stops.forEach((id, i) => {
-      const s = byId[id];
-      h += `<li data-s="${id}" class="${i < M.walk.leg ? 'done' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
-      if (t.venue && i === t.brAfter) h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${t.venue.k === 'wine' ? 'W' : t.venue.k === 'coffee' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">Sponsored · sample venue</span></span><span class="m">Break</span></li>`;
-    });
-    $('stops').innerHTML = h;
+    updateWalkPill(); // pill appears only once a walk is selected
+    if (!t) return;
     document.querySelectorAll('.walk').forEach((b) => b.classList.toggle('cur', b.dataset.t === t.title));
     status();
   }
@@ -139,8 +116,6 @@
     const t = M.trail; if (!t) return;
     const st = $('status'), fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
-    $('walkbtn').querySelector('span').textContent = fin ? 'Walk again' : M.walk.run ? 'Pause' : started ? 'Resume walk' : 'Start walk';
-    $('walkbtn').querySelector('svg').innerHTML = M.walk.run ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
     if (!started) { st.hidden = true; return; }
     st.hidden = false;
     const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -149,12 +124,7 @@
     st.innerHTML = `<div class="k">Next stop · ${M.walk.leg + 1} of ${t.stops.length}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${Math.max(1, Math.round(walkMin(left)))} min walk${M.walk.run ? '' : ' · paused'}</div>${prog}`;
   }
 
-  $('stops')?.addEventListener('click', (e) => {
-    const li = e.target.closest('li'); if (!li) return;
-    if (li.dataset.s) openStop(byId[li.dataset.s], false);
-    else if (M.trail?.venue) openVenue(M.trail.venue, false);
-  });
-  $('walkbtn')?.addEventListener('click', () => M.toggleWalk());
+  // (Stop list lives in the walk-details modal — see pillInfo below.)
 
   function arrive(i) {
     const s = byId[M.trail.stops[i]];
@@ -304,14 +274,10 @@
     if (msgEl) msgEl.textContent = r.intro || 'Your walk is ready. Press Start when you are.';
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create my walk'; }
     if (fromMenu) closeModal('menu');
-    collapse();
   }
-  $('build')?.addEventListener('click', () => build($('q').value, false));
   $('buildMenu')?.addEventListener('click', () => build($('qMenu').value, true));
   const exHtml = EX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  if ($('ex')) $('ex').innerHTML = exHtml;
   if ($('exMenu')) $('exMenu').innerHTML = exHtml;
-  $('ex')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent, false); });
   $('exMenu')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('qMenu').value = b.textContent; build(b.textContent, true); });
   const preHtml = PRE.map((p) => {
     const first = byId[p.stops[0]];
@@ -324,14 +290,11 @@
   document.querySelectorAll('.walk .art img[data-fallback]').forEach((img) => {
     img.addEventListener('error', () => { img.outerHTML = art(img.dataset.fallback); });
   });
-  if ($('pre')) $('pre').innerHTML = preHtml;
   if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
     await M.applyTrail(PRE.find((p) => p.title === title));
     closeModal('menu');
-    collapse();
   }
-  $('pre')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
   $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
 
   // ---- Hamburger menu + walk pill + walk details ----
@@ -379,7 +342,8 @@
   }
   function renderMsgs() {
     $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">A</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}<p>${esc(m.t)}</p></div></div>`).join('');
-    if (!$('paneG').hidden) { const sc = $('scroller'); sc.scrollTop = sc.scrollHeight; }
+    const box = $('chat')?.querySelector('.box');
+    if (box && $('chat').classList.contains('on')) box.scrollTop = box.scrollHeight;
   }
   function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); return msgs.length - 1; }
   function setMsg(i, t) { if (msgs[i]) { msgs[i].t = t; saveMemory(); renderMsgs(); } }
@@ -499,7 +463,7 @@
   async function askPhoto(file) {
     if (!file || busy) return;
     const inCall = window.AurumCall?.isActive?.();
-    if (!inCall) { tab('G'); expand(); }
+    if (!inCall) openChat();
     let blob;
     try { blob = await shrink(file); } catch (e) { pushMsg('g', "Sorry, I couldn't open that picture. Could you try another one?"); return; }
     const q = $('gin').value.trim(); $('gin').value = '';
@@ -535,7 +499,6 @@
   $('tPhoto')?.addEventListener('click', () => $('photo').click());
 
   // ---- Mic buttons (chat / walk builder) ----
-  $('micQ')?.addEventListener('click', () => window.AurumVoice.dictateTo($('q'), $('micQ')));
   $('micG')?.addEventListener('click', () => window.AurumVoice.dictateTo($('gin'), $('micG')));
 
   // ---- Settings ----
@@ -559,11 +522,11 @@
   $('openSet')?.addEventListener('click', () => openModal('settings'));
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
-  // ---- Layout: position FABs above sheet peek ----
+  // ---- Layout: attribution sits above the walk pill when one is shown ----
   function layout() {
-    const pk = innerWidth < 900 ? (parseFloat(getComputedStyle(sheet).getPropertyValue('--peek')) || 300) : 0;
-    $('attrib').style.bottom = (pk ? pk + 6 : 8) + 'px';
-    $('fabs').style.bottom = (pk ? pk + 30 : 24) + 'px';
+    const pill = $('walkPill');
+    const shown = pill && !pill.hidden;
+    $('attrib').style.bottom = (shown ? 'calc(env(safe-area-inset-bottom) + 96px)' : '8px');
     M.map.invalidateSize();
   }
   new ResizeObserver(layout).observe($('mapwrap'));
@@ -571,7 +534,7 @@
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
-    expand, collapse, tab, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
+    openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
     ask, build, local, updateLocLabel
   };
 
@@ -605,15 +568,15 @@
   updateLocLabel();
   M.startGps(); // continuous GPS so chat/voice always know the latest position
   layout();
-  // No walk selected by default — pick one from the hamburger menu.
+  // No walk selected by default — pick one from the hamburger menu (top left).
+  // Full-screen map, no sheet; the pill appears only once a walk is chosen.
   M.drawPins();
-  renderTrail(); // shows the true empty state (no stale walk chrome)
+  renderTrail();
   updateWalkPill();
   if (!store.onboarded) {
-    const ob = $('onboard'); if (ob) ob.hidden = false;
+    banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Aurum');
     store.onboarded = true; save();
   }
-  $('openMenu2')?.addEventListener('click', () => openModal('menu'));
 
   // Service worker (PWA install + offline shell)
   if ('serviceWorker' in navigator) {

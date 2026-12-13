@@ -25,11 +25,12 @@
   <div id="map" role="application" aria-label="Street map of central Bath showing the walk"></div>
   <div class="top">
     <div class="bar">
-      <button class="round" id="menuBtn" aria-label="Menu: walks and create a walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Walks</span></button>
+      <button class="round" id="menuBtn" aria-label="Menu: walks and create a walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="topbtns">
-        <div class="tbtn"><button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button><span>Settings</span></div>
-        <div class="tbtn"><button class="round" id="locToggle" aria-label="Lock map to my location" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button><span>My location</span></div>
-        <div class="tbtn"><button class="round callbtn" id="talkFab" aria-label="Call Aurum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button><span>Call Aurum</span></div>
+        <button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
+        <button class="round" id="locToggle" aria-label="Lock map to my location" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
+        <button class="round" id="chatBtn" aria-label="Chat with Aurum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></button>
+        <button class="round callbtn" id="talkFab" aria-label="Call Aurum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
       </div>
     </div>
     <div id="status" hidden></div>
@@ -40,54 +41,13 @@
   <span class="attrib" id="attrib">© OpenStreetMap contributors · Map tiles OpenFreeMap</span>
 </section>
 
-<aside id="sheet" aria-label="Walks and guide">
-  <button class="grab" id="grab" aria-label="Expand or collapse panel"><i></i></button>
-  <div class="seg" role="tablist">
-    <button role="tab" id="tabT" aria-selected="true">Walks</button>
-    <button role="tab" id="tabG" aria-selected="false">Ask Aurum</button>
-  </div>
-  <div class="scroller" id="scroller">
-    <div class="pane" id="paneT">
-      <div id="noWalk">
-        <div class="lede">
-          <h2>No walk selected</h2>
-          <div class="meta"><span>Pick a walk to get started — Aurum will guide you stop by stop.</span></div>
-        </div>
-        <p class="note" id="onboard" hidden>Tip: tap <b>☰ Walks</b> (top left) to choose a walk, tap any pin on the map to learn about a place, or tap the green phone button to talk to Aurum.</p>
-        <button class="btn pri" id="openMenu2" style="width:100%">Choose a walk</button>
-      </div>
-      <div id="walkChrome" hidden>
-        <div class="lede">
-          <h2 id="tTitle"></h2>
-          <div class="meta" id="tMeta"></div>
-        </div>
-        <div class="actions">
-          <button class="btn pri" id="walkbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start walk</span></button>
-          <button class="btn" id="overview" aria-label="Show whole walk on map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-        </div>
-        <ol class="stops" id="stops"></ol>
-      </div>
-
-      <div class="card">
-        <h3>Plan your own walk</h3>
-        <p class="note" style="margin-top:-6px">Tell Aurum how long you have, what you enjoy and anything you need.</p>
-        <textarea id="q" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine"></textarea>
-        <div class="chips" id="ex"></div>
-        <div class="row">
-          <button class="btn mic" id="micQ" aria-label="Speak your request"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Speak</span></button>
-          <button class="btn pri grow" id="build">Create my walk</button>
-        </div>
-        <p class="note" id="bmsg" role="status"></p>
-      </div>
-
-      <div class="lede"><h3>Popular walks</h3></div>
-      <div class="rail" id="pre"></div>
-      <p class="note">Cafés and bars marked in gold are sample venues, standing in for clearly labelled sponsored listings.</p>
-    </div>
-
-    <div class="pane" id="paneG" hidden>
+<div class="modal" id="chat" role="dialog" aria-modal="true" aria-labelledby="chatH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.7rem">Ask Aurum</h2><button class="btn" id="chatX">Done</button></div>
       <button class="btn pri talkcta" id="talkCta"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>Call Aurum and talk</button>
-      <div class="lede"><h2>Ask Aurum</h2><p class="note">Ask about anything you see, or ask for a new walk. Tap the camera button (left of the message box) to photograph a building, café or menu — Aurum will tell you what it is.</p><p class="note" id="locLabel" role="status">📍 Locating you…</p></div>
+      <p class="note">Ask about anything you see, or ask for a new walk. Tap the camera button (left of the message box) to photograph a building, café or menu — Aurum will tell you what it is.</p>
+      <p class="note" id="locLabel" role="status">📍 Locating you…</p>
       <div class="msgs" id="msgs" aria-live="polite"></div>
       <div>
         <div class="chips" id="gx" style="margin-bottom:6px"></div>
@@ -95,7 +55,7 @@
       </div>
     </div>
   </div>
-</aside>
+</div>
 
 <div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH">
   <div class="box">
