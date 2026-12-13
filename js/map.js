@@ -165,20 +165,18 @@
     let cur = origin;
     const used = new Set(ids);
     for (const id of ids) {
-      let guard = 0;
-      while (dist(cur, byId[id]) > 500 && guard++ < 3) {
-        // Best filler: POI near the straight line cur->id, not already used,
-        // preferring higher layers (Icons > Favourites > Hidden Bath).
+      // At most ONE filler per long leg, and only if it lies almost on the
+      // line (tight corridor) — guidance without detours.
+      if (dist(cur, byId[id]) > 500) {
         let best = null, bestScore = Infinity;
         for (const s of S) {
           if (used.has(s.id)) continue;
           const d1 = dist(cur, s), d2 = dist(s, byId[id]);
-          if (d1 + d2 > dist(cur, byId[id]) * 1.35 + 120) continue; // too far off-route
+          if (d1 + d2 > dist(cur, byId[id]) * 1.12 + 60) continue; // too far off-route
           const score = (d1 + d2) + (s.layer || 2) * 60;
           if (score < bestScore) { bestScore = score; best = s; }
         }
-        if (!best) break;
-        out.push(best.id); used.add(best.id); cur = best;
+        if (best) { out.push(best.id); used.add(best.id); }
       }
       out.push(id); cur = byId[id];
     }
@@ -186,20 +184,25 @@
   }
 
   // "Take me to X" with no walk running: route straight from the visitor's
-  // current position to that one place, adding POIs that lie directly on
-  // the path (in route order) so there is guidance all the way.
+  // current position to that one place, adding only POIs that lie almost
+  // directly on the path (tight corridor, ordered by progress along it) so
+  // there is guidance all the way without detours. Users expect the direct
+  // route — a scenic loop to a nearby destination is unacceptable.
   async function guideTo(targetId) {
     const target = byId[targetId];
     if (!target) return false;
     const origin = walkStart();
-    // POIs directly on the path: near the straight line origin->target,
-    // ordered by progress along it. Tight corridor so detours stay minimal.
     const total = dist(origin, target);
     const onPath = S.filter((s) => s.id !== targetId)
-      .map((s) => ({ s, d1: dist(origin, s), d2: dist(s, target) }))
-      .filter((x) => x.d1 + x.d2 <= total * 1.18 + 60 && x.d1 > 60)
-      .sort((a, b) => a.d1 - b.d1)
-      .slice(0, 6)
+      .map((s) => {
+        const d1 = dist(origin, s), d2 = dist(s, target);
+        // progress along origin->target (0 at origin, 1 at target)
+        const prog = total > 0 ? (d1 * d1 + total * total - d2 * d2) / (2 * total * total) : 0;
+        return { s, d1, d2, prog };
+      })
+      .filter((x) => x.d1 + x.d2 <= total * 1.05 + 40 && x.d1 > 80 && x.prog > 0.03 && x.prog < 0.97)
+      .sort((a, b) => a.prog - b.prog)
+      .slice(0, 4)
       .map((x) => x.s.id);
     const stops = [...onPath, targetId];
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
@@ -210,7 +213,9 @@
     if (!ids.length) return false;
     const origin = walkStart(); // visitor's current location
     if (!t.fixed) ids = nnOrder(ids, origin);
-    ids = fillGaps(ids, origin); // insert guidance POIs on long empty legs
+    // Fixed routes (direct guidance to one place) keep their exact stops —
+    // no extra fillers, the visitor asked for the direct way there.
+    if (!t.fixed) ids = fillGaps(ids, origin); // insert guidance POIs on long empty legs
     const br = ['wine', 'coffee', 'food'].includes(t.br) ? t.br : null;
     let venue = null, brAfter = -1;
     if (br) {
