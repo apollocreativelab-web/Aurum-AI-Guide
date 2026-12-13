@@ -309,7 +309,10 @@
               const sc = msg.serverContent;
               if (sc) {
                 if (sc.interrupted) { stopPlayback(); setState('listen'); }
-                if (sc.inputTranscription?.text) { userTextBuf += sc.inputTranscription.text; scheduleFlush('u'); }
+                if (sc.inputTranscription?.text) {
+                  userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
+                  try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
+                }
                 if (sc.outputTranscription?.text) { guideTextBuf += sc.outputTranscription.text; scheduleFlush('g'); }
                 const parts = sc.modelTurn?.parts || [];
                 for (const p of parts) {

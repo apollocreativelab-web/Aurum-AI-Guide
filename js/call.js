@@ -65,6 +65,14 @@
     const cb = $('callBar'), rb = $('ringBar');
     if (cb) cb.hidden = ringing;
     if (rb) rb.hidden = !ringing;
+    // Green call button is replaced by the vertical pill while a call rings/runs
+    $('talkFab')?.classList.toggle('calling', true);
+  }
+  function hideCallBars() {
+    const cb = $('callBar'), rb = $('ringBar');
+    if (cb) cb.hidden = true;
+    if (rb) rb.hidden = true;
+    $('talkFab')?.classList.remove('calling');
   }
 
   let speakGen = 0;
@@ -78,6 +86,7 @@
     await window.AurumVoice.speak(text, lang());
     if (!callActive || gen !== speakGen) return; // interrupted ? visitor turn already handled
     yourTurn();
+    armSilenceHangup();
   }
 
   // ---- Gemini Live (native voice) ----
@@ -107,7 +116,7 @@
     if (!window.AurumLive?.available) return false;
     try {
       const ok = await window.AurumLive.start(liveSystemInstruction(extra), {
-        onState: (st) => { if (callActive) tState(st); }
+        onState: (st) => { if (callActive) onLiveState(st); }
       });
       if (ok) {
         liveActive = true;
@@ -129,6 +138,26 @@
     heard = ''; partial = ''; turnSent = false;
     tState('listen');
     if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
+  }
+
+  // ---- Silence auto-hangup: 3s with no user speech after Hannah speaks ----
+  let silenceTO = null;
+  function armSilenceHangup() {
+    clearTimeout(silenceTO);
+    if (!callActive) return;
+    silenceTO = setTimeout(() => {
+      silenceTO = null;
+      if (callActive) closeTalk();
+    }, 3000);
+  }
+  function cancelSilenceHangup() { clearTimeout(silenceTO); silenceTO = null; }
+  // Called from Live state changes: Hannah finished -> arm; user speaks -> cancel.
+  function onLiveState(st) {
+    if (!callActive) return;
+    if (st === 'user-speaking') { cancelSilenceHangup(); return; }
+    tState(st);
+    if (st === 'listen') armSilenceHangup();
+    else if (st === 'speak' || st === 'think') cancelSilenceHangup();
   }
 
   async function storyFor(s) {
@@ -428,7 +457,7 @@
   function declineCall() {
     const s = callStop;
     stopRing(); clearTimeout(ringTO); callStop = null;
-    showCall(false);
+    hideCallBars();
     if (s) window.AurumUI?.openStop(s, true);
   }
 
@@ -471,13 +500,13 @@
 
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
+    cancelSilenceHangup();
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
     stopLive();
     window.AurumVoice.stopListening();
     window.AurumVoice.stopSpeaking();
-    showCall(false);
-    const cb = $('callBar'); if (cb) cb.hidden = true;
+    hideCallBars();
     tState('idle');
   }
 
@@ -496,6 +525,7 @@
   }
   function onPartial(t) {
     if (!callActive || liveActive) return;
+    if (t && t.trim().length > 1) cancelSilenceHangup();
     // Echo filtering happens in voice.js; anything reaching here while
     // Aurum speaks is genuine visitor speech.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
@@ -504,6 +534,7 @@
   }
   function onFinal(t) {
     if (!callActive || liveActive) return;
+    if (t && t.trim()) cancelSilenceHangup();
     heard = (heard + ' ' + t).trim(); partial = '';
     bumpSilence();
   }
