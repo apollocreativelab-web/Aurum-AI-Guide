@@ -91,7 +91,7 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
     generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
   };
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
-  const models = model ? [model] : ['gemini-3.5-flash-lite', 'gemini-3.8-flash-lite', 'gemini-3.8-flash'];
+  const models = model ? [model] : ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   let lastErr = null;
   for (const m of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
