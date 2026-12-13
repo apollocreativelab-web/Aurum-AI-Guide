@@ -45,7 +45,7 @@ export default async function handler(req, res) {
     const q = parts.question || 'What is this?';
     const lang = parts.lang || 'en';
     const near = parts.near || '';
-    const prompt = `You are Aurum, a warm, knowledgeable walking guide for visitors to Bath, UK. Many visitors are older or from abroad: use clear, simple language. Plain text, no markdown. Reply in ${langName(lang)}.
+    const prompt = `You are Hannah, a warm, knowledgeable walking guide for visitors to Bath, UK. Many visitors are older or from abroad: use clear, simple language. Plain text, no markdown. Reply in ${langName(lang)}.
 The visitor has just taken this photo and asks: "${q}"
 ${near}
 Work out what the photo shows: a landmark, a building or architectural detail, a carving or plaque, a shop, a café, a pub or a restaurant, or something else. Use the visitor's position to help.
@@ -55,7 +55,7 @@ Work out what the photo shows: a landmark, a building or architectural detail, a
 Keep it to 3–5 sentences.
 Known landmark stories you can draw on:
 ${stories()}`;
-    const text = await geminiText(prompt, { images: [{ mime: img.mime, data: img.data.toString('base64') }] });
+    const text = await geminiText(prompt, { images: [{ mime: img.mime, data: img.data.toString('base64') }], timeoutMs: 30000 });
     return sendJson(res, 200, { text });
   } catch (e) {
     return sendJson(res, 502, { error: String(e.message || e) });

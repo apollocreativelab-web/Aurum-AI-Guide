@@ -114,7 +114,9 @@
     const story = await storyFor(s);
     if (!callActive) return;
     const en = lang() === 'en';
-    speakThen(en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story);
+    const spoken = en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story;
+    window.AurumUI?.pushMsg('g', spoken);
+    speakThen(spoken);
   }
 
   function startCall() {
@@ -126,7 +128,9 @@
     setTimeout(() => {
       if (!callActive) return;
       startTimer();
-      speakThen(GREET[lang()] || GREET.en);
+      const greet = GREET[lang()] || GREET.en;
+      window.AurumUI?.pushMsg('g', greet);
+      speakThen(greet);
     }, 1500);
   }
 
@@ -136,9 +140,9 @@
   let intake = null; // { step, theme, length, mobility, children }
   const INTAKE_INTRO = {
     en: "Hello, and welcome to Bath — I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
-    de: "Hallo und willkommen in Bath — ich bin Aurum, Ihr Reiseführer. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
+    de: "Hallo und willkommen in Bath — ich bin Hannah, Ihr Reiseführer. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
     fr: "Bonjour et bienvenue à Bath — je suis Hannah, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous ? Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
-    es: "Hola y bienvenido a Bath — soy Aurum, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
+    es: "Hola y bienvenido a Bath — soy Hannah, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
     it: "Ciao e benvenuto a Bath — sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
     nl: "Hallo en welkom in Bath — ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgische architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
     pl: "Dzień dobry i witamy w Bath — jestem Aurum, twój przewodnik. Mogę zaplanować spacer, opowiedzieć historie mijsc i odpowiadać na pytania w drodze. Po prostu mów, możesz mi przerwać w każdej chwili. Więc — jaki rodzaj wycieczki byś chciał? Architektura gruzińska, historia rzymska, Jane Austen, czy coś spokojniejszego?",
@@ -219,7 +223,9 @@
     setTimeout(() => {
       if (!callActive) return;
       startTimer();
-      speakThen(INTAKE_INTRO[lang()] || INTAKE_INTRO.en);
+      const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
+      window.AurumUI?.pushMsg('g', intro);
+      speakThen(intro);
     }, 1200);
   }
 
@@ -321,7 +327,9 @@
     tState('think');
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
-    speakThen(s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en));
+    const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
+    window.AurumUI?.pushMsg('g', spoken);
+    speakThen(spoken);
   }
 
   function declineCall() {
@@ -336,7 +344,9 @@
     window.AurumVoice.stopSpeaking();
     storyFor(s).then((story) => {
       turnSent = true;
-      speakThen(((lang() === 'en') ? `${s.n}. ` : '') + story);
+      const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
+      window.AurumUI?.pushMsg('g', spoken);
+      speakThen(spoken);
     });
   }
 
@@ -426,6 +436,7 @@
     window.AurumVoice.stopSpeaking();
     const en = lang() === 'en';
     const spoken = en ? `${text} What would you like to know about it?` : text;
+    window.AurumUI?.pushMsg('g', spoken);
     await speakThen(spoken);
   }
 

@@ -75,9 +75,10 @@ export async function readJson(req) {
 }
 
 // Minimal Gemini REST call (no SDK needed). Returns text.
-// Tries fast models first (flash-lite is much less queued than flash on the free tier),
-// retries transient 503/429 with backoff so voice turns don't hang.
-export async function geminiText(prompt, { model = null, images = null, jsonMode = false, maxTokens = 1024 } = {}) {
+// Routing: `fast:true` (voice/intake/chat turns) tries Lite first — much less
+// queued on the free tier; default (build/photo) tries full Flash first for
+// quality. Per-attempt timing is logged so latency is visible in Vercel logs.
+export async function geminiText(prompt, { model = null, images = null, jsonMode = false, maxTokens = 1024, fast = false, timeoutMs = 12000 } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not set');
   const parts = [{ text: prompt }];
@@ -91,18 +92,23 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
     generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
   };
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
-  const models = model ? [model] : ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const models = model ? [model] : fast
+    ? ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
+    : ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   let lastErr = null;
   for (const m of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      const t0 = Date.now();
       try {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 20000);
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
         });
         clearTimeout(timer);
+        const ms = Date.now() - t0;
         if (r.status === 503 || r.status === 429) {
+          console.log(`[gemini] ${m} attempt ${attempt + 1} -> ${r.status} in ${ms}ms (busy, retrying)`);
           lastErr = new Error('Gemini ' + r.status + ' (busy, retrying)');
           await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
           continue;
@@ -110,9 +116,14 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
         if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + (await r.text()).slice(0, 300));
         const j = await r.json();
         const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-        if (text) return text.trim();
+        if (text) {
+          console.log(`[gemini] ${m} attempt ${attempt + 1} -> OK in ${ms}ms (${text.trim().length} chars)`);
+          return text.trim();
+        }
+        console.log(`[gemini] ${m} attempt ${attempt + 1} -> empty in ${ms}ms`);
         lastErr = new Error('Gemini empty reply');
       } catch (e) {
+        console.log(`[gemini] ${m} attempt ${attempt + 1} -> error in ${Date.now() - t0}ms: ${e.message}`);
         lastErr = e;
         if (attempt < 1) await new Promise((res) => setTimeout(res, 800));
       }

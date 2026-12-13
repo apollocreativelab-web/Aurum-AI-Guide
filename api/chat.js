@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   const { mode = 'chat', message = '', lang = 'en', context = '', history = [], intake = null } = body;
   if (!message.trim()) return sendJson(res, 400, { error: 'message required' });
 
-  const hist = (history || []).slice(-8).map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
+  const hist = (history || []).slice(-20).map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
 
   try {
     if (mode === 'build') {
@@ -72,7 +72,7 @@ If the visitor asks to be taken/guided to ONE specific place (e.g. "take me to t
 and say briefly that you'll guide them straight there from where they are, mentioning anything interesting on the way.
 ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of 4 (theme="${intake.theme || ''}", length="${intake.length || ''}", mobility="${intake.mobility || ''}", children="${intake.children || ''}"). Ask about the NEXT missing item only.\n` : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
-    const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900 });
+    const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900, fast: true });
     let walk = extractWalk(raw);
     const text = stripWalkBlock(raw) || raw;
     // "Take me to X" (no walk running): guide straight there with on-path POIs.
