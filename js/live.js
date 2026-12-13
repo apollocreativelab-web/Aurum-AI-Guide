@@ -66,7 +66,9 @@
         outAudioEl = document.createElement('audio');
         outAudioEl.autoplay = true;
         outAudioEl.setAttribute('playsinline', '');
+        outAudioEl.style.display = 'none';
         outAudioEl.srcObject = outStreamDest.stream;
+        document.body.appendChild(outAudioEl); // detached elements may not play
         outAudioEl.play().catch(() => {});
       } catch (e) { outGain = null; }
     }
