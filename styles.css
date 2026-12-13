@@ -203,7 +203,7 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 @keyframes spin{to{transform:rotate(360deg)}}
 .cbtn{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 55%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);flex:none;line-height:0;padding:0}
 .cbtn svg{width:26px;height:26px;display:block}
-#tMic svg{transform:translateY(-4px)}
+#tMic svg{transform:translateY(-1px)}
 .cbtn.mic{background:var(--brand);color:#fff;border-color:transparent}
 #callBar[data-state=listen] .cbtn.mic{background:var(--gold)}
 .cbtn.end,.cbtn.dec{background:#e5484d;color:#fff;border-color:transparent}
