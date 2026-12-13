@@ -1,5 +1,5 @@
 /* Aurum service worker — app shell offline, map tiles network-first */
-const CACHE = 'aurum-v45';
+const CACHE = 'aurum-v46';
 const SHELL = [
   '/',
   '/index.html',
@@ -15,7 +15,7 @@ const SHELL = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/img/guide-sm.jpg',
-  '/img/logo.jpg'
+  '/img/logo.png'
 ];
 
 self.addEventListener('install', (e) => {
