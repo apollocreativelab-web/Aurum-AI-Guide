@@ -31,7 +31,6 @@
 
   function lang() { return window.AurumStore?.lang || 'en'; }
   function tState(st) {
-    const b = $('callBar'); if (b) b.dataset.state = st;
     const p = $('hannahPill'); if (p) p.dataset.state = st;
   }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
@@ -64,25 +63,13 @@
   function startTimer() { callStart = Date.now(); clearInterval(callTimer); callTimer = setInterval(tick, 1000); }
 
   function resetCall() { heard = ''; partial = ''; }
-  function showCall(ringing) {
-    const cb = $('callBar'), rb = $('ringBar');
-    if (cb) cb.hidden = ringing;
-    if (rb) rb.hidden = !ringing;
-    setPillCallState(true);
+  // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
+  function setPillMode(mode) {
+    const p = $('hannahPill');
+    if (p) p.dataset.mode = mode;
   }
-  function hideCallBars() {
-    const cb = $('callBar'), rb = $('ringBar');
-    if (cb) cb.hidden = true;
-    if (rb) rb.hidden = true;
-    setPillCallState(false);
-  }
-  // Persistent pill call button: green = idle (tap to call), red = in call (tap to hang up)
-  function setPillCallState(inCall) {
-    const b = $('pillCall');
-    if (!b) return;
-    b.classList.toggle('incall', !!inCall);
-    b.setAttribute('aria-label', inCall ? 'End call' : 'Call Hannah');
-  }
+  function showCall(ringing) { setPillMode(ringing ? 'ring' : 'call'); }
+  function hideCallBars() { setPillMode('idle'); }
 
   let speakGen = 0;
   let liveActive = false; // Gemini Live session driving this call (preferred)
@@ -424,9 +411,8 @@
     showCall(true); startRing();
     clearTimeout(ringTO);
     ringTO = setTimeout(() => {
-      const rb = $('ringBar');
-      if (!rb || rb.hidden) return;
-      stopRing(); showCall(false);
+      if ($('hannahPill')?.dataset.mode !== 'ring') return;
+      stopRing(); hideCallBars();
       window.AurumUI?.banner('Missed call from Hannah', 'Tap to read about ' + s.n);
       window.AurumUI?.openStop(s, true);
     }, 25000);
@@ -660,7 +646,7 @@
   // ---- Wire up ----
   $('tMic')?.addEventListener('click', () => {
     if (liveActive) { window.AurumLive?.stopPlayback(); tState('listen'); return; }
-    const st = $('callBar')?.dataset.state;
+    const st = $('hannahPill')?.dataset.state;
     if (st === 'listen') { endTurn(); return; }
     if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
     if (st === 'think') return;
@@ -670,9 +656,7 @@
   $('tEnd')?.addEventListener('click', closeTalk);
   $('tAnswer')?.addEventListener('click', answerCall);
   $('tDecline')?.addEventListener('click', declineCall);
-  $('pillCall')?.addEventListener('click', () => {
-    if (callActive) closeTalk(); else startCall();
-  });
+  $('pillCall')?.addEventListener('click', startCall);
   $('talkCta')?.addEventListener('click', startCall);
   $('startCall')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
