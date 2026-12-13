@@ -17,6 +17,7 @@ export default async function handler(req, res) {
       let j = null;
       for (let attempt = 0; attempt < 2 && !j; attempt++) {
         const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
+        globalThis.__lastBuildRaw = text;
         const m = text.match(/\{[\s\S]*\}/);
         if (!m) continue;
         try { j = JSON.parse(m[0]); }
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
           }
         } catch (e) { /* fall through to 502 */ }
       }
-      if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
+      if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops', debug: (globalThis.__lastBuildRaw || '').slice(0, 800) });
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
 
