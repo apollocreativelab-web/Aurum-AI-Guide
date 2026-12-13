@@ -103,8 +103,8 @@
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('g', t);
   }
   function scheduleFlush(which) {
-    if (which === 'u') { clearTimeout(userFlushTimer); userFlushTimer = setTimeout(flushUser, 1200); }
-    else { clearTimeout(guideFlushTimer); guideFlushTimer = setTimeout(flushGuide, 1200); }
+    if (which === 'u') { clearTimeout(userFlushTimer); userFlushTimer = setTimeout(flushUser, 2500); }
+    else { clearTimeout(guideFlushTimer); guideFlushTimer = setTimeout(flushGuide, 2500); }
   }
 
   async function startMic() {
@@ -170,7 +170,7 @@
       const tokRes = await fetch('/api/live-token', { method: 'POST' });
       if (!tokRes.ok) { connecting = false; return false; }
       const { token, model } = await tokRes.json();
-      ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });
+      ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
       const Modality = window.Modality || { AUDIO: 'AUDIO' };
       session = await ai.live.connect({
         model: model || LIVE_MODEL_FALLBACK,
