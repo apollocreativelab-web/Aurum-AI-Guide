@@ -399,9 +399,29 @@
     if (!convoContext) convoContext = context();
     return Promise.resolve(convoContext);
   }
+  // "Take me to X / guide me to X" with no walk running: go straight there
+  // from the visitor's position, with on-path POIs as guidance stops.
+  const GUIDE_RE = /\b(take me|guide me|lead me|get me|direct me|show me the way|how do i get|how to get|navigate|directions? to)\b/i;
+  function findPlace(q) {
+    const low = q.toLowerCase();
+    return S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
+  }
+  function noWalkRunning() {
+    return !M.trail || (!M.walk.run && M.walk.leg === 0 && M.walk.d === 0);
+  }
+  async function guideRequest(q) {
+    if (!GUIDE_RE.test(q) || !noWalkRunning()) return null;
+    const s = findPlace(q);
+    if (!s) return null;
+    const ok = await M.guideTo(s.id);
+    if (!ok || !M.trail) return null;
+    const names = M.trail.stops.map((i) => byId[i].n);
+    return `Of course — I've put a route on the map from where you are to ${s.n}${names.length > 1 ? ', passing ' + names.slice(0, -1).join(', ') : ''}. Press Start on the pill when you're ready.`;
+  }
+
   function offline(q) {
-    const s = S.find((s) => q.toLowerCase().includes(s.n.toLowerCase().replace(/^the /, '')));
-    if (s) return s.s;
+    const s = findPlace(q);
+    if (s && !GUIDE_RE.test(q)) return s.s;
     if (/walk|trail|route|plan/i.test(q)) {
       M.applyTrail(local(q));
       return `I've put "${M.trail.title}" on the map: ${M.trail.stops.map((i) => byId[i].n).join(', ')}.`;
@@ -425,10 +445,16 @@
       if (r.ok) {
         const j = await r.json();
         text = j.text || '';
-        if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+        if (j.guide_to && noWalkRunning()) {
+          const g = await guideRequest('take me to ' + j.guide_to);
+          if (g) text = g;
+        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
       }
     } catch (e) {}
-    if (!text) text = offline(q);
+    if (!text) {
+      const g = await guideRequest(q);
+      text = g || offline(q);
+    }
     setMsg(idx, text);
     busy = false;
   }
@@ -547,7 +573,7 @@
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
-    ask, build, local, updateLocLabel
+    ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning
   };
 
   // ---- PWA install prompt (ask on open) ----

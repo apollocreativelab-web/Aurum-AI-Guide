@@ -65,11 +65,24 @@ If the visitor asks for a walk or route, append a fenced JSON block at the end l
 \`\`\`json
 {"title":"Short walk name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}
 \`\`\`
+If the visitor asks to be taken/guided to ONE specific place (e.g. "take me to the Roman Baths", "guide me to the Crescent") and no walk is currently running, append instead:
+\`\`\`json
+{"guide_to":"s-number of that place"}
+\`\`\`
+and say briefly that you'll guide them straight there from where they are, mentioning anything interesting on the way.
 ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of 4 (theme="${intake.theme || ''}", length="${intake.length || ''}", mobility="${intake.mobility || ''}", children="${intake.children || ''}"). Ask about the NEXT missing item only.\n` : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
     const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900 });
     let walk = extractWalk(raw);
     const text = stripWalkBlock(raw) || raw;
+    // "Take me to X" (no walk running): guide straight there with on-path POIs.
+    const guideMatch = raw.match(/"guide_to"\s*:\s*"(s\d{1,3}|[a-z_]+)"/i);
+    let guideTo = null;
+    if (guideMatch) {
+      const norm = normalizeStops([guideMatch[1]]);
+      if (norm.length) guideTo = norm[0];
+    }
+    if (guideTo) return sendJson(res, 200, { text, guide_to: guideTo, set_walk: null });
     // If the visitor asked for a walk but the model forgot the JSON block, ask once more (short).
     const wantsWalk = /\b(walk|route|trail|itinerary|plan me|show me a)\b/i.test(message);
     if (!walk && wantsWalk && mode !== 'voice') {

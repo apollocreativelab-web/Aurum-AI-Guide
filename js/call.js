@@ -467,12 +467,18 @@
       if (r.ok) {
         const j = await r.json();
         text = j.text || '';
-        if (j.set_walk) {
+        if (j.guide_to && window.AurumUI?.noWalkRunning?.()) {
+          const g = await window.AurumUI.guideRequest('take me to ' + j.guide_to);
+          if (g) text = g;
+        } else if (j.set_walk) {
           await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
         }
       }
     } catch (e) {}
-    if (!text) text = window.AurumUI?.offline(q) || 'Sorry, I missed that. Could you say it again?';
+    if (!text) {
+      const g = window.AurumUI?.guideRequest ? await window.AurumUI.guideRequest(q) : null;
+      text = g || window.AurumUI?.offline(q) || 'Sorry, I missed that. Could you say it again?';
+    }
     window.AurumUI?.setMsg(replyIdx, text);
     talkBusy = false;
     if (!callActive) return;

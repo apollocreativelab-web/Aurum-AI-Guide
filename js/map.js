@@ -185,6 +185,26 @@
     return out;
   }
 
+  // "Take me to X" with no walk running: route straight from the visitor's
+  // current position to that one place, adding POIs that lie directly on
+  // the path (in route order) so there is guidance all the way.
+  async function guideTo(targetId) {
+    const target = byId[targetId];
+    if (!target) return false;
+    const origin = walkStart();
+    // POIs directly on the path: near the straight line origin->target,
+    // ordered by progress along it. Tight corridor so detours stay minimal.
+    const total = dist(origin, target);
+    const onPath = S.filter((s) => s.id !== targetId)
+      .map((s) => ({ s, d1: dist(origin, s), d2: dist(s, target) }))
+      .filter((x) => x.d1 + x.d2 <= total * 1.18 + 60 && x.d1 > 60)
+      .sort((a, b) => a.d1 - b.d1)
+      .slice(0, 6)
+      .map((x) => x.s.id);
+    const stops = [...onPath, targetId];
+    return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
+  }
+
   async function applyTrail(t, quiet) {
     let ids = [...new Set((t.stops || []).filter((i) => byId[i]))];
     if (!ids.length) return false;
@@ -369,7 +389,7 @@
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
-    applyTrail, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
+    applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {

@@ -162,5 +162,6 @@ export function stripWalkBlock(text) {
   return (text || '')
     .replace(/```json\s*\{[\s\S]*?\}\s*```/g, '')
     .replace(/\{[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\}/g, '')
+    .replace(/\{[\s\S]*?"guide_to"\s*:\s*"[^"]*"[\s\S]*?\}/g, '')
     .trim();
 }
