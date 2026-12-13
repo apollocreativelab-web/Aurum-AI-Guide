@@ -4,7 +4,7 @@
 Hannah voice/chat/map all working in prod; polish from real-phone use. Latest: Live-only call voice + locked token + all-Lite text (v76).
 
 ## Status: done / in progress / blocked
-- Done: Gemini Live voice (tools, British en-GB voice), single morphing pill, direct road-validated guidance, manual hangup only, unified voice+text memory. v76: Edge TTS removed from call fallback (chime + "Your guide will be with you in a moment" + 4s retry); token setup locked WITH tool declarations (verified show_walk fires); all text calls Lite-first (Flash fallback only). v78: map attribution back at bottom-right — root cause was an unclosed `.top` div in index.html trapping #attrib/#banner/#fabs inside the top bar (bottom:8px anchored to the bar, not the screen); also gave .attrib a CSS bottom + calls layout() on init. v80: walk pill simplified — Talk removed (duplicated top-right call button), Stop uses a cancel (×) icon, Details renamed Route with a route icon. v79: single credit line moved to bottom-left (includes Leaflet), Leaflet attributionControl off — no more overlap with zoom buttons.
+- Done: Gemini Live voice (tools, British en-GB voice), single morphing pill, direct road-validated guidance, manual hangup only, unified voice+text memory. v76: Edge TTS removed from call fallback (chime + "Your guide will be with you in a moment" + 4s retry); token setup locked WITH tool declarations (verified show_walk fires); all text calls Lite-first (Flash fallback only). v78: map attribution back at bottom-right — root cause was an unclosed `.top` div in index.html trapping #attrib/#banner/#fabs inside the top bar (bottom:8px anchored to the bar, not the screen); also gave .attrib a CSS bottom + calls layout() on init. v80: walk pill simplified — Talk removed (duplicated top-right call button), Stop uses a cancel (×) icon, Details renamed Route with a route icon. v81: Hannah identity made unmistakable — persona in Live/chat/photo prompts now states Hannah is HER name, the visitor is not Hannah, and greetings must introduce herself in the first person (she was sometimes greeting the visitor as Hannah). v79: single credit line moved to bottom-left (includes Leaflet), Leaflet attributionControl off — no more overlap with zoom buttons.
 - In progress: none. Awaiting user phone test of v76 (voice quality/consistency).
 - Blocked: nothing. Free-tier Live concurrency (~3–5 sessions) is the only ceiling.
 
@@ -33,7 +33,8 @@ Hannah voice/chat/map all working in prod; polish from real-phone use. Latest: L
 
 ## Files touched this session
 - index.html (closed unclosed .top div; credit text incl. Leaflet; walk pill: Talk removed, Stop cancel icon, Details→Route), styles.css (.attrib bottom-left; #pillTalk rule removed), js/map.js (attributionControl off), js/app.js (layout() on init + null guard; pillTalk listener removed), sw.js (v77–v80)
-- js/call.js (liveOnlySay: chime + banner + 4s Live retry; speakThen removed; retry timer cleared on hangup)
+- js/call.js (liveOnlySay: chime + banner + 4s Live retry; speakThen removed; retry timer cleared on hangup; v81 identity wording in liveSystemInstruction + all greeting prompts)
+- api/chat.js, api/photo.js (v81 identity wording in prompts)
 - api/live-token.js (bidiGenerateContentSetup lock incl. tool declarations)
 - api/_lib.js (geminiText Lite-first for all modes)
 - sw.js (v76)
