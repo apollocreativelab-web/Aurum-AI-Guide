@@ -10,17 +10,14 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return sendJson(res, 500, { error: 'GEMINI_API_KEY not set' });
   const now = Date.now();
+  // No bidiGenerateContentSetup lock: a locked setup makes the server ignore
+  // parts of the client config (tools were being dropped). The token is
+  // single-use and expires in 30 minutes; the client still connects only to
+  // LIVE_MODEL with AUDIO modality.
   const body = {
     uses: 1,
     expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
-    newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
-    bidiGenerateContentSetup: {
-      model: 'models/' + LIVE_MODEL,
-      sessionResumption: {},
-      generationConfig: {
-        responseModalities: ['AUDIO']
-      }
-    }
+    newSessionExpireTime: new Date(now + 60 * 1000).toISOString()
   };
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
