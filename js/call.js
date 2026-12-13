@@ -72,17 +72,7 @@
   function hideCallBars() { setPillMode('idle'); }
 
   let speakGen = 0;
-  let liveActive = false; // Gemini Live session driving this call (preferred)
-  async function speakThen(text) {
-    if (!callActive) return;
-    const gen = ++speakGen;
-    tState('speak');
-    // Mic stays open during speech so the visitor can barge in (Gemini-style)
-    if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
-    await window.AurumVoice.speak(text, lang());
-    if (!callActive || gen !== speakGen) return; // interrupted ? visitor turn already handled
-    yourTurn();
-  }
+  let liveActive = false; // Gemini Live session driving this call (only voice in calls)
 
   // ---- Gemini Live (native voice) ----
   // One Live session per call: instant replies, server barge-in, one voice.
@@ -145,6 +135,29 @@
     return false;
   }
 
+  // Live-only speech for call entry points: the tourist must only ever hear
+  // the Live voice. If Live cannot connect, play a soft chime (no speech),
+  // show a friendly banner, and keep retrying quietly in the background.
+  let liveRetryTimer = null;
+  function chime() { tone(0.25, 0.15, 2, 660, 880, 0.06); }
+  async function liveOnlySay(text, extra) {
+    if (!callActive) return;
+    if (await startLive(extra)) {
+      window.AurumLive.sendClientContent(text);
+      return;
+    }
+    chime();
+    window.AurumUI?.banner('Your guide will be with you in a moment', 'Connecting…');
+    clearInterval(liveRetryTimer);
+    liveRetryTimer = setInterval(async () => {
+      if (!callActive) { clearInterval(liveRetryTimer); return; }
+      if (await startLive(extra)) {
+        clearInterval(liveRetryTimer);
+        window.AurumLive.sendClientContent(text);
+      }
+    }, 4000);
+  }
+
   function yourTurn() {
     if (!callActive) return;
     heard = ''; partial = ''; turnSent = false;
@@ -190,11 +203,7 @@
     const en = lang() === 'en';
     const spoken = en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story;
     window.AurumUI?.pushMsg('g', spoken);
-    if (await startLive(`The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`)) {
-      window.AurumLive.sendClientContent(`Tell the visitor about ${s.n}: ${spoken}`);
-      return;
-    }
-    speakThen(spoken);
+    await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`);
   }
 
   function startCall() {
@@ -208,11 +217,7 @@
       startTimer();
       const greet = GREET[lang()] || GREET.en;
       window.AurumUI?.pushMsg('g', greet);
-      if (await startLive('Greet the visitor warmly as Hannah and ask what they would like to know.')) {
-        window.AurumLive.sendClientContent('Greet the visitor warmly as Hannah, introduce yourself briefly, and ask what they would like to know.');
-        return;
-      }
-      speakThen(greet);
+      await liveOnlySay('Greet the visitor warmly as Hannah, introduce yourself briefly, and ask what they would like to know.', 'Greet the visitor warmly as Hannah and ask what they would like to know.');
     }, 1500);
   }
 
@@ -307,11 +312,7 @@
       startTimer();
       const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
       window.AurumUI?.pushMsg('g', intro);
-      if (await startLive('You are planning a walk with the visitor. Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.')) {
-        window.AurumLive.sendClientContent(`Introduce yourself as Hannah and ask what sort of tour they would like. Say something like: ${intro}`);
-        return;
-      }
-      speakThen(intro);
+      await liveOnlySay(`Introduce yourself as Hannah and ask what sort of tour they would like. Say something like: ${intro}`, 'You are planning a walk with the visitor. Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
     }, 1200);
   }
 
@@ -376,7 +377,7 @@
       } catch (e) {}
       window.AurumUI?.setMsg(replyIdx, text);
       if (!callActive) return;
-      await speakThen(text);
+      await liveOnlySay(text, 'Continue the intake conversation naturally, one question at a time.');
       return;
     }
     // All answers collected — build the walk from the visitor's position.
@@ -415,7 +416,7 @@
     }
     window.AurumUI?.setMsg(replyIdx, text);
     if (!callActive) return;
-    await speakThen(text);
+    await liveOnlySay(text, 'Tell the visitor their walk is ready and what it includes.');
     if (built) {
       window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
       window.AurumUI?.status?.();
@@ -446,11 +447,10 @@
     const en = lang() === 'en';
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
     window.AurumUI?.pushMsg('g', spoken);
-    if (await startLive(s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly as Hannah.')) {
-      window.AurumLive.sendClientContent(s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly as Hannah and ask what they would like to know.');
-      return;
-    }
-    speakThen(spoken);
+    await liveOnlySay(
+      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly as Hannah and ask what they would like to know.',
+      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly as Hannah.'
+    );
   }
 
   function declineCall() {
@@ -468,11 +468,7 @@
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       window.AurumUI?.pushMsg('g', spoken);
       if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`)) return;
-      if (!liveActive && await startLive(`The visitor has arrived at ${s.n}. Tell its story, then invite questions.`)) {
-        window.AurumLive.sendClientContent(`Tell the visitor about ${s.n}: ${spoken}`);
-        return;
-      }
-      if (!liveActive) speakThen(spoken);
+      if (!liveActive) await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has arrived at ${s.n}. Tell its story, then invite questions.`);
     });
   }
 
@@ -496,6 +492,7 @@
 
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
+    clearInterval(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
     stopLive();
@@ -552,7 +549,10 @@
   async function endConversationByVoice() {
     if (!callActive) return;
     tState('speak');
-    try { await window.AurumVoice.speak('Goodbye! Enjoy Bath.', lang()); } catch (e) {}
+    if (liveActive && window.AurumLive?.connected) {
+      window.AurumLive.sendClientContent('Say a warm goodbye and wish them well in Bath.');
+      await new Promise((r) => setTimeout(r, 2500));
+    }
     closeTalk();
   }
 
@@ -564,7 +564,7 @@
     const spoken = en ? `${text} What would you like to know about it?` : text;
     window.AurumUI?.pushMsg('g', spoken);
     if (await liveSay(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`)) return;
-    if (!liveActive) await speakThen(spoken);
+    if (!liveActive) await liveOnlySay(spoken, 'Describe the photo naturally, then ask what they would like to know.');
   }
 
   async function sendTurn(q) {
@@ -620,7 +620,7 @@
     window.AurumUI?.setMsg(replyIdx, text);
     talkBusy = false;
     if (!callActive) return;
-    await speakThen(text);
+    await liveOnlySay(text, 'Answer the visitor naturally in your own words.');
   }
 
   // ---- Scripted sample call (works anywhere, no mic needed) ----

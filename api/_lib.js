@@ -75,9 +75,9 @@ export async function readJson(req) {
 }
 
 // Minimal Gemini REST call (no SDK needed). Returns text.
-// Routing: `fast:true` (voice/intake/chat turns) tries Lite first — much less
-// queued on the free tier; default (build/photo) tries full Flash first for
-// quality. Per-attempt timing is logged so latency is visible in Vercel logs.
+// All text calls use Gemini 3.5 Flash Lite first (much less queued on the
+// free tier); full Flash is only a fallback if Lite fails. Per-attempt
+// timing is logged so latency is visible in Vercel logs.
 export async function geminiText(prompt, { model = null, images = null, jsonMode = false, maxTokens = 1024, fast = false, timeoutMs = 12000 } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not set');
@@ -92,9 +92,7 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
     generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
   };
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
-  const models = model ? [model] : fast
-    ? ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
-    : ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const models = model ? [model] : ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
   let lastErr = null;
   for (const m of models) {
     for (let attempt = 0; attempt < 2; attempt++) {

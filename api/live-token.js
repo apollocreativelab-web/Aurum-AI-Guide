@@ -1,23 +1,86 @@
 // POST /api/live-token -> { token, model } ephemeral token for Gemini Live.
 // The real GEMINI_API_KEY never leaves the server; the browser connects
-// directly to the Live API with this short-lived, locked token.
+// directly to the Live API with this short-lived token. The setup is LOCKED
+// server-side (model, voice, tools) via bidiGenerateContentSetup — the REST
+// name for liveConnectConstraints — so the browser cannot change them.
+// System instruction stays client-sent: it carries per-call context/history.
 import { sendJson } from './_lib.js';
 
 export const LIVE_MODEL = 'gemini-4-live';
+const LIVE_VOICE = 'Kore';
+
+// Must mirror TOOLS in js/live.js — included here so the locked setup
+// carries the function declarations and tools keep working.
+const LIVE_TOOLS = [{
+  functionDeclarations: [
+    {
+      name: 'show_walk',
+      behavior: 'BLOCKING',
+      description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk. Pass place names exactly as they appear in the landmark list, in walking order.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING', description: 'Short walk name, max 4 words' },
+          stops: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Place names in walking order, copied exactly from the landmark list' },
+          br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' }
+        },
+        required: ['title', 'stops']
+      }
+    },
+    {
+      name: 'guide_to_place',
+      behavior: 'BLOCKING',
+      description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          place: { type: 'STRING', description: 'Place name copied exactly from the landmark list' }
+        },
+        required: ['place']
+      }
+    },
+    {
+      name: 'open_place',
+      behavior: 'BLOCKING',
+      description: 'Open the card for a place on screen (photo, story, buttons). Use when the visitor asks about a specific place and it would help to show it.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          place: { type: 'STRING', description: 'Place name copied exactly from the landmark list' }
+        },
+        required: ['place']
+      }
+    },
+    {
+      name: 'clear_walk',
+      behavior: 'BLOCKING',
+      description: 'Remove the current walk/route from the map. Use when the visitor asks to stop, cancel or clear the walk.',
+      parameters: { type: 'OBJECT', properties: {} }
+    }
+  ]
+}];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return sendJson(res, 500, { error: 'GEMINI_API_KEY not set' });
   const now = Date.now();
-  // No bidiGenerateContentSetup lock: a locked setup makes the server ignore
-  // parts of the client config (tools were being dropped). The token is
-  // single-use and expires in 30 minutes; the client still connects only to
-  // LIVE_MODEL with AUDIO modality.
   const body = {
     uses: 1,
     expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
-    newSessionExpireTime: new Date(now + 60 * 1000).toISOString()
+    newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
+    bidiGenerateContentSetup: {
+      model: 'models/' + LIVE_MODEL,
+      sessionResumption: {},
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: LIVE_VOICE } },
+          languageCode: 'en-GB'
+        }
+      },
+      tools: LIVE_TOOLS
+    }
   };
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
