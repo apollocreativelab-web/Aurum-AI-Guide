@@ -127,15 +127,31 @@ export function normalizeStops(stops) {
 // We instruct the model to append a fenced JSON block; this extracts it.
 export function extractWalk(text) {
   if (!text) return null;
-  const m = text.match(/```json\s*(\{[\s\S]*?\})\s*```/) || text.match(/(\{"title"[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\})/);
+  // Fenced block first, then any bare JSON object containing a "stops" array
+  // (key order varies — the model often emits {"stops":...} before "title").
+  const m = text.match(/```json\s*(\{[\s\S]*?\})\s*```/) || text.match(/(\{[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\})/);
   if (!m) return null;
   try {
     const j = JSON.parse(m[1]);
     j.stops = normalizeStops(j.stops);
     if (Array.isArray(j.stops) && j.stops.length) return j;
-  } catch (e) {}
+  } catch (e) {
+    // Salvage: pull the stops array out of malformed JSON
+    const sm = m[1].match(/"stops"\s*:\s*\[([^\]]*)\]/);
+    if (sm) {
+      const stops = normalizeStops([...sm[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+      if (stops.length) {
+        const tm = m[1].match(/"title"\s*:\s*"([^"]+)"/);
+        const bm = m[1].match(/"br"\s*:\s*"(wine|coffee|food)"/);
+        return { title: tm ? tm[1] : 'Your walk', stops, br: bm ? bm[1] : 'none' };
+      }
+    }
+  }
   return null;
 }
 export function stripWalkBlock(text) {
-  return (text || '').replace(/```json\s*\{[\s\S]*?\}\s*```/g, '').trim();
+  return (text || '')
+    .replace(/```json\s*\{[\s\S]*?\}\s*```/g, '')
+    .replace(/\{[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\}/g, '')
+    .trim();
 }

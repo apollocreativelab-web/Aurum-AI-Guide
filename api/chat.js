@@ -33,6 +33,20 @@ export default async function handler(req, res) {
           if (!j.stops.length) j = null; // retry once with a fresh generation
         }
       }
+      // Last resort: salvage any quoted ids from the raw reply that match the catalog
+      if (!j) {
+        try {
+          const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
+          const ids = [...text.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
+          const stops = normalizeStops(ids);
+          if (stops.length) {
+            const tm = text.match(/"title"\s*:\s*"([^"]+)"/);
+            const im = text.match(/"intro"\s*:\s*"([^"]+)"/);
+            const bm = text.match(/"br"\s*:\s*"(wine|coffee|food)"/);
+            j = { title: tm ? tm[1] : 'Your walk', intro: im ? im[1] : '', stops, br: bm ? bm[1] : null };
+          }
+        } catch (e) { /* fall through to 502 */ }
+      }
       if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
