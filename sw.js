@@ -1,5 +1,5 @@
 /* Aurum service worker — app shell offline, map tiles network-first */
-const CACHE = 'aurum-v71';
+const CACHE = 'aurum-v72';
 const SHELL = [
   '/',
   '/index.html',

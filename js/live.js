@@ -44,11 +44,32 @@
     return sdkPromise;
   }
 
+  let outGain = null;      // master gain -> destination + <audio> element
+  let outStreamDest = null;
+  let outAudioEl = null;
+
   function ensureCtx() {
     // NOTE: do NOT force sampleRate 24000 — many phones (iOS especially) only
     // allow 44.1/48kHz and a forced-rate context can stay suspended/silent.
     // Buffers carry their own 24kHz rate; the browser resamples on playback.
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      // Route output through a hidden <audio> element as well as the default
+      // destination: mobile browsers treat <audio> playback as media audio
+      // (not muted by the silent switch / suspended-context rules), and the
+      // mic echo canceller gets a proper reference signal.
+      try {
+        outGain = audioCtx.createGain();
+        outGain.connect(audioCtx.destination);
+        outStreamDest = audioCtx.createMediaStreamDestination();
+        outGain.connect(outStreamDest);
+        outAudioEl = document.createElement('audio');
+        outAudioEl.autoplay = true;
+        outAudioEl.setAttribute('playsinline', '');
+        outAudioEl.srcObject = outStreamDest.stream;
+        outAudioEl.play().catch(() => {});
+      } catch (e) { outGain = null; }
+    }
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
@@ -57,11 +78,12 @@
   // silent blip so the output route is established before Live audio arrives.
   function unlockAudio() {
     const ctx = ensureCtx();
+    try { outAudioEl && outAudioEl.play().catch(() => {}); } catch (e) {}
     try {
       const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(ctx.destination);
+      src.connect(outGain || ctx.destination);
       src.start();
     } catch (e) {}
   }
@@ -93,7 +115,7 @@
     buf.copyToChannel(f32, 0);
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(ctx.destination);
+    src.connect(outGain || ctx.destination);
     const now = ctx.currentTime;
     if (playTime < now + 0.08) playTime = now + 0.08; // small jitter buffer
     src.start(playTime);
