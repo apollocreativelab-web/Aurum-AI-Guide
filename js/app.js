@@ -559,9 +559,11 @@
   function layout() {
     const pill = $('walkPill');
     const shown = pill && !pill.hidden;
-    $('attrib').style.bottom = (shown ? 'calc(env(safe-area-inset-bottom) + 96px)' : '8px');
+    const attrib = $('attrib');
+    if (attrib) attrib.style.bottom = (shown ? 'calc(env(safe-area-inset-bottom) + 96px)' : 'calc(env(safe-area-inset-bottom) + 8px)');
     M.map.invalidateSize();
   }
+  layout();
   new ResizeObserver(layout).observe($('mapwrap'));
 
   // ---- Expose for map.js / call.js ----
