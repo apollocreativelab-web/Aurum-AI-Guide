@@ -117,6 +117,7 @@
     const noWalk = $('noWalk'), chrome = $('walkChrome');
     if (noWalk) noWalk.hidden = !!t;
     if (chrome) chrome.hidden = !t;
+    const wb = $('walkbtn'); if (wb) wb.hidden = !!t; // pill is the single Start/Pause control
     if (sheet) sheet.classList.toggle('peek', !t);
     if (!t) { updateWalkPill(); return; }
     updateWalkPill();
