@@ -41,7 +41,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
 - `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s185, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
 - `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
-- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). No setup lock (it dropped client tools).
+- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context).
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
 - `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
@@ -69,8 +69,8 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - **Mobile audio:** never force AudioContext sampleRate (24kHz forced = silent on iOS). Play Live only via hidden `<audio playsinline>` fed by MediaStreamDestination; unlock on pointerdown capture. Two paths = double voice.
 - **Echo on loudspeaker:** inherent in browsers; headphones recommended. Classic pipeline has an echo guard in voice.js.
 - **Free-tier Live:** ~3–5 concurrent sessions/project; busy → classic fallback voice. Daily quotas per model.
-- **Model chain:** voice/intake/chat = Lite-first (`fast:true`); build/photo = Flash-first. Per-attempt 12s timeout; timing logged `[gemini] ...` in Vercel logs.
-- **Token constraints:** `liveConnectConstraints` is SDK-only; REST needs `bidiGenerateContentSetup` — and any setup lock drops client tools. Mint unlocked tokens.
+- **Model chain:** ALL text calls Lite-first (`gemini-3.5-flash-lite` → `gemini-3.8-flash` fallback). Per-attempt 12s timeout; timing logged `[gemini] ...` in Vercel logs.
+- **Token constraints:** `liveConnectConstraints` is SDK-only; REST needs `bidiGenerateContentSetup`. A lock WITHOUT tool declarations silently drops client tools — always include them (mirrored in api/live-token.js).
 - **Live tools:** must be `behavior: BLOCKING` + response `scheduling: INTERRUPT` or the model may not call them.
 - **guideTo:** POIs validated against real OSRM road route (≤ direct×1.15+150m); straight-line-only selection caused 3.8× detour loops.
 - **SW cache:** stale shell is the #1 cause of "fix didn't apply" reports. Network-first since v54.
@@ -79,10 +79,10 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 
 ## Decisions made (don't re-debate)
 - Gemini Live for voice (instant, interruptible, one voice) over STT→LLM→TTS chain.
-- One consistent voice per call: once Live drives a call, never fall back to Edge TTS mid-call.
-- Ephemeral tokens; API key never in browser. Token unlocked (setup lock broke tools).
+- One consistent voice per call: once Live drives a call, never fall back to Edge TTS mid-call. Calls are Live-only: if Live can't connect, chime + "Your guide will be with you in a moment" banner + retry every 4s (`liveOnlySay` in call.js). Edge TTS remains only for non-call read-aloud/dictation.
+- Ephemeral tokens; API key never in browser. Token setup locked server-side WITH tool declarations included.
 - British female voice: Kore + `languageCode: "en-GB"`.
-- Hybrid routing: Lite for voice/chat speed, full Flash for build/photo quality.
+- All-Lite text routing (Flash only as fallback): free-tier queueing made Flash-first replies take 24–42s.
 - Single persistent pill (idle/call/ring modes); settings inside hamburger menu; no location button.
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
