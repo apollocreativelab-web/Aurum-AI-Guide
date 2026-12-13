@@ -192,7 +192,7 @@
     $('sH').textContent = s.n; showStoryText(s);
     $('sTalk').hidden = false;
     const go = $('sGo');
-    if (walking) { go.hidden = false; go.textContent = M.pendingBreak ? 'Time for a break?' : M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk'; }
+    if (walking) { go.hidden = false; go.textContent = M.pendingBreak ? 'Time for a break?' : !M.trail ? 'Add to my walk' : M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk'; }
     else if (i < 0) { go.hidden = false; go.textContent = 'Add to my walk'; }
     else go.hidden = true;
     go.dataset.mode = walking ? 'walk' : i < 0 ? 'add' : '';
