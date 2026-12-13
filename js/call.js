@@ -1,7 +1,8 @@
-/* Aurum phone call — incoming call at stops, hands-free conversation, minimise pill.
+/* Aurum phone call ? minimal pill UI (avatar + photo/mic/end), hands-free conversation.
    Hands-free loop (like Gemini Live): Aurum speaks -> mic opens automatically ->
    visitor speaks -> Aurum answers -> mic opens again. No button between turns.
-   Barge-in: visitor speech while Aurum talks stops playback. */
+   Barge-in: visitor speech while Aurum talks stops playback.
+   No transcript text on screen; greetings never assume the visitor's location. */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -10,15 +11,15 @@
 
   const GREET = {
     en: "Hello, Aurum here. What would you like to know?",
-    de: "Hallo, hier ist Aurum. Was möchten Sie wissen?",
+    de: "Hallo, hier ist Aurum. Was m?chten Sie wissen?",
     fr: "Bonjour, ici Aurum. Que souhaitez-vous savoir ?",
-    es: "Hola, soy Aurum. ¿Qué le gustaría saber?",
+    es: "Hola, soy Aurum. ?Qu? le gustar?a saber?",
     it: "Buongiorno, sono Aurum. Che cosa desidera sapere?",
     nl: "Hallo, met Aurum. Wat wilt u weten?",
-    pl: "Dzień dobry, tu Aurum. W czym mogę pomóc?",
-    zh: "您好，我是奥鲁姆。您想了解什么？",
-    ja: "こんにちは、オーラムです。何を知りたいですか？",
-    ko: "안녕하세요, 오럼입니다. 무엇이 궁금하신가요?"
+    pl: "Dzie? dobry, tu Aurum. W czym mog? pom?c?",
+    zh: "????????????????",
+    ja: "???????????????????????",
+    ko: "?????, ?????. ??? ???????"
   };
 
   let callActive = false;
@@ -29,7 +30,7 @@
   let demoRun = 0;
 
   function lang() { return window.AurumStore?.lang || 'en'; }
-  function tState(st, txt) { $('talk').dataset.state = st; $('tState').textContent = txt; }
+  function tState(st) { const b = $('callBar'); if (b) b.dataset.state = st; }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
   document.addEventListener('pointerdown', () => {
@@ -56,60 +57,33 @@
   }
   function stopRing() { clearInterval(ringT); ringT = null; vib(0); }
 
-  function tick() {
-    const x = Math.floor((Date.now() - callStart) / 1000);
-    const t = String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
-    $('tSub').textContent = t; $('pillT').textContent = t;
-  }
-  function startTimer() { callStart = Date.now(); clearInterval(callTimer); callTimer = setInterval(tick, 1000); tick(); }
+  function tick() { /* timer kept for internal use; pill shows no text */ }
+  function startTimer() { callStart = Date.now(); clearInterval(callTimer); callTimer = setInterval(tick, 1000); }
 
-  function resetCall() {
-    heard = ''; partial = '';
-    $('tWho').textContent = ''; $('tHeard').textContent = ''; $('tReply').textContent = '';
-    $('tCont').hidden = true;
-  }
+  function resetCall() { heard = ''; partial = ''; }
   function showCall(ringing) {
-    $('ringCtl').hidden = !ringing; $('callCtl').hidden = ringing; $('callPill').hidden = true;
-    window.AurumUI?.openModal('talk');
+    const cb = $('callBar'), rb = $('ringBar');
+    if (cb) cb.hidden = ringing;
+    if (rb) rb.hidden = !ringing;
   }
 
   let speakGen = 0;
   async function speakThen(text) {
     if (!callActive) return;
     const gen = ++speakGen;
-    $('tWho').textContent = 'AURUM'; $('tHeard').textContent = ''; $('tReply').textContent = text;
-    tState('speak', 'Aurum is speaking… you can interrupt');
+    tState('speak');
     // Mic stays open during speech so the visitor can barge in (Gemini-style)
     if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
     await window.AurumVoice.speak(text, lang());
-    if (!callActive || gen !== speakGen) return; // interrupted — visitor turn already handled
+    if (!callActive || gen !== speakGen) return; // interrupted ? visitor turn already handled
     yourTurn();
   }
 
   function yourTurn() {
     if (!callActive) return;
-    $('tWho').textContent = '';
     heard = ''; partial = ''; turnSent = false;
-    if (window.AurumVoice.hasSTT) {
-      tState('listen', 'Listening… just talk');
-      window.AurumVoice.startListening();
-    } else {
-      tState('listen', 'Listening? just talk');
-    }
-  }
-
-  function contLabel() {
-    const M = window.AurumMap;
-    if (M.pendingBreak) return 'Continue to a break';
-    if (M.trail && M.walk.leg >= M.trail.stops.length) return 'Finish walk';
-    return 'Continue walk';
-  }
-  // Continue walk only makes sense during an active walk (or a pending break).
-  function showCont() {
-    const M = window.AurumMap;
-    const show = !!(M.pendingBreak || (M.trail && (M.walk.run || M.walk.leg > 0 || M.walk.d > 0)));
-    $('tCont').hidden = !show;
-    if (show) $('tCont').textContent = contLabel();
+    tState('listen');
+    if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
   }
 
   async function storyFor(s) {
@@ -130,26 +104,24 @@
     return s.s;
   }
 
-  // "Talk to the Guide" from an attraction card: greet + tell its story, interruptible.
+  // "Talk to the Guide" from an attraction card: tell its story, interruptible.
+  // Neutral wording ? never assumes the visitor is at the place.
   async function talkAbout(s) {
     window.AurumUI?.beginConversation?.(); // capture position once, at conversation start
     callActive = true; callStop = s; resetCall();
-    $('tDemo').hidden = true;
     showCall(false); startTimer();
-    showCont();
-    tState('think', '');
+    tState('think');
     const story = await storyFor(s);
     if (!callActive) return;
     const en = lang() === 'en';
-    speakThen(en ? `Hey there! You're at ${s.n}. ${story} Ask me anything about it — just talk, you can interrupt me.` : story);
+    speakThen(en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story);
   }
 
   function startCall() {
     if (callActive) { showCall(false); return; }
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
-    $('tDemo').hidden = false; $('tDemo').textContent = 'Play a sample call';
-    showCall(false); $('tSub').textContent = 'Calling…'; tState('think', '');
+    showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
     setTimeout(() => {
       if (!callActive) return;
@@ -161,13 +133,12 @@
   function incomingCall(s) {
     if (callActive) { arrivalInCall(s); return; }
     callStop = s; resetCall();
-    $('tDemo').hidden = true; $('tSub').textContent = 'is calling you…';
-    tState('ringing', 'About ' + s.n);
     showCall(true); startRing();
     clearTimeout(ringTO);
     ringTO = setTimeout(() => {
-      if ($('talk').dataset.state !== 'ringing') return;
-      stopRing(); window.AurumUI?.closeModal('talk');
+      const rb = $('ringBar');
+      if (!rb || rb.hidden) return;
+      stopRing(); showCall(false);
       window.AurumUI?.banner('Missed call from Aurum', 'Tap to read about ' + s.n);
       window.AurumUI?.openStop(s, true);
     }, 25000);
@@ -179,27 +150,25 @@
     window.AurumUI?.beginConversation?.(); // capture position once, at answer
     callActive = true;
     showCall(false); startTimer();
-    showCont();
-    tState('think', '');
+    tState('think');
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
-    speakThen(s ? (en ? `Hello, it's Aurum. You've arrived at ${s.n}. ${story} Ask me anything about it, or tap Continue when you're ready.` : story) : (GREET[lang()] || GREET.en));
+    speakThen(s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en));
   }
 
   function declineCall() {
     const s = callStop;
     stopRing(); clearTimeout(ringTO); callStop = null;
-    window.AurumUI?.closeModal('talk');
+    showCall(false);
     if (s) window.AurumUI?.openStop(s, true);
   }
 
   function arrivalInCall(s) {
     callStop = s;
     window.AurumVoice.stopSpeaking();
-    showCont();
     storyFor(s).then((story) => {
       turnSent = true;
-      speakThen(((lang() === 'en') ? `We've arrived at ${s.n}. ` : '') + story);
+      speakThen(((lang() === 'en') ? `${s.n}. ` : '') + story);
     });
   }
 
@@ -219,23 +188,17 @@
     M.continueWalk();
   }
 
-  function minimise() {
-    if (!callActive) { closeTalk(); return; }
-    $('talk').classList.remove('on'); $('callPill').hidden = false;
-  }
+  function minimise() { /* pill is already minimal ? nothing to minimise */ }
 
   function closeTalk() {
     callActive = false; callStop = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
-    $('callPill').hidden = true; $('tCont').hidden = true;
     demoRun++; clearTimeout(silT);
     window.AurumVoice.stopListening();
     window.AurumVoice.stopSpeaking();
-    // Fully close the dialog (End/hang-up must never leave a zombie call screen)
-    const talk = $('talk');
-    if (talk) { talk.classList.remove('on'); talk.dataset.state = 'idle'; }
-    window.AurumUI?.closeModal('talk');
-    tState('idle', 'Tap the microphone and speak');
+    showCall(false);
+    const cb = $('callBar'); if (cb) cb.hidden = true;
+    tState('idle');
   }
 
   // ---- Hands-free turn handling (called from voice.js) ----
@@ -245,12 +208,10 @@
     if (!callActive) return;
     speakGen++; // invalidate the pending speakThen continuation
     window.AurumVoice.stopSpeaking();
-    $('tWho').textContent = '';
-    tState('listen', 'Listening… just talk');
+    tState('listen');
     turnSent = false;
     talkBusy = false;
     partial = text;
-    $('tHeard').textContent = (heard + ' ' + text).trim();
     bumpSilence();
   }
   function onPartial(t) {
@@ -259,13 +220,11 @@
     // Aurum speaks is genuine visitor speech.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
     partial = t;
-    $('tHeard').textContent = (heard + ' ' + t).trim();
     bumpSilence();
   }
   function onFinal(t) {
     if (!callActive) return;
     heard = (heard + ' ' + t).trim(); partial = '';
-    $('tHeard').textContent = heard;
     bumpSilence();
   }
   function bumpSilence() {
@@ -281,16 +240,14 @@
   }
   function onMicDenied() {
     if (!callActive) return;
-    tState('listen', 'Microphone not allowed — please allow the mic in browser settings');
+    window.AurumUI?.banner('Microphone not allowed', 'Please allow the mic in browser settings');
   }
 
   // Voice chat ends when the visitor hangs up (button) or asks to end by voice.
   const END_PHRASES = /^\W*(goodbye|bye|that'?s all|that is all|end (the )?(call|conversation|chat)|stop (the )?(call|conversation|chat)|hang up|i'?m done|thanks,? (that'?s all|bye)|no thanks,? (that'?s all|bye))\b/i;
   async function endConversationByVoice() {
     if (!callActive) return;
-    $('tWho').textContent = 'AURUM';
-    $('tReply').textContent = 'Goodbye! Enjoy Bath.';
-    tState('speak', 'Aurum is speaking…');
+    tState('speak');
     try { await window.AurumVoice.speak('Goodbye! Enjoy Bath.', lang()); } catch (e) {}
     closeTalk();
   }
@@ -316,10 +273,9 @@
       talkBusy = false; continueWalk(); return;
     }
     demoRun++;
-    $('tWho').textContent = ''; $('tHeard').textContent = '“' + q + '”'; $('tReply').textContent = '';
-    tState('think', 'Thinking…');
+    tState('think');
     window.AurumUI?.pushMsg('u', q);
-    const replyIdx = window.AurumUI?.pushMsg('g', '…');
+    const replyIdx = window.AurumUI?.pushMsg('g', '?');
     let text = '';
     try {
       const ctrl = new AbortController();
@@ -345,7 +301,6 @@
     } catch (e) {}
     if (!text) text = window.AurumUI?.offline(q) || 'Sorry, I missed that. Could you say it again?';
     window.AurumUI?.setMsg(replyIdx, text);
-    $('tReply').textContent = text;
     talkBusy = false;
     if (!callActive) return;
     await speakThen(text);
@@ -361,63 +316,44 @@
     ['s', "Carry on to the Circus, a perfect ring of Georgian houses. Look up at the carvings above the columns: there are hundreds of little symbols to spot. Shall I add it to your walk?"]
   ];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function typeOut(el, text, run, ms) {
-    el.textContent = '';
-    const w = text.split(' ');
-    for (let i = 0; i < w.length; i++) {
-      if (run !== demoRun) return;
-      el.textContent = w.slice(0, i + 1).join(' ');
-      await wait(ms);
-    }
-  }
   async function playDemo() {
     const run = ++demoRun;
     window.AurumVoice.stopSpeaking(); window.AurumVoice.stopListening();
-    $('tDemo').hidden = true;
     for (const [who, text] of SCRIPT) {
       if (run !== demoRun) return;
       if (who === 'v') {
-        $('tReply').textContent = ''; $('tWho').textContent = 'VISITOR'; tState('listen', 'Listening…');
-        await typeOut($('tHeard'), '“' + text + '”', run, 230);
-        if (run !== demoRun) return;
-        tState('think', 'Thinking…'); await wait(900);
+        tState('listen');
+        await wait(900);
       } else {
-        $('tWho').textContent = 'AURUM'; tState('speak', 'Aurum is speaking…');
+        tState('speak');
         const sp = window.AurumVoice.speak(text, 'en');
-        await typeOut($('tReply'), text, run, 180);
+        await wait(text.length * 55);
         await sp;
         await wait(500);
       }
     }
     if (run !== demoRun) return;
-    $('tWho').textContent = ''; $('tDemo').hidden = false; $('tDemo').textContent = 'Play it again';
-    if (window.AurumVoice.hasSTT) { tState('idle', 'Now try it yourself: just talk'); window.AurumVoice.startListening(); }
-    else { tState('listen', 'Now try it yourself: just talk'); }
+    if (window.AurumVoice.hasSTT) { tState('idle'); window.AurumVoice.startListening(); }
+    else { tState('listen'); }
   }
 
   // ---- Wire up ----
   $('tMic')?.addEventListener('click', () => {
-    const st = $('talk').dataset.state;
+    const st = $('callBar')?.dataset.state;
     if (st === 'listen') { endTurn(); return; }
     if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
     if (st === 'think') return;
-    if (!window.AurumVoice.hasSTT) { tState('listen', 'Voice input is not supported in this browser'); return; }
+    if (!window.AurumVoice.hasSTT) { window.AurumUI?.banner('Voice input not supported', 'This browser does not support speech recognition'); return; }
     yourTurn();
   });
   $('tEnd')?.addEventListener('click', closeTalk);
-  $('tDemo')?.addEventListener('click', playDemo);
-  $('talk')?.addEventListener('click', (e) => { if (e.target.id === 'talk' && $('talk').dataset.state !== 'ringing') minimise(); });
-  $('tMin')?.addEventListener('click', minimise);
-  $('callPill')?.addEventListener('click', () => { $('callPill').hidden = true; window.AurumUI?.openModal('talk'); });
   $('tAnswer')?.addEventListener('click', answerCall);
   $('tDecline')?.addEventListener('click', declineCall);
-  $('tCont')?.addEventListener('click', continueWalk);
-  $('callTop')?.addEventListener('click', startCall);
   $('talkFab')?.addEventListener('click', startCall);
   $('talkCta')?.addEventListener('click', startCall);
 
   window.AurumCall = {
-    startCall, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
+    startCall, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
     onPartial, onFinal, onBargeIn, onMicDenied,
     isActive: () => callActive,
     get callStop() { return callStop; },
