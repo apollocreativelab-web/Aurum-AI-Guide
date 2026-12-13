@@ -184,27 +184,39 @@
   }
 
   // "Take me to X" with no walk running: route straight from the visitor's
-  // current position to that one place, adding only POIs that lie almost
-  // directly on the path (tight corridor, ordered by progress along it) so
-  // there is guidance all the way without detours. Users expect the direct
-  // route — a scenic loop to a nearby destination is unacceptable.
+  // current position to that one place. On-path POIs are only kept if the
+  // REAL road route via them is barely longer than the direct road route —
+  // a POI on the straight line can still mean a huge road detour (one-way
+  // systems, valleys), and users expect the direct way there.
   async function guideTo(targetId) {
     const target = byId[targetId];
     if (!target) return false;
     const origin = walkStart();
     const total = dist(origin, target);
-    const onPath = S.filter((s) => s.id !== targetId)
+    // Candidates near the straight line, ordered by progress along it.
+    const candidates = S.filter((s) => s.id !== targetId)
       .map((s) => {
         const d1 = dist(origin, s), d2 = dist(s, target);
-        // progress along origin->target (0 at origin, 1 at target)
         const prog = total > 0 ? (d1 * d1 + total * total - d2 * d2) / (2 * total * total) : 0;
         return { s, d1, d2, prog };
       })
-      .filter((x) => x.d1 + x.d2 <= total * 1.05 + 40 && x.d1 > 80 && x.prog > 0.03 && x.prog < 0.97)
+      .filter((x) => x.d1 + x.d2 <= total * 1.08 + 50 && x.d1 > 80 && x.prog > 0.03 && x.prog < 0.97)
       .sort((a, b) => a.prog - b.prog)
-      .slice(0, 4)
-      .map((x) => x.s.id);
-    const stops = [...onPath, targetId];
+      .slice(0, 8);
+    // Validate against the road network: keep a POI only if going via it
+    // adds at most 15% (or 150 m) over the direct road distance.
+    const directLeg = await osrmLeg(origin, target);
+    const directLen = directLeg.len;
+    const kept = [];
+    let cur = origin, curLen = 0;
+    for (const c of candidates) {
+      if (kept.length >= 4) break;
+      const l1 = await osrmLeg(cur, c.s);
+      const l2 = await osrmLeg(c.s, target);
+      const via = curLen + l1.len + l2.len;
+      if (via <= directLen * 1.15 + 150) { kept.push(c.s.id); cur = c.s; curLen += l1.len; }
+    }
+    const stops = [...kept, targetId];
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
   }
 
