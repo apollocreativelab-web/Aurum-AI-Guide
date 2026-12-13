@@ -1,5 +1,5 @@
 /* Aurum service worker — app shell offline, map tiles network-first */
-const CACHE = 'aurum-v53';
+const CACHE = 'aurum-v54';
 const SHELL = [
   '/',
   '/index.html',
@@ -49,14 +49,14 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  // App shell: cache first, then network
+  // App shell: network first (so deploys land immediately), cache fallback offline
   e.respondWith(
-    caches.match(e.request).then((hit) =>
-      hit || fetch(e.request).then((res) => {
+    fetch(e.request)
+      .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
         return res;
       })
-    )
+      .catch(() => caches.match(e.request))
   );
 });
