@@ -68,7 +68,7 @@
     const sc = $('chat')?.querySelector('.box');
     if (sc) sc.scrollTop = sc.scrollHeight;
   }
-  $('chatBtn')?.addEventListener('click', openChat);
+  $('pillChat')?.addEventListener('click', openChat);
   $('chatX')?.addEventListener('click', () => closeModal('chat'));
   $('chat')?.addEventListener('click', (e) => { if (e.target.id === 'chat') closeModal('chat'); });
 
@@ -518,11 +518,6 @@
   }
   $('photo')?.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; askPhoto(f); });
   $('camFab')?.addEventListener('click', () => $('photo').click());
-  $('locToggle')?.addEventListener('click', () => {
-    const locked = M.toggleLock();
-    $('locToggle').setAttribute('aria-pressed', String(locked));
-    $('locToggle').setAttribute('aria-label', locked ? 'Unlock map (free pan)' : 'Lock map to my location');
-  });
   $('camG')?.addEventListener('click', () => $('photo').click());
   $('tPhoto')?.addEventListener('click', () => $('photo').click());
 
@@ -557,7 +552,7 @@
   });
   $('lang').innerHTML = LANGS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   $('lang')?.addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
-  $('openSet')?.addEventListener('click', () => openModal('settings'));
+  $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
   // ---- Layout: attribution sits above the walk pill when one is shown ----

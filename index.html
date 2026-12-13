@@ -43,11 +43,11 @@
   <div class="top">
     <div class="bar">
       <button class="round" id="menuBtn" aria-label="Menu: walks and create a walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <div class="topbtns">
-        <button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
-        <button class="round" id="locToggle" aria-label="Lock map to my location" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
-        <button class="round" id="chatBtn" aria-label="Chat with Hannah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></button>
-        <button class="round callbtn" id="talkFab" aria-label="Call Hannah"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
+      <!-- Persistent Hannah pill: avatar / chat / call. Call turns red in-call. -->
+      <div id="hannahPill" role="group" aria-label="Hannah">
+        <div class="cavatar" id="pillAvatar" aria-hidden="true"><img src="/img/guide-sm.jpg" alt=""></div>
+        <button class="cbtn" id="pillChat" aria-label="Chat with Hannah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></button>
+        <button class="cbtn call" id="pillCall" aria-label="Call Hannah"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
       </div>
     </div>
     <div id="status" hidden></div>
@@ -92,6 +92,7 @@
         <p class="note" id="bmsgMenu" role="status"></p>
       </div>
       <p class="note">Cafés and bars marked in gold are sample venues, standing in for clearly labelled sponsored listings.</p>
+      <button class="btn" id="openSetMenu" style="width:100%">Settings — style, text size, places, language</button>
     </div>
   </div>
 </div>

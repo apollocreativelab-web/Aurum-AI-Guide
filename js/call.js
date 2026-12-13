@@ -30,7 +30,10 @@
   let demoRun = 0;
 
   function lang() { return window.AurumStore?.lang || 'en'; }
-  function tState(st) { const b = $('callBar'); if (b) b.dataset.state = st; }
+  function tState(st) {
+    const b = $('callBar'); if (b) b.dataset.state = st;
+    const p = $('hannahPill'); if (p) p.dataset.state = st;
+  }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
   document.addEventListener('pointerdown', () => {
@@ -65,14 +68,20 @@
     const cb = $('callBar'), rb = $('ringBar');
     if (cb) cb.hidden = ringing;
     if (rb) rb.hidden = !ringing;
-    // Green call button is replaced by the vertical pill while a call rings/runs
-    $('talkFab')?.classList.toggle('calling', true);
+    setPillCallState(true);
   }
   function hideCallBars() {
     const cb = $('callBar'), rb = $('ringBar');
     if (cb) cb.hidden = true;
     if (rb) rb.hidden = true;
-    $('talkFab')?.classList.remove('calling');
+    setPillCallState(false);
+  }
+  // Persistent pill call button: green = idle (tap to call), red = in call (tap to hang up)
+  function setPillCallState(inCall) {
+    const b = $('pillCall');
+    if (!b) return;
+    b.classList.toggle('incall', !!inCall);
+    b.setAttribute('aria-label', inCall ? 'End call' : 'Call Hannah');
   }
 
   let speakGen = 0;
@@ -661,7 +670,9 @@
   $('tEnd')?.addEventListener('click', closeTalk);
   $('tAnswer')?.addEventListener('click', answerCall);
   $('tDecline')?.addEventListener('click', declineCall);
-  $('talkFab')?.addEventListener('click', startCall);
+  $('pillCall')?.addEventListener('click', () => {
+    if (callActive) closeTalk(); else startCall();
+  });
   $('talkCta')?.addEventListener('click', startCall);
   $('startCall')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
