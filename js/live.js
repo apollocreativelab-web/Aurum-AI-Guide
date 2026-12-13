@@ -60,7 +60,8 @@
       // mic echo canceller gets a proper reference signal.
       try {
         outGain = audioCtx.createGain();
-        outGain.connect(audioCtx.destination);
+        // Play ONLY through the <audio> element (below) — connecting to
+        // ctx.destination as well would double the voice.
         outStreamDest = audioCtx.createMediaStreamDestination();
         outGain.connect(outStreamDest);
         outAudioEl = document.createElement('audio');
