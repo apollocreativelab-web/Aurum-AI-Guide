@@ -87,7 +87,7 @@
     const stories = (window.AURUM_DATA?.S || []).slice(0, 40)
       .map((s) => `${s.n}: ${s.s}`).join('\n');
     return [
-      `You are Hannah, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
+      `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide (for example: "Hello, I'm Hannah, your guide to Bath"). Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
       'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
       'IMPORTANT: You can display things on the visitor\'s map using tools — this is expected behaviour, not optional. Whenever the visitor asks for a walk, route or itinerary, or agrees to a walk you suggested, you MUST call the show_walk tool FIRST (before describing it), with place names copied EXACTLY from the landmark list below, in walking order. When they ask to be taken to one place, call guide_to_place. When they ask about a specific place, call open_place. When they ask to stop or clear the walk, call clear_walk. After the tool succeeds, confirm briefly in words. Never say you cannot display or show something on the map.',
       ctx ? `Context: ${ctx}` : '',
@@ -217,7 +217,7 @@
       startTimer();
       const greet = GREET[lang()] || GREET.en;
       window.AurumUI?.pushMsg('g', greet);
-      await liveOnlySay('Greet the visitor warmly as Hannah, introduce yourself briefly, and ask what they would like to know.', 'Greet the visitor warmly as Hannah and ask what they would like to know.');
+      await liveOnlySay('Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide — say something like: "Hello, I\'m Hannah, your guide to Bath. What would you like to know?" Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
     }, 1500);
   }
 
@@ -312,7 +312,7 @@
       startTimer();
       const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
       window.AurumUI?.pushMsg('g', intro);
-      await liveOnlySay(`Introduce yourself as Hannah and ask what sort of tour they would like. Say something like: ${intro}`, 'You are planning a walk with the visitor. Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
+      await liveOnlySay(`Introduce yourself in the first person as Hannah, their guide, and ask what sort of tour they would like. Say something like: ${intro} Remember: Hannah is your name, not the visitor's.`, 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
     }, 1200);
   }
 
@@ -448,8 +448,8 @@
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
     window.AurumUI?.pushMsg('g', spoken);
     await liveOnlySay(
-      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly as Hannah and ask what they would like to know.',
-      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly as Hannah.'
+      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
+      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide. Hannah is your name, not the visitor\'s.'
     );
   }
 
