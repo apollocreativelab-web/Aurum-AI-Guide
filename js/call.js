@@ -140,7 +140,7 @@
     if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
   }
 
-  // ---- Silence auto-hangup: 3s with no user speech after Hannah speaks ----
+  // ---- Silence auto-hangup: 10s with no user speech after Hannah speaks ----
   let silenceTO = null;
   function armSilenceHangup() {
     clearTimeout(silenceTO);
@@ -148,7 +148,7 @@
     silenceTO = setTimeout(() => {
       silenceTO = null;
       if (callActive) closeTalk();
-    }, 3000);
+    }, 10000);
   }
   function cancelSilenceHangup() { clearTimeout(silenceTO); silenceTO = null; }
   // Called from Live state changes: Hannah finished -> arm; user speaks -> cancel.
