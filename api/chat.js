@@ -13,7 +13,7 @@ export default async function handler(req, res) {
 
   try {
     if (mode === 'build') {
-      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 valid ids copied exactly from the list above — never empty.`;
+      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
       let j = null;
       for (let attempt = 0; attempt < 2 && !j; attempt++) {
         const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
@@ -59,10 +59,10 @@ export default async function handler(req, res) {
     const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
 ${venues()}
-Landmarks (ids for walks): ${catalog().replace(/\n/g, '; ')}
+Landmarks (use these s-numbers for walks): ${catalog().replace(/\n/g, '; ')}
 If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):
 \`\`\`json
-{"title":"Short walk name","stops":["id",...],"br":"wine"|"coffee"|"food"|"none"}
+{"title":"Short walk name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}
 \`\`\`
 ${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
@@ -74,7 +74,7 @@ ${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n
     if (!walk && wantsWalk && mode !== 'voice') {
       try {
         const fix = await geminiText(
-          `From this reply, extract a walking route in Bath using ONLY these stop ids: ${catalog().replace(/\n/g, '; ')}\nReply with JSON only: {"title":"short name","stops":["id",...],"br":"wine"|"coffee"|"food"|"none"}\nReply: "${text.slice(0, 600)}"`,
+          `From this reply, extract a walking route in Bath using ONLY these s-numbers: ${catalog().replace(/\n/g, '; ')}\nReply with JSON only: {"title":"short name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}\nReply: "${text.slice(0, 600)}"`,
           { jsonMode: true, maxTokens: 600 }
         );
         const fm = fix.match(/\{[\s\S]*\}/);
