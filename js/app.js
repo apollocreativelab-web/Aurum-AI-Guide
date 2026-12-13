@@ -315,10 +315,14 @@
   const preHtml = PRE.map((p) => {
     const first = byId[p.stops[0]];
     const artHtml = first && first.img
-      ? `<img src="${esc(first.img)}" alt="${esc(first.n)}" loading="lazy" onerror="this.outerHTML='${art(p.a).replace(/'/g, "\\'")}'">`
+      ? `<img src="${esc(first.img)}" alt="${esc(first.n)}" loading="lazy" data-fallback="${esc(p.a)}">`
       : art(p.a);
     return `<button class="walk" data-t="${esc(p.title)}"><span class="art">${artHtml}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`;
   }).join('');
+  // Photo failed to load on a walk card -> swap in the themed illustration
+  document.querySelectorAll('.walk .art img[data-fallback]').forEach((img) => {
+    img.addEventListener('error', () => { img.outerHTML = art(img.dataset.fallback); });
+  });
   if ($('pre')) $('pre').innerHTML = preHtml;
   if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
