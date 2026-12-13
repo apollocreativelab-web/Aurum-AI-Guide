@@ -9,11 +9,11 @@ export default async function handler(req, res) {
   const { mode = 'chat', message = '', lang = 'en', context = '', history = [], intake = null } = body;
   if (!message.trim()) return sendJson(res, 400, { error: 'message required' });
 
-  const hist = (history || []).slice(-8).map((m) => `${m.r === 'u' ? 'Visitor' : 'Aurum'}: ${m.t}`).join('\n');
+  const hist = (history || []).slice(-8).map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
 
   try {
     if (mode === 'build') {
-      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
+      const prompt = `You plan walks for Hannah, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
       let j = null;
       for (let attempt = 0; attempt < 2 && !j; attempt++) {
         const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
@@ -54,10 +54,10 @@ export default async function handler(req, res) {
     const voiceRules = mode === 'voice'
       ? 'This is a spoken conversation through headphones: answer in 2–4 natural spoken sentences (about 50–80 words) — enough detail to be interesting, still easy to listen to. No lists, no headings, no links, no emoji.'
       : mode === 'intake'
-        ? 'This is the START of a spoken conversation: Aurum is planning a walk with the visitor. Ask ONE natural follow-up question at a time — never a list, never several questions in one go. Keep it to 1–2 short spoken sentences (about 25–40 words). Acknowledge what they just said warmly, then ask the next single thing. The flow is: theme -> length -> mobility (step-free?) -> children. Use the intake state in the context to know which question comes next. No lists, no headings, no links, no emoji.'
+        ? 'This is the START of a spoken conversation: Hannah is planning a walk with the visitor. Ask ONE natural follow-up question at a time — never a list, never several questions in one go. Keep it to 1–2 short spoken sentences (about 25–40 words). Acknowledge what they just said warmly, then ask the next single thing. The flow is: theme -> length -> mobility (step-free?) -> children. Use the intake state in the context to know which question comes next. No lists, no headings, no links, no emoji.'
         : 'Keep answers to 3–5 short sentences unless asked for more. Plain text only, no markdown.';
 
-    const prompt = `You are Aurum, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
+    const prompt = `You are Hannah, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
 ${venues()}
 Landmarks (use these s-numbers for walks): ${catalog().replace(/\n/g, '; ')}

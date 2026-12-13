@@ -10,16 +10,16 @@
   const byId = window.AurumMap.byId;
 
   const GREET = {
-    en: "Hello, Aurum here. What would you like to know?",
-    de: "Hallo, hier ist Aurum. Was m?chten Sie wissen?",
-    fr: "Bonjour, ici Aurum. Que souhaitez-vous savoir ?",
-    es: "Hola, soy Aurum. ?Qu? le gustar?a saber?",
-    it: "Buongiorno, sono Aurum. Che cosa desidera sapere?",
-    nl: "Hallo, met Aurum. Wat wilt u weten?",
-    pl: "Dzie? dobry, tu Aurum. W czym mog? pom?c?",
-    zh: "????????????????",
-    ja: "???????????????????????",
-    ko: "?????, ?????. ??? ???????"
+    en: "Hello, Hannah here. What would you like to know?",
+    de: "Hallo, hier ist Hannah. Was m?chten Sie wissen?",
+    fr: "Bonjour, ici Hannah. Que souhaitez-vous savoir ?",
+    es: "Hola, soy Hannah. ?Qu? le gustar?a saber?",
+    it: "Buongiorno, sono Hannah. Che cosa desidera sapere?",
+    nl: "Hallo, met Hannah. Wat wilt u weten?",
+    pl: "Dzie? dobry, tu Hannah. W czym mog? pom?c?",
+    zh: "?????????",
+    ja: "??????????????",
+    ko: "???, ???. ??? ?????"
   };
 
   let callActive = false;
@@ -135,16 +135,16 @@
   // builds the walk from the visitor's current position. Never a form.
   let intake = null; // { step, theme, length, mobility, children }
   const INTAKE_INTRO = {
-    en: "Hello, and welcome to Bath — I'm Aurum, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
+    en: "Hello, and welcome to Bath — I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
     de: "Hallo und willkommen in Bath — ich bin Aurum, Ihr Reiseführer. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
-    fr: "Bonjour et bienvenue à Bath — je suis Aurum, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous ? Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
+    fr: "Bonjour et bienvenue à Bath — je suis Hannah, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous ? Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
     es: "Hola y bienvenido a Bath — soy Aurum, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
-    it: "Ciao e benvenuto a Bath — sono Aurum, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
-    nl: "Hallo en welkom in Bath — ik ben Aurum, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgische architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
+    it: "Ciao e benvenuto a Bath — sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
+    nl: "Hallo en welkom in Bath — ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgische architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
     pl: "Dzień dobry i witamy w Bath — jestem Aurum, twój przewodnik. Mogę zaplanować spacer, opowiedzieć historie mijsc i odpowiadać na pytania w drodze. Po prostu mów, możesz mi przerwać w każdej chwili. Więc — jaki rodzaj wycieczki byś chciał? Architektura gruzińska, historia rzymska, Jane Austen, czy coś spokojniejszego?",
-    zh: "您好，欢迎来到巴斯——我是奥鲁姆，你的导游。我可以为你规划散步路线，讲述沿途地方的故事，并随时回答你的问题。直接说话即可，你可以随时打断我。那么——你想要什么样的游览？乔治亚建筑、罗马历史、简·奥斯汀，还是更安静一些的？",
-    ja: "こんにちは、バースへようこそ——私はオーラム、あなたのガイドです。散歩コースを計画し、訪れる場所の物語を語り、途中で質問にお答えできます。どうぞお話しください、いつでも割り込んで構いません。さて——どんなツアーがお好みですか？ジョージア建築、ローマの歴史、ジェーン・オースティン、それとも静かなもの？",
-    ko: "안녕하세요, Bath에 오신 것을 환영합니다 — 저는 오럼, 당신의 가이드입니다. 산책 코스를 계획하고, 지나치는 장소들의 이야기를 들려드리고, 도중에 질문에 답해 드릴 수 있습니다. 편하게 말씀하세요, 언제든 저를 막으셔도 됩니다. 자 — 어떤 투어를 원하시나요? 조지아 건축, 로마 역사, 제인 오스틴, 아니면 더 조용한 것?"
+    zh: "?????????",
+    ja: "??????????????",
+    ko: "???, ???. ??? ?????"
   };
   const INTAKE_NEXT = {
     en: [
@@ -307,7 +307,7 @@
       const rb = $('ringBar');
       if (!rb || rb.hidden) return;
       stopRing(); showCall(false);
-      window.AurumUI?.banner('Missed call from Aurum', 'Tap to read about ' + s.n);
+      window.AurumUI?.banner('Missed call from Hannah', 'Tap to read about ' + s.n);
       window.AurumUI?.openStop(s, true);
     }, 25000);
   }
@@ -350,7 +350,7 @@
     }
     const M = window.AurumMap;
     if (M.trail && M.walk.leg >= M.trail.stops.length) {
-      window.AurumUI?.banner('Walk complete', 'Thank you for walking with Aurum');
+      window.AurumUI?.banner('Walk complete', 'Thank you for walking with Hannah');
       window.AurumUI?.status(); M.fitTrail(); return;
     }
     M.continueWalk();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aurum – AI guide to Bath</title>
-<meta name="description" content="Aurum is a walking-tour guide to Bath. Pick a ready-made walk or describe your own, follow it on a real street map, and talk to your guide by phone at each landmark.">
+<meta name="description" content="Hannah is a walking-tour guide to Bath. Pick a ready-made walk or describe your own, follow it on a real street map, and talk to your guide by phone at each landmark.">
 <meta name="theme-color" content="#13414a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
@@ -26,15 +26,15 @@
 <div id="startPage" role="dialog" aria-modal="true" aria-labelledby="startH">
   <div class="start-inner">
     <img class="start-logo" src="/img/logo.png" alt="Bath City Guide — Live Tour Guide logo">
-    <h1 id="startH">Aurum</h1>
+    <h1 id="startH">Hannah</h1>
     <p class="start-sub">Your guide to Bath</p>
-    <p class="start-note">Tap below and Aurum will have a quick chat with you — what you'd like to see, how long you have, and how you'd like to walk — then plan a route from where you are now.</p>
+    <p class="start-note">Tap below and Hannah will have a quick chat with you — what you'd like to see, how long you have, and how you'd like to walk — then plan a route from where you are now.</p>
     <button class="btn pri start-call" id="startCall">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>
       <span>Call your guide</span>
     </button>
     <button class="btn start-skip" id="startSkip">Explore the map instead</button>
-    <p class="start-hint">Just talk — you can interrupt Aurum at any time. Headphones work best.</p>
+    <p class="start-hint">Just talk — you can interrupt Hannah at any time. Headphones work best.</p>
   </div>
 </div>
 
@@ -46,8 +46,8 @@
       <div class="topbtns">
         <button class="round" id="openSet" aria-label="Settings and style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
         <button class="round" id="locToggle" aria-label="Lock map to my location" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
-        <button class="round" id="chatBtn" aria-label="Chat with Aurum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></button>
-        <button class="round callbtn" id="talkFab" aria-label="Call Aurum"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
+        <button class="round" id="chatBtn" aria-label="Chat with Hannah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></button>
+        <button class="round callbtn" id="talkFab" aria-label="Call Hannah"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
       </div>
     </div>
     <div id="status" hidden></div>
@@ -61,9 +61,9 @@
 <div class="modal" id="chat" role="dialog" aria-modal="true" aria-labelledby="chatH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.7rem">Ask Aurum</h2><button class="btn" id="chatX">Done</button></div>
-      <button class="btn pri talkcta" id="talkCta"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>Call Aurum and talk</button>
-      <p class="note">Ask about anything you see, or ask for a new walk. Tap the camera button (left of the message box) to photograph a building, café or menu — Aurum will tell you what it is.</p>
+      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.7rem">Ask Hannah</h2><button class="btn" id="chatX">Done</button></div>
+      <button class="btn pri talkcta" id="talkCta"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>Call Hannah and talk</button>
+      <p class="note">Ask about anything you see, or ask for a new walk. Tap the camera button (left of the message box) to photograph a building, café or menu — Hannah will tell you what it is.</p>
       <p class="note" id="locLabel" role="status">📍 Locating you…</p>
       <div class="msgs" id="msgs" aria-live="polite"></div>
       <div>
@@ -82,7 +82,7 @@
       <div class="rail" id="preMenu"></div>
       <div class="card">
         <h3>Create your own themed walk</h3>
-        <p class="note" style="margin-top:-6px">Tell Aurum how long you have, what you enjoy and anything you need.</p>
+        <p class="note" style="margin-top:-6px">Tell Hannah how long you have, what you enjoy and anything you need.</p>
         <textarea id="qMenu" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine"></textarea>
         <div class="chips" id="exMenu"></div>
         <div class="row">
@@ -123,14 +123,14 @@
 </div>
 
 <!-- Minimal call pill: guide avatar + photo / mic / end. No text, no popup. -->
-<div id="callBar" hidden data-state="idle" role="group" aria-label="Call with Aurum">
+<div id="callBar" hidden data-state="idle" role="group" aria-label="Call with Hannah">
   <div class="cavatar" id="cAvatar" aria-hidden="true"><img src="/img/guide-sm.jpg" alt=""></div>
-  <button class="cbtn" id="tPhoto" aria-label="Take a photo and ask Aurum about it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+  <button class="cbtn" id="tPhoto" aria-label="Take a photo and ask Hannah about it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
   <button class="cbtn mic" id="tMic" aria-label="Speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <button class="cbtn end" id="tEnd" aria-label="End call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
 </div>
 <!-- Incoming-call pill (arrival at a stop): answer / decline, still minimal -->
-<div id="ringBar" hidden role="group" aria-label="Aurum is calling">
+<div id="ringBar" hidden role="group" aria-label="Hannah is calling">
   <div class="cavatar" aria-hidden="true"><img src="/img/guide-sm.jpg" alt=""></div>
   <button class="cbtn dec" id="tDecline" aria-label="Decline"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
   <button class="cbtn ans" id="tAnswer" aria-label="Answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
@@ -147,15 +147,15 @@
       <p class="lbl">Places on the map</p>
       <div class="opts" id="layerOpt"></div>
       <p class="note">Icons are the must-see Bath. Favourites are beloved local places. Hidden Bath is the detail a real guide would point out along the way.</p>
-      <p class="lbl">Aurum calls me when I reach a stop</p>
+      <p class="lbl">Hannah calls me when I reach a stop</p>
       <div class="opts" id="ringOpt"></div>
       <p class="lbl">Guide language</p>
       <select id="lang" aria-label="Guide language"></select>
-      <p class="note">Aurum tells stories and answers in the language you choose. Buttons and menus stay in English.</p>
+      <p class="note">Hannah tells stories and answers in the language you choose. Buttons and menus stay in English.</p>
       <p class="note">Map © OpenStreetMap contributors · tiles by OpenFreeMap. Walking routes by OSRM (foot profile).</p>
       <p class="lbl" style="opacity:.55;font-size:.85rem">Admin</p>
       <button class="btn" id="clearMemory" style="opacity:.7">Clear guide memory</button>
-      <p class="note" style="opacity:.7">Forgets everything Aurum has heard in this chat (calls, messages and photos).</p>
+      <p class="note" style="opacity:.7">Forgets everything Hannah has heard in this chat (calls, messages and photos).</p>
     </div>
   </div>
 </div>
@@ -167,7 +167,7 @@
     <button id="pillInfo" aria-label="Walk details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Details</span></button>
   </div>
 <div id="installBar" hidden style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:950;background:var(--brand);color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px #0006">
-  <div style="flex:1"><b style="display:block;font-family:var(--hf)">Install Aurum</b><span style="font-size:.85rem;opacity:.9">Add Aurum to your home screen for full-screen use, even offline.</span></div>
+  <div style="flex:1"><b style="display:block;font-family:var(--hf)">Install Hannah</b><span style="font-size:.85rem;opacity:.9">Add Hannah to your home screen for full-screen use, even offline.</span></div>
   <button class="btn" id="installYes" style="background:#fff;color:var(--brand);border:0">Install</button>
   <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
 </div>

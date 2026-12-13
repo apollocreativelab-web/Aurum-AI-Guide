@@ -219,7 +219,7 @@
     }
     if (sheetMode === 'stop' && M.pendingBreak) { M.pendingBreak = false; openVenue(M.trail.venue, true); return; }
     closeModal('story');
-    if (M.walk.leg >= M.trail.stops.length) { banner('Walk complete', 'Thank you for walking with Aurum'); status(); M.fitTrail(); return; }
+    if (M.walk.leg >= M.trail.stops.length) { banner('Walk complete', 'Thank you for walking with Hannah'); status(); M.fitTrail(); return; }
     M.continueWalk();
   });
   // Single action on attraction cards: talk to the guide about this place.
@@ -330,7 +330,7 @@
   });
 
   // ---- Single persistent guide memory (calls + chat + photos share one context) ----
-  const GREETING = { r: 'g', t: "Good day, and welcome to Bath. I'm Aurum, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." };
+  const GREETING = { r: 'g', t: "Good day, and welcome to Bath. I'm Hannah, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." };
   let msgs = [];
   try {
     const saved = JSON.parse(localStorage.getItem('aurum-memory') || 'null');
@@ -355,7 +355,7 @@
     convoContext = null;
     try { localStorage.removeItem('aurum-memory'); } catch (e) {}
     saveMemory(); renderMsgs();
-    banner('Guide memory cleared', 'Aurum has forgotten this conversation');
+    banner('Guide memory cleared', 'Hannah has forgotten this conversation');
   }
   $('clearMemory')?.addEventListener('click', clearMemory);
   function nearestPlaces() {
@@ -612,7 +612,7 @@
   renderTrail();
   updateWalkPill();
   if (!store.onboarded) {
-    banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Aurum');
+    banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Hannah');
     store.onboarded = true; save();
   }
 
