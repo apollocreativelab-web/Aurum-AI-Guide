@@ -165,6 +165,7 @@
     functionDeclarations: [
       {
         name: 'show_walk',
+        behavior: 'BLOCKING',
         description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk. Pass place names exactly as they appear in the landmark list, in walking order.',
         parameters: {
           type: 'OBJECT',
@@ -178,6 +179,7 @@
       },
       {
         name: 'guide_to_place',
+        behavior: 'BLOCKING',
         description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place.',
         parameters: {
           type: 'OBJECT',
@@ -189,6 +191,7 @@
       },
       {
         name: 'open_place',
+        behavior: 'BLOCKING',
         description: 'Open the card for a place on screen (photo, story, buttons). Use when the visitor asks about a specific place and it would help to show it.',
         parameters: {
           type: 'OBJECT',
@@ -200,6 +203,7 @@
       },
       {
         name: 'clear_walk',
+        behavior: 'BLOCKING',
         description: 'Remove the current walk/route from the map. Use when the visitor asks to stop, cancel or clear the walk.',
         parameters: { type: 'OBJECT', properties: {} }
       }
@@ -260,11 +264,12 @@
   }
 
   async function handleToolCall(tc) {
+    console.log('[live] toolCall received:', JSON.stringify(tc).slice(0, 400));
     if (!session || !tc?.functionCalls?.length) return;
     const functionResponses = [];
     for (const fc of tc.functionCalls) {
       const result = await executeTool(fc.name, fc.args || {});
-      functionResponses.push({ name: fc.name, id: fc.id, response: { result } });
+      functionResponses.push({ name: fc.name, id: fc.id, response: { result, scheduling: 'INTERRUPT' } });
     }
     try { session.sendToolResponse({ functionResponses }); } catch (e) {}
   }
