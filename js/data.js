@@ -4,8 +4,8 @@ window.AURUM_DATA = {
   {
    "id": "roman",
    "n": "Roman Baths",
-   "lat": 51.3809,
-   "lng": -2.3592,
+   "lat": 51.381,
+   "lng": -2.3595,
    "t": [
     "history",
     "roman",
@@ -23,8 +23,8 @@ window.AURUM_DATA = {
   {
    "id": "abbey",
    "n": "Bath Abbey",
-   "lat": 51.3815,
-   "lng": -2.3583,
+   "lat": 51.38148,
+   "lng": -2.35873,
    "t": [
     "history",
     "architecture",
@@ -42,8 +42,8 @@ window.AURUM_DATA = {
   {
    "id": "pulteney",
    "n": "Pulteney Bridge",
-   "lat": 51.38335,
-   "lng": -2.3575,
+   "lat": 51.3831,
+   "lng": -2.3578,
    "t": [
     "georgian",
     "architecture",
@@ -61,7 +61,7 @@ window.AURUM_DATA = {
   {
    "id": "crescent",
    "n": "Royal Crescent",
-   "lat": 51.3871,
+   "lat": 51.3869,
    "lng": -2.3683,
    "t": [
     "georgian",
@@ -80,8 +80,8 @@ window.AURUM_DATA = {
   {
    "id": "circus",
    "n": "The Circus",
-   "lat": 51.38592,
-   "lng": -2.3633,
+   "lat": 51.3863,
+   "lng": -2.3639,
    "t": [
     "georgian",
     "architecture"
@@ -98,8 +98,8 @@ window.AURUM_DATA = {
   {
    "id": "austen",
    "n": "Jane Austen Centre",
-   "lat": 51.3848,
-   "lng": -2.363,
+   "lat": 51.384,
+   "lng": -2.3632,
    "t": [
     "austen",
     "culture",
@@ -118,8 +118,8 @@ window.AURUM_DATA = {
   {
    "id": "assembly",
    "n": "Assembly Rooms",
-   "lat": 51.386,
-   "lng": -2.3612,
+   "lat": 51.3863,
+   "lng": -2.3625,
    "t": [
     "georgian",
     "austen",
@@ -138,8 +138,8 @@ window.AURUM_DATA = {
   {
    "id": "thermae",
    "n": "Thermae Bath Spa",
-   "lat": 51.3807,
-   "lng": -2.3612,
+   "lat": 51.3806,
+   "lng": -2.361,
    "t": [
     "relax",
     "indoor"
@@ -156,8 +156,8 @@ window.AURUM_DATA = {
   {
    "id": "parade",
    "n": "Parade Gardens",
-   "lat": 51.3818,
-   "lng": -2.357,
+   "lat": 51.38138,
+   "lng": -2.35674,
    "t": [
     "outdoor",
     "relax",
@@ -175,8 +175,8 @@ window.AURUM_DATA = {
   {
    "id": "market",
    "n": "Guildhall Market",
-   "lat": 51.3826,
-   "lng": -2.3586,
+   "lat": 51.3824,
+   "lng": -2.35868,
    "t": [
     "shops",
     "history",
@@ -194,8 +194,8 @@ window.AURUM_DATA = {
   {
    "id": "queensq",
    "n": "Queen Square",
-   "lat": 51.3836,
-   "lng": -2.3636,
+   "lat": 51.38333,
+   "lng": -2.36411,
    "t": [
     "georgian",
     "architecture",
@@ -213,8 +213,8 @@ window.AURUM_DATA = {
   {
    "id": "theatre",
    "n": "Theatre Royal",
-   "lat": 51.3822,
-   "lng": -2.3627,
+   "lat": 51.3821,
+   "lng": -2.363,
    "t": [
     "culture",
     "georgian"
@@ -231,8 +231,8 @@ window.AURUM_DATA = {
   {
    "id": "park",
    "n": "Royal Victoria Park",
-   "lat": 51.3858,
-   "lng": -2.371,
+   "lat": 51.38631,
+   "lng": -2.37239,
    "t": [
     "outdoor",
     "family"
@@ -249,8 +249,8 @@ window.AURUM_DATA = {
   {
    "id": "herschel",
    "n": "Herschel Museum",
-   "lat": 51.3826,
-   "lng": -2.3666,
+   "lat": 51.3825,
+   "lng": -2.3669,
    "t": [
     "science",
     "culture",
@@ -269,8 +269,8 @@ window.AURUM_DATA = {
   {
    "id": "pulteneyst",
    "n": "Great Pulteney Street",
-   "lat": 51.3837,
-   "lng": -2.3522,
+   "lat": 51.3846,
+   "lng": -2.35388,
    "t": [
     "georgian",
     "architecture",
@@ -288,8 +288,8 @@ window.AURUM_DATA = {
   {
    "id": "holburne",
    "n": "Holburne Museum",
-   "lat": 51.384,
-   "lng": -2.3484,
+   "lat": 51.3858,
+   "lng": -2.3509,
    "t": [
     "culture",
     "austen",
@@ -307,8 +307,8 @@ window.AURUM_DATA = {
   {
    "id": "walcot",
    "n": "Walcot Street",
-   "lat": 51.3868,
-   "lng": -2.3583,
+   "lat": 51.38594,
+   "lng": -2.35971,
    "t": [
     "shops",
     "indie"
@@ -325,8 +325,8 @@ window.AURUM_DATA = {
   {
    "id": "milsom",
    "n": "Milsom Street",
-   "lat": 51.3845,
-   "lng": -2.3604,
+   "lat": 51.38429,
+   "lng": -2.36168,
    "t": [
     "shops",
     "georgian",
@@ -344,8 +344,8 @@ window.AURUM_DATA = {
   {
    "id": "sydney",
    "n": "Sydney Gardens",
-   "lat": 51.3832,
-   "lng": -2.3468,
+   "lat": 51.3865,
+   "lng": -2.34914,
    "t": [
     "outdoor",
     "relax",
@@ -360,8 +360,8 @@ window.AURUM_DATA = {
   {
    "id": "kennet",
    "n": "Kennet & Avon Canal",
-   "lat": 51.3822,
-   "lng": -2.3445,
+   "lat": 51.3786,
+   "lng": -2.3506,
    "t": [
     "outdoor",
     "river",
@@ -376,8 +376,8 @@ window.AURUM_DATA = {
   {
    "id": "widcombe",
    "n": "Widcombe",
-   "lat": 51.3768,
-   "lng": -2.3525,
+   "lat": 51.37654,
+   "lng": -2.35474,
    "t": [
     "shops",
     "indie",
@@ -392,8 +392,8 @@ window.AURUM_DATA = {
   {
    "id": "camden",
    "n": "Camden Crescent",
-   "lat": 51.3895,
-   "lng": -2.3665,
+   "lat": 51.3901,
+   "lng": -2.3614,
    "t": [
     "georgian",
     "architecture"
@@ -407,8 +407,8 @@ window.AURUM_DATA = {
   {
    "id": "lansdown",
    "n": "Lansdown Crescent",
-   "lat": 51.3905,
-   "lng": -2.3715,
+   "lat": 51.3925,
+   "lng": -2.3658,
    "t": [
     "georgian",
     "architecture"
@@ -422,8 +422,8 @@ window.AURUM_DATA = {
   {
    "id": "beacon",
    "n": "Beckford's Tower",
-   "lat": 51.3945,
-   "lng": -2.3755,
+   "lat": 51.4064,
+   "lng": -2.3789,
    "t": [
     "history",
     "architecture",
@@ -438,8 +438,8 @@ window.AURUM_DATA = {
   {
    "id": "priorpark",
    "n": "Prior Park",
-   "lat": 51.3725,
-   "lng": -2.3585,
+   "lat": 51.3685,
+   "lng": -2.345,
    "t": [
     "outdoor",
     "georgian",
@@ -454,8 +454,8 @@ window.AURUM_DATA = {
   {
    "id": "alexandra",
    "n": "Alexandra Park",
-   "lat": 51.3755,
-   "lng": -2.3665,
+   "lat": 51.3736,
+   "lng": -2.3594,
    "t": [
     "outdoor",
     "family"
@@ -469,8 +469,8 @@ window.AURUM_DATA = {
   {
    "id": "museumbuild",
    "n": "Museum of Bath Building",
-   "lat": 51.3818,
-   "lng": -2.3645,
+   "lat": 51.3868,
+   "lng": -2.3605,
    "t": [
     "culture",
     "architecture",
@@ -485,8 +485,8 @@ window.AURUM_DATA = {
   {
    "id": "victoriaart",
    "n": "Victoria Art Gallery",
-   "lat": 51.3812,
-   "lng": -2.3618,
+   "lat": 51.3827,
+   "lng": -2.3585,
    "t": [
     "culture",
     "art",
@@ -501,8 +501,8 @@ window.AURUM_DATA = {
   {
    "id": "bathmarket",
    "n": "Bath Farmers' Market",
-   "lat": 51.3795,
-   "lng": -2.3595,
+   "lat": 51.3815,
+   "lng": -2.3669,
    "t": [
     "shops",
     "food"
@@ -516,8 +516,8 @@ window.AURUM_DATA = {
   {
    "id": "greenpark",
    "n": "Green Park Station",
-   "lat": 51.3798,
-   "lng": -2.3605,
+   "lat": 51.3815,
+   "lng": -2.3669,
    "t": [
     "history",
     "architecture"
@@ -531,8 +531,8 @@ window.AURUM_DATA = {
   {
    "id": "avon",
    "n": "River Avon & Weir",
-   "lat": 51.3825,
-   "lng": -2.3565,
+   "lat": 51.38269,
+   "lng": -2.35752,
    "t": [
     "river",
     "outdoor"
@@ -546,8 +546,8 @@ window.AURUM_DATA = {
   {
    "id": "stjohns",
    "n": "St John's RC Church",
-   "lat": 51.3842,
-   "lng": -2.3598,
+   "lat": 51.3798,
+   "lng": -2.3555,
    "t": [
     "architecture",
     "history",
@@ -562,8 +562,8 @@ window.AURUM_DATA = {
   {
    "id": "ststephens",
    "n": "St Stephen's Church",
-   "lat": 51.3865,
-   "lng": -2.3655,
+   "lat": 51.3929,
+   "lng": -2.3636,
    "t": [
     "architecture",
     "history"
@@ -577,8 +577,8 @@ window.AURUM_DATA = {
   {
    "id": "combedown",
    "n": "Combe Down & the Tunnels",
-   "lat": 51.3655,
-   "lng": -2.3555,
+   "lat": 51.3599,
+   "lng": -2.3426,
    "t": [
     "history",
     "outdoor"
@@ -592,8 +592,8 @@ window.AURUM_DATA = {
   {
    "id": "bathwickhill",
    "n": "Bathwick Hill",
-   "lat": 51.3865,
-   "lng": -2.3455,
+   "lat": 51.3794,
+   "lng": -2.3428,
    "t": [
     "outdoor",
     "georgian"
@@ -607,8 +607,8 @@ window.AURUM_DATA = {
   {
    "id": "smallcombe",
    "n": "Smallcombe Cemetery",
-   "lat": 51.3845,
-   "lng": -2.3435,
+   "lat": 51.3759,
+   "lng": -2.3431,
    "t": [
     "history",
     "outdoor"
@@ -622,8 +622,8 @@ window.AURUM_DATA = {
   {
    "id": "sallylunn",
    "n": "Sally Lunn's Bun",
-   "lat": 51.3816,
-   "lng": -2.3588,
+   "lat": 51.3808,
+   "lng": -2.3583,
    "t": [
     "food",
     "history"
@@ -637,8 +637,8 @@ window.AURUM_DATA = {
   {
    "id": "pump",
    "n": "The Pump Room",
-   "lat": 51.381,
-   "lng": -2.3598,
+   "lat": 51.38125,
+   "lng": -2.35983,
    "t": [
     "history",
     "culture",
@@ -653,8 +653,8 @@ window.AURUM_DATA = {
   {
    "id": "crossbath",
    "n": "The Cross Bath",
-   "lat": 51.3805,
-   "lng": -2.3608,
+   "lat": 51.38077,
+   "lng": -2.36136,
    "t": [
     "history",
     "relax"
@@ -668,8 +668,8 @@ window.AURUM_DATA = {
   {
    "id": "hotbath",
    "n": "Hot Bath Street",
-   "lat": 51.3802,
-   "lng": -2.3615,
+   "lat": 51.38036,
+   "lng": -2.36134,
    "t": [
     "history"
    ],
@@ -682,8 +682,8 @@ window.AURUM_DATA = {
   {
    "id": "stallst",
    "n": "Stall Street",
-   "lat": 51.3813,
-   "lng": -2.3595,
+   "lat": 51.38073,
+   "lng": -2.36008,
    "t": [
     "history",
     "shops"
@@ -697,8 +697,8 @@ window.AURUM_DATA = {
   {
    "id": "northparade",
    "n": "North Parade",
-   "lat": 51.3828,
-   "lng": -2.3568,
+   "lat": 51.38084,
+   "lng": -2.35597,
    "t": [
     "georgian",
     "architecture"
@@ -712,8 +712,8 @@ window.AURUM_DATA = {
   {
    "id": "grandparade",
    "n": "Grand Parade",
-   "lat": 51.3822,
-   "lng": -2.3572,
+   "lat": 51.38243,
+   "lng": -2.35762,
    "t": [
     "georgian",
     "river"
@@ -727,8 +727,8 @@ window.AURUM_DATA = {
   {
    "id": "beehive",
    "n": "The Beehive & the Assembly Rooms' cellars",
-   "lat": 51.3858,
-   "lng": -2.3615,
+   "lat": 51.3863,
+   "lng": -2.3625,
    "t": [
     "history",
     "georgian"
@@ -742,8 +742,8 @@ window.AURUM_DATA = {
   {
    "id": "gayst",
    "n": "25 Gay Street (Austen's home)",
-   "lat": 51.3855,
-   "lng": -2.3648,
+   "lat": 51.38504,
+   "lng": -2.36346,
    "t": [
     "austen",
     "history"
@@ -757,8 +757,8 @@ window.AURUM_DATA = {
   {
    "id": "sydneyplace",
    "n": "4 Sydney Place",
-   "lat": 51.3838,
-   "lng": -2.3478,
+   "lat": 51.38598,
+   "lng": -2.35194,
    "t": [
     "austen",
     "georgian"
@@ -772,8 +772,8 @@ window.AURUM_DATA = {
   {
    "id": "gravelwalk",
    "n": "Gravel Walk",
-   "lat": 51.3868,
-   "lng": -2.3695,
+   "lat": 51.38531,
+   "lng": -2.36508,
    "t": [
     "austen",
     "outdoor"
@@ -787,8 +787,8 @@ window.AURUM_DATA = {
   {
    "id": "milsomplace",
    "n": "Milsom Place & the Old Post Office",
-   "lat": 51.3848,
-   "lng": -2.3608,
+   "lat": 51.3838,
+   "lng": -2.3598,
    "t": [
     "history",
     "shops"
@@ -802,8 +802,8 @@ window.AURUM_DATA = {
   {
    "id": "oldbridge",
    "n": "Old Bridge & the City Wall",
-   "lat": 51.3838,
-   "lng": -2.3578,
+   "lat": 51.38255,
+   "lng": -2.36094,
    "t": [
     "history",
     "river"
@@ -817,8 +817,8 @@ window.AURUM_DATA = {
   {
    "id": "avonst",
    "n": "Avon Street & the Sawmills",
-   "lat": 51.3815,
-   "lng": -2.3555,
+   "lat": 51.37973,
+   "lng": -2.36309,
    "t": [
     "history",
     "river"
@@ -832,8 +832,8 @@ window.AURUM_DATA = {
   {
    "id": "widcombecres",
    "n": "Widcombe Crescent",
-   "lat": 51.3775,
-   "lng": -2.3535,
+   "lat": 51.37506,
+   "lng": -2.35004,
    "t": [
     "georgian",
     "architecture"
@@ -847,8 +847,8 @@ window.AURUM_DATA = {
   {
    "id": "clavel",
    "n": "Claverton Pumping Station",
-   "lat": 51.3785,
-   "lng": -2.3415,
+   "lat": 51.3781,
+   "lng": -2.3017,
    "t": [
     "history",
     "science"
@@ -862,8 +862,8 @@ window.AURUM_DATA = {
   {
    "id": "dundas",
    "n": "Dundas Aqueduct",
-   "lat": 51.3765,
-   "lng": -2.3385,
+   "lat": 51.3614,
+   "lng": -2.3107,
    "t": [
     "history",
     "outdoor",
@@ -878,8 +878,8 @@ window.AURUM_DATA = {
   {
    "id": "avoncliff",
    "n": "Avoncliff Aqueduct",
-   "lat": 51.3745,
-   "lng": -2.3325,
+   "lat": 51.3388,
+   "lng": -2.2823,
    "t": [
     "history",
     "outdoor"
@@ -893,8 +893,8 @@ window.AURUM_DATA = {
   {
    "id": "limpley",
    "n": "Limpley Stoke Valley",
-   "lat": 51.3725,
-   "lng": -2.3285,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "outdoor",
     "river"
@@ -908,8 +908,8 @@ window.AURUM_DATA = {
   {
    "id": "monkton",
    "n": "Monkton Combe",
-   "lat": 51.3715,
-   "lng": -2.3485,
+   "lat": 51.35805,
+   "lng": -2.32487,
    "t": [
     "history",
     "outdoor"
@@ -923,8 +923,8 @@ window.AURUM_DATA = {
   {
    "id": "southstoke",
    "n": "South Stoke",
-   "lat": 51.3695,
-   "lng": -2.3425,
+   "lat": 51.35017,
+   "lng": -2.36474,
    "t": [
     "history",
     "outdoor"
@@ -938,8 +938,8 @@ window.AURUM_DATA = {
   {
    "id": "bathampton",
    "n": "Bathampton",
-   "lat": 51.3865,
-   "lng": -2.3325,
+   "lat": 51.3943,
+   "lng": -2.3198,
    "t": [
     "outdoor",
     "river"
@@ -953,8 +953,8 @@ window.AURUM_DATA = {
   {
    "id": "warminster",
    "n": "Warminster Road & the Viewpoints",
-   "lat": 51.3895,
-   "lng": -2.3555,
+   "lat": 51.36275,
+   "lng": -2.31245,
    "t": [
     "outdoor"
    ],
@@ -967,8 +967,8 @@ window.AURUM_DATA = {
   {
    "id": "odd",
    "n": "The Odd Down Viewpoint",
-   "lat": 51.3625,
-   "lng": -2.3725,
+   "lat": 51.35891,
+   "lng": -2.38217,
    "t": [
     "outdoor"
    ],
@@ -981,8 +981,8 @@ window.AURUM_DATA = {
   {
    "id": "shamcastle",
    "n": "Sham Castle",
-   "lat": 51.3925,
-   "lng": -2.3685,
+   "lat": 51.3823,
+   "lng": -2.3375,
    "t": [
     "georgian",
     "architecture"
@@ -996,8 +996,8 @@ window.AURUM_DATA = {
   {
    "id": "beckfords",
    "n": "Beckford's House & Tower",
-   "lat": 51.394,
-   "lng": -2.3745,
+   "lat": 51.39269,
+   "lng": -2.36699,
    "t": [
     "history",
     "architecture"
@@ -1011,8 +1011,8 @@ window.AURUM_DATA = {
   {
    "id": "stjames",
    "n": "St James's Church, Widcombe",
-   "lat": 51.3785,
-   "lng": -2.3545,
+   "lat": 51.37341,
+   "lng": -2.34659,
    "t": [
     "history",
     "architecture"
@@ -1026,8 +1026,8 @@ window.AURUM_DATA = {
   {
    "id": "stpeters",
    "n": "St Peter's Church, Walcot",
-   "lat": 51.3885,
-   "lng": -2.3595,
+   "lat": 51.38854,
+   "lng": -2.35941,
    "t": [
     "history",
     "architecture"
@@ -1041,8 +1041,8 @@ window.AURUM_DATA = {
   {
    "id": "walcotgate",
    "n": "Walcot Gate & the London Road",
-   "lat": 51.388,
-   "lng": -2.3575,
+   "lat": 51.38876,
+   "lng": -2.35842,
    "t": [
     "history"
    ],
@@ -1055,8 +1055,8 @@ window.AURUM_DATA = {
   {
    "id": "lambridge",
    "n": "Lambridge & the Old Mill",
-   "lat": 51.3875,
-   "lng": -2.3485,
+   "lat": 51.39658,
+   "lng": -2.3431,
    "t": [
     "history",
     "river"
@@ -1070,8 +1070,8 @@ window.AURUM_DATA = {
   {
    "id": "bathwickmill",
    "n": "Bathwick Mill",
-   "lat": 51.3855,
-   "lng": -2.3445,
+   "lat": 51.387,
+   "lng": -2.346,
    "t": [
     "history"
    ],
@@ -1084,8 +1084,8 @@ window.AURUM_DATA = {
   {
    "id": "somersetshire",
    "n": "Somersetshire Buildings",
-   "lat": 51.3825,
-   "lng": -2.3625,
+   "lat": 51.3845,
+   "lng": -2.3604,
    "t": [
     "georgian",
     "architecture"
@@ -1099,8 +1099,8 @@ window.AURUM_DATA = {
   {
    "id": "paragon",
    "n": "The Paragon",
-   "lat": 51.3835,
-   "lng": -2.3645,
+   "lat": 51.387,
+   "lng": -2.35994,
    "t": [
     "georgian",
     "architecture"
@@ -1114,8 +1114,8 @@ window.AURUM_DATA = {
   {
    "id": "camdenplace",
    "n": "Camden Place",
-   "lat": 51.389,
-   "lng": -2.3655,
+   "lat": 51.3901,
+   "lng": -2.3614,
    "t": [
     "georgian",
     "austen"
@@ -1129,8 +1129,8 @@ window.AURUM_DATA = {
   {
    "id": "royalave",
    "n": "Royal Avenue & the Station Approach",
-   "lat": 51.3795,
-   "lng": -2.3585,
+   "lat": 51.3856,
+   "lng": -2.36755,
    "t": [
     "georgian",
     "history"
@@ -1144,8 +1144,8 @@ window.AURUM_DATA = {
   {
    "id": "manvers",
    "n": "Manvers Street & the Old Gasworks",
-   "lat": 51.3805,
-   "lng": -2.3565,
+   "lat": 51.37893,
+   "lng": -2.35705,
    "t": [
     "history"
    ],
@@ -1158,8 +1158,8 @@ window.AURUM_DATA = {
   {
    "id": "dunkerton",
    "n": "Dunkerton & the Wellow Valley",
-   "lat": 51.3655,
-   "lng": -2.3385,
+   "lat": 51.3337,
+   "lng": -2.4174,
    "t": [
     "outdoor"
    ],
@@ -1172,8 +1172,8 @@ window.AURUM_DATA = {
   {
    "id": "englishcombe",
    "n": "Englishcombe",
-   "lat": 51.3595,
-   "lng": -2.3525,
+   "lat": 51.36364,
+   "lng": -2.40898,
    "t": [
     "history",
     "outdoor"
@@ -1187,8 +1187,8 @@ window.AURUM_DATA = {
   {
    "id": "combedownv",
    "n": "Combe Down Village",
-   "lat": 51.3665,
-   "lng": -2.3565,
+   "lat": 51.3599,
+   "lng": -2.3426,
    "t": [
     "history",
     "outdoor"
@@ -1202,8 +1202,8 @@ window.AURUM_DATA = {
   {
    "id": "timsbury",
    "n": "Timsbury & the Cam Valley",
-   "lat": 51.3585,
-   "lng": -2.3425,
+   "lat": 51.32537,
+   "lng": -2.4774,
    "t": [
     "outdoor",
     "river"
@@ -1217,8 +1217,8 @@ window.AURUM_DATA = {
   {
    "id": "radstock",
    "n": "Radstock & the Somerset Coalfield",
-   "lat": 51.3625,
-   "lng": -2.3225,
+   "lat": 51.29202,
+   "lng": -2.44609,
    "t": [
     "history"
    ],
@@ -1231,8 +1231,8 @@ window.AURUM_DATA = {
   {
    "id": "peasedown",
    "n": "Peasedown St John",
-   "lat": 51.3645,
-   "lng": -2.3325,
+   "lat": 51.31528,
+   "lng": -2.42471,
    "t": [
     "history",
     "outdoor"
@@ -1246,8 +1246,8 @@ window.AURUM_DATA = {
   {
    "id": "midsomer",
    "n": "Midsomer Norton",
-   "lat": 51.3585,
-   "lng": -2.3125,
+   "lat": 51.2852,
+   "lng": -2.48594,
    "t": [
     "history",
     "shops"
@@ -1261,8 +1261,8 @@ window.AURUM_DATA = {
   {
    "id": "frome",
    "n": "Frome",
-   "lat": 51.3615,
-   "lng": -2.3025,
+   "lat": 51.23075,
+   "lng": -2.3201,
    "t": [
     "shops",
     "culture",
@@ -1277,8 +1277,8 @@ window.AURUM_DATA = {
   {
    "id": "shepton",
    "n": "Shepton Mallet",
-   "lat": 51.3555,
-   "lng": -2.2825,
+   "lat": 51.1909,
+   "lng": -2.54789,
    "t": [
     "history",
     "culture"
@@ -1292,8 +1292,8 @@ window.AURUM_DATA = {
   {
    "id": "wells",
    "n": "Wells",
-   "lat": 51.3555,
-   "lng": -2.2625,
+   "lat": 51.21049,
+   "lng": -2.64676,
    "t": [
     "history",
     "architecture"
@@ -1307,8 +1307,8 @@ window.AURUM_DATA = {
   {
    "id": "glastonbury",
    "n": "Glastonbury",
-   "lat": 51.3525,
-   "lng": -2.2425,
+   "lat": 51.14743,
+   "lng": -2.71845,
    "t": [
     "history",
     "culture"
@@ -1322,8 +1322,8 @@ window.AURUM_DATA = {
   {
    "id": "cheddar",
    "n": "Cheddar Gorge",
-   "lat": 51.3485,
-   "lng": -2.2225,
+   "lat": 51.28639,
+   "lng": -2.76028,
    "t": [
     "outdoor",
     "history"
@@ -1337,8 +1337,8 @@ window.AURUM_DATA = {
   {
    "id": "weston",
    "n": "Weston-super-Mare",
-   "lat": 51.3455,
-   "lng": -2.2025,
+   "lat": 51.34561,
+   "lng": -2.96126,
    "t": [
     "outdoor",
     "family"
@@ -1352,8 +1352,8 @@ window.AURUM_DATA = {
   {
    "id": "burnham",
    "n": "Burnham-on-Sea",
-   "lat": 51.3425,
-   "lng": -2.1825,
+   "lat": 51.24014,
+   "lng": -2.99386,
    "t": [
     "outdoor",
     "family"
@@ -1367,8 +1367,8 @@ window.AURUM_DATA = {
   {
    "id": "clevedon",
    "n": "Clevedon",
-   "lat": 51.3395,
-   "lng": -2.1625,
+   "lat": 51.42843,
+   "lng": -2.82801,
    "t": [
     "outdoor",
     "history"
@@ -1382,8 +1382,8 @@ window.AURUM_DATA = {
   {
    "id": "portishead",
    "n": "Portishead",
-   "lat": 51.3365,
-   "lng": -2.1425,
+   "lat": 51.48515,
+   "lng": -2.76795,
    "t": [
     "outdoor"
    ],
@@ -1396,8 +1396,8 @@ window.AURUM_DATA = {
   {
    "id": "bristol",
    "n": "Bristol",
-   "lat": 51.3335,
-   "lng": -2.1225,
+   "lat": 51.45451,
+   "lng": -2.58791,
    "t": [
     "culture",
     "history",
@@ -1412,8 +1412,8 @@ window.AURUM_DATA = {
   {
    "id": "bathuni",
    "n": "University of Bath & Claverton Down",
-   "lat": 51.3785,
-   "lng": -2.3285,
+   "lat": 51.37822,
+   "lng": -2.3264,
    "t": [
     "culture",
     "outdoor"
@@ -1427,8 +1427,8 @@ window.AURUM_DATA = {
   {
    "id": "american",
    "n": "American Museum & Gardens",
-   "lat": 51.3795,
-   "lng": -2.3295,
+   "lat": 51.3752,
+   "lng": -2.3112,
    "t": [
     "culture",
     "outdoor",
@@ -1443,8 +1443,8 @@ window.AURUM_DATA = {
   {
    "id": "limpleystoke",
    "n": "Limpley Stoke",
-   "lat": 51.3745,
-   "lng": -2.3315,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "outdoor",
     "river"
@@ -1458,8 +1458,8 @@ window.AURUM_DATA = {
   {
    "id": "midford",
    "n": "Midford & the Cam Brook",
-   "lat": 51.3715,
-   "lng": -2.3225,
+   "lat": 51.3451,
+   "lng": -2.3454,
    "t": [
     "outdoor",
     "river"
@@ -1473,8 +1473,8 @@ window.AURUM_DATA = {
   {
    "id": "hinton",
    "n": "Hinton Charterhouse",
-   "lat": 51.3685,
-   "lng": -2.3125,
+   "lat": 51.3234,
+   "lng": -2.322,
    "t": [
     "history",
     "outdoor"
@@ -1488,8 +1488,8 @@ window.AURUM_DATA = {
   {
    "id": "woolley",
    "n": "Woolley & the Valley Views",
-   "lat": 51.3755,
-   "lng": -2.3025,
+   "lat": 51.34996,
+   "lng": -2.24097,
    "t": [
     "outdoor"
    ],
@@ -1502,8 +1502,8 @@ window.AURUM_DATA = {
   {
    "id": "monktonfarleigh",
    "n": "Monkton Farleigh",
-   "lat": 51.3725,
-   "lng": -2.2925,
+   "lat": 51.38775,
+   "lng": -2.28198,
    "t": [
     "history",
     "outdoor"
@@ -1517,8 +1517,8 @@ window.AURUM_DATA = {
   {
    "id": "limpleyview",
    "n": "Limpley Stoke Viewpoint",
-   "lat": 51.3735,
-   "lng": -2.3305,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "outdoor"
    ],
@@ -1531,8 +1531,8 @@ window.AURUM_DATA = {
   {
    "id": "avonvalley",
    "n": "Avon Valley Path",
-   "lat": 51.3765,
-   "lng": -2.3385,
+   "lat": 51.3614,
+   "lng": -2.3107,
    "t": [
     "outdoor",
     "river"
@@ -1546,8 +1546,8 @@ window.AURUM_DATA = {
   {
    "id": "bradford",
    "n": "Bradford-on-Avon",
-   "lat": 51.3695,
-   "lng": -2.2825,
+   "lat": 51.34562,
+   "lng": -2.25187,
    "t": [
     "history",
     "architecture",
@@ -1562,8 +1562,8 @@ window.AURUM_DATA = {
   {
    "id": "trowbridge",
    "n": "Trowbridge",
-   "lat": 51.3665,
-   "lng": -2.2625,
+   "lat": 51.31966,
+   "lng": -2.20885,
    "t": [
     "history",
     "shops"
@@ -1577,8 +1577,8 @@ window.AURUM_DATA = {
   {
    "id": "melksham",
    "n": "Melksham",
-   "lat": 51.3635,
-   "lng": -2.2425,
+   "lat": 51.37045,
+   "lng": -2.13763,
    "t": [
     "history",
     "shops"
@@ -1592,8 +1592,8 @@ window.AURUM_DATA = {
   {
    "id": "devizes",
    "n": "Devizes",
-   "lat": 51.3605,
-   "lng": -2.2225,
+   "lat": 51.34871,
+   "lng": -1.9926,
    "t": [
     "history",
     "outdoor"
@@ -1607,8 +1607,8 @@ window.AURUM_DATA = {
   {
    "id": "marlborough",
    "n": "Marlborough",
-   "lat": 51.3575,
-   "lng": -2.2025,
+   "lat": 51.42007,
+   "lng": -1.72706,
    "t": [
     "history",
     "shops"
@@ -1622,8 +1622,8 @@ window.AURUM_DATA = {
   {
    "id": "chippenham",
    "n": "Chippenham",
-   "lat": 51.3545,
-   "lng": -2.1825,
+   "lat": 51.46151,
+   "lng": -2.11952,
    "t": [
     "history",
     "shops"
@@ -1637,8 +1637,8 @@ window.AURUM_DATA = {
   {
    "id": "corsham",
    "n": "Corsham",
-   "lat": 51.3515,
-   "lng": -2.1625,
+   "lat": 51.43144,
+   "lng": -2.18967,
    "t": [
     "history",
     "architecture"
@@ -1652,8 +1652,8 @@ window.AURUM_DATA = {
   {
    "id": "lacock",
    "n": "Lacock",
-   "lat": 51.3485,
-   "lng": -2.1425,
+   "lat": 51.41579,
+   "lng": -2.12307,
    "t": [
     "history",
     "culture"
@@ -1667,8 +1667,8 @@ window.AURUM_DATA = {
   {
    "id": "castlecombe",
    "n": "Castle Combe",
-   "lat": 51.3455,
-   "lng": -2.1225,
+   "lat": 51.49337,
+   "lng": -2.22892,
    "t": [
     "history",
     "outdoor"
@@ -1682,8 +1682,8 @@ window.AURUM_DATA = {
   {
    "id": "malmesbury",
    "n": "Malmesbury",
-   "lat": 51.3425,
-   "lng": -2.1025,
+   "lat": 51.58636,
+   "lng": -2.10283,
    "t": [
     "history",
     "architecture"
@@ -1697,8 +1697,8 @@ window.AURUM_DATA = {
   {
    "id": "tetbury",
    "n": "Tetbury",
-   "lat": 51.3395,
-   "lng": -2.0825,
+   "lat": 51.63929,
+   "lng": -2.15818,
    "t": [
     "history",
     "shops"
@@ -1712,8 +1712,8 @@ window.AURUM_DATA = {
   {
    "id": "cirencester",
    "n": "Cirencester",
-   "lat": 51.3365,
-   "lng": -2.0625,
+   "lat": 51.71849,
+   "lng": -1.96824,
    "t": [
     "history",
     "culture"
@@ -1727,8 +1727,8 @@ window.AURUM_DATA = {
   {
    "id": "stroud",
    "n": "Stroud",
-   "lat": 51.3335,
-   "lng": -2.0425,
+   "lat": 51.74573,
+   "lng": -2.21776,
    "t": [
     "culture",
     "shops"
@@ -1742,8 +1742,8 @@ window.AURUM_DATA = {
   {
    "id": "painswick",
    "n": "Painswick",
-   "lat": 51.3305,
-   "lng": -2.0225,
+   "lat": 51.78917,
+   "lng": -2.19487,
    "t": [
     "history",
     "outdoor"
@@ -1757,8 +1757,8 @@ window.AURUM_DATA = {
   {
    "id": "cheltenham",
    "n": "Cheltenham",
-   "lat": 51.3275,
-   "lng": -2.0025,
+   "lat": 51.89643,
+   "lng": -2.07431,
    "t": [
     "culture",
     "history"
@@ -1772,8 +1772,8 @@ window.AURUM_DATA = {
   {
    "id": "gloucester",
    "n": "Gloucester",
-   "lat": 51.3245,
-   "lng": -1.9825,
+   "lat": 51.86424,
+   "lng": -2.23816,
    "t": [
     "history",
     "architecture"
@@ -1787,8 +1787,8 @@ window.AURUM_DATA = {
   {
    "id": "bathspa",
    "n": "Bath Spa & the Hot Springs",
-   "lat": 51.3808,
-   "lng": -2.3602,
+   "lat": 51.381,
+   "lng": -2.3595,
    "t": [
     "history",
     "relax"
@@ -1802,8 +1802,8 @@ window.AURUM_DATA = {
   {
    "id": "kingsmead",
    "n": "Kingsmead Square",
-   "lat": 51.3818,
-   "lng": -2.3648,
+   "lat": 51.38121,
+   "lng": -2.36287,
    "t": [
     "georgian",
     "architecture"
@@ -1817,8 +1817,8 @@ window.AURUM_DATA = {
   {
    "id": "beauford",
    "n": "Beauford Square & the Old Theatre",
-   "lat": 51.3828,
-   "lng": -2.3638,
+   "lat": 51.3824,
+   "lng": -2.36312,
    "t": [
     "history",
     "culture"
@@ -1832,8 +1832,8 @@ window.AURUM_DATA = {
   {
    "id": "orchard",
    "n": "Orchard Street & the Georgian Garden",
-   "lat": 51.3838,
-   "lng": -2.3628,
+   "lat": 51.38006,
+   "lng": -2.35802,
    "t": [
     "georgian",
     "outdoor"
@@ -1847,8 +1847,8 @@ window.AURUM_DATA = {
   {
    "id": "quietst",
    "n": "Quiet Street",
-   "lat": 51.3843,
-   "lng": -2.3618,
+   "lat": 51.38334,
+   "lng": -2.36126,
    "t": [
     "georgian",
     "history"
@@ -1862,8 +1862,8 @@ window.AURUM_DATA = {
   {
    "id": "bargates",
    "n": "Bargates & the Old City Walls",
-   "lat": 51.3848,
-   "lng": -2.3608,
+   "lat": 51.3832,
+   "lng": -2.3611,
    "t": [
     "history"
    ],
@@ -1876,8 +1876,8 @@ window.AURUM_DATA = {
   {
    "id": "westgate",
    "n": "Westgate Buildings & the Old Bridge",
-   "lat": 51.3833,
-   "lng": -2.3593,
+   "lat": 51.38077,
+   "lng": -2.36235,
    "t": [
     "history",
     "river"
@@ -1891,8 +1891,8 @@ window.AURUM_DATA = {
   {
    "id": "avonst2",
    "n": "Avon Street Heritage Trail",
-   "lat": 51.3812,
-   "lng": -2.3558,
+   "lat": 51.37973,
+   "lng": -2.36309,
    "t": [
     "history"
    ],
@@ -1905,8 +1905,8 @@ window.AURUM_DATA = {
   {
    "id": "riverside",
    "n": "Riverside Walk & the Weir",
-   "lat": 51.3828,
-   "lng": -2.3568,
+   "lat": 51.38269,
+   "lng": -2.35752,
    "t": [
     "river",
     "outdoor"
@@ -1920,8 +1920,8 @@ window.AURUM_DATA = {
   {
    "id": "widcombehill",
    "n": "Widcombe Hill & the Viewpoint",
-   "lat": 51.3788,
-   "lng": -2.3538,
+   "lat": 51.37423,
+   "lng": -2.34363,
    "t": [
     "outdoor"
    ],
@@ -1935,7 +1935,7 @@ window.AURUM_DATA = {
    "id": "lynncombe",
    "n": "Lynncombe & the Old Quarries",
    "lat": 51.3748,
-   "lng": -2.3625,
+   "lng": -2.35435,
    "t": [
     "history",
     "outdoor"
@@ -1949,8 +1949,8 @@ window.AURUM_DATA = {
   {
    "id": "combedown2",
    "n": "Combe Down Stone Mines",
-   "lat": 51.3668,
-   "lng": -2.3575,
+   "lat": 51.36125,
+   "lng": -2.34724,
    "t": [
     "history"
    ],
@@ -1963,8 +1963,8 @@ window.AURUM_DATA = {
   {
    "id": "twerton",
    "n": "Twerton & the Old Mill",
-   "lat": 51.3845,
-   "lng": -2.3785,
+   "lat": 51.37907,
+   "lng": -2.39078,
    "t": [
     "history",
     "river"
@@ -1978,8 +1978,8 @@ window.AURUM_DATA = {
   {
    "id": "newbridge",
    "n": "Newbridge & the River Path",
-   "lat": 51.3855,
-   "lng": -2.3825,
+   "lat": 51.38728,
+   "lng": -2.39725,
    "t": [
     "river",
     "outdoor"
@@ -1993,8 +1993,8 @@ window.AURUM_DATA = {
   {
    "id": "westonvillage",
    "n": "Weston Village",
-   "lat": 51.3885,
-   "lng": -2.3785,
+   "lat": 51.39672,
+   "lng": -2.39264,
    "t": [
     "history",
     "outdoor"
@@ -2008,8 +2008,8 @@ window.AURUM_DATA = {
   {
    "id": "upperweston",
    "n": "Upper Weston & the Viewpoints",
-   "lat": 51.3915,
-   "lng": -2.3755,
+   "lat": 51.39645,
+   "lng": -2.39346,
    "t": [
     "outdoor"
    ],
@@ -2022,8 +2022,8 @@ window.AURUM_DATA = {
   {
    "id": "charlcombe",
    "n": "Charlcombe & the Valley",
-   "lat": 51.3925,
-   "lng": -2.3625,
+   "lat": 51.40457,
+   "lng": -2.36291,
    "t": [
     "outdoor",
     "history"
@@ -2037,8 +2037,8 @@ window.AURUM_DATA = {
   {
    "id": "woolley2",
    "n": "Woolley Grange & the Lanes",
-   "lat": 51.3765,
-   "lng": -2.3035,
+   "lat": 51.34996,
+   "lng": -2.24097,
    "t": [
     "outdoor"
    ],
@@ -2051,8 +2051,8 @@ window.AURUM_DATA = {
   {
    "id": "hinton2",
    "n": "Hinton Charterhouse Priory",
-   "lat": 51.3695,
-   "lng": -2.3135,
+   "lat": 51.3314,
+   "lng": -2.3196,
    "t": [
     "history"
    ],
@@ -2065,8 +2065,8 @@ window.AURUM_DATA = {
   {
    "id": "freshford",
    "n": "Freshford",
-   "lat": 51.3705,
-   "lng": -2.3235,
+   "lat": 51.33947,
+   "lng": -2.30539,
    "t": [
     "history",
     "outdoor",
@@ -2081,8 +2081,8 @@ window.AURUM_DATA = {
   {
    "id": "limpley2",
    "n": "Limpley Stoke Lock & Aqueduct",
-   "lat": 51.3755,
-   "lng": -2.3325,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "history",
     "river"
@@ -2096,8 +2096,8 @@ window.AURUM_DATA = {
   {
    "id": "bradford2",
    "n": "Bradford-on-Avon Lock & Wharf",
-   "lat": 51.3705,
-   "lng": -2.2835,
+   "lat": 51.34118,
+   "lng": -2.25194,
    "t": [
     "history",
     "river"
@@ -2111,8 +2111,8 @@ window.AURUM_DATA = {
   {
    "id": "avoncliff2",
    "n": "Avoncliff & the Canal Cottage",
-   "lat": 51.3755,
-   "lng": -2.3335,
+   "lat": 51.3388,
+   "lng": -2.2823,
    "t": [
     "history",
     "outdoor"
@@ -2126,8 +2126,8 @@ window.AURUM_DATA = {
   {
    "id": "dundas2",
    "n": "Dundas Aqueduct Viewpoint",
-   "lat": 51.3775,
-   "lng": -2.3395,
+   "lat": 51.3614,
+   "lng": -2.3107,
    "t": [
     "outdoor",
     "river"
@@ -2141,8 +2141,8 @@ window.AURUM_DATA = {
   {
    "id": "clavel2",
    "n": "Claverton Pumping Station Engine",
-   "lat": 51.3795,
-   "lng": -2.3425,
+   "lat": 51.3781,
+   "lng": -2.3017,
    "t": [
     "history",
     "science"
@@ -2156,8 +2156,8 @@ window.AURUM_DATA = {
   {
    "id": "warminster2",
    "n": "Warminster & the Longleat Edge",
-   "lat": 51.3905,
-   "lng": -2.3565,
+   "lat": 51.20463,
+   "lng": -2.18108,
    "t": [
     "outdoor"
    ],
@@ -2170,8 +2170,8 @@ window.AURUM_DATA = {
   {
    "id": "odd2",
    "n": "Odd Down & the Park and Ride View",
-   "lat": 51.3635,
-   "lng": -2.3735,
+   "lat": 51.3519,
+   "lng": -2.38468,
    "t": [
     "outdoor"
    ],
@@ -2184,8 +2184,8 @@ window.AURUM_DATA = {
   {
    "id": "southdown",
    "n": "Southdown & the Old Railway",
-   "lat": 51.3725,
-   "lng": -2.3685,
+   "lat": 51.36914,
+   "lng": -2.39529,
    "t": [
     "history"
    ],
@@ -2198,8 +2198,8 @@ window.AURUM_DATA = {
   {
    "id": "oldfield",
    "n": "Oldfield Park & the Station",
-   "lat": 51.3765,
-   "lng": -2.3625,
+   "lat": 51.37916,
+   "lng": -2.38032,
    "t": [
     "history"
    ],
@@ -2212,8 +2212,8 @@ window.AURUM_DATA = {
   {
    "id": "bearflat",
    "n": "Bear Flat & the Viewpoint",
-   "lat": 51.3745,
-   "lng": -2.3665,
+   "lat": 51.3734,
+   "lng": -2.36642,
    "t": [
     "outdoor"
    ],
@@ -2226,8 +2226,8 @@ window.AURUM_DATA = {
   {
    "id": "widcombe2",
    "n": "Widcombe & the Festival Fields",
-   "lat": 51.3778,
-   "lng": -2.3538,
+   "lat": 51.37654,
+   "lng": -2.35474,
    "t": [
     "culture",
     "outdoor"
@@ -2241,8 +2241,8 @@ window.AURUM_DATA = {
   {
    "id": "smallcombe2",
    "n": "Smallcombe & the Garden Cemetery",
-   "lat": 51.3855,
-   "lng": -2.3445,
+   "lat": 51.3759,
+   "lng": -2.3431,
    "t": [
     "history",
     "outdoor"
@@ -2256,8 +2256,8 @@ window.AURUM_DATA = {
   {
    "id": "bathwick2",
    "n": "Bathwick & the Sydney Gardens",
-   "lat": 51.3842,
-   "lng": -2.3478,
+   "lat": 51.3865,
+   "lng": -2.34914,
    "t": [
     "outdoor",
     "austen"
@@ -2271,8 +2271,8 @@ window.AURUM_DATA = {
   {
    "id": "sydney2",
    "n": "Sydney Gardens Temple & Obelisk",
-   "lat": 51.3835,
-   "lng": -2.3475,
+   "lat": 51.3862,
+   "lng": -2.3478,
    "t": [
     "history",
     "outdoor"
@@ -2286,8 +2286,8 @@ window.AURUM_DATA = {
   {
    "id": "kennet2",
    "n": "Kennet & Avon Canal at Bathwick",
-   "lat": 51.3828,
-   "lng": -2.3455,
+   "lat": 51.3862,
+   "lng": -2.347,
    "t": [
     "river",
     "outdoor"
@@ -2301,8 +2301,8 @@ window.AURUM_DATA = {
   {
    "id": "avon2",
    "n": "River Avon at Bathwick",
-   "lat": 51.3835,
-   "lng": -2.3465,
+   "lat": 51.3841,
+   "lng": -2.3514,
    "t": [
     "river",
     "outdoor"
@@ -2316,8 +2316,8 @@ window.AURUM_DATA = {
   {
    "id": "lambridge2",
    "n": "Lambridge Place & the Mill Stream",
-   "lat": 51.3885,
-   "lng": -2.3495,
+   "lat": 51.39658,
+   "lng": -2.3431,
    "t": [
     "history",
     "river"
@@ -2331,8 +2331,8 @@ window.AURUM_DATA = {
   {
    "id": "bathwickmill2",
    "n": "Bathwick Mill & the Leat",
-   "lat": 51.3865,
-   "lng": -2.3455,
+   "lat": 51.387,
+   "lng": -2.346,
    "t": [
     "history"
    ],
@@ -2345,8 +2345,8 @@ window.AURUM_DATA = {
   {
    "id": "clavel3",
    "n": "Claverton & the American Museum",
-   "lat": 51.3805,
-   "lng": -2.3305,
+   "lat": 51.3752,
+   "lng": -2.3112,
    "t": [
     "culture",
     "outdoor"
@@ -2360,8 +2360,8 @@ window.AURUM_DATA = {
   {
    "id": "bathuni2",
    "n": "Claverton Down & the University",
-   "lat": 51.3795,
-   "lng": -2.3295,
+   "lat": 51.37822,
+   "lng": -2.3264,
    "t": [
     "culture",
     "outdoor"
@@ -2375,8 +2375,8 @@ window.AURUM_DATA = {
   {
    "id": "limpley3",
    "n": "Limpley Stoke & the Valley",
-   "lat": 51.3755,
-   "lng": -2.3315,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "outdoor",
     "river"
@@ -2390,8 +2390,8 @@ window.AURUM_DATA = {
   {
    "id": "midford2",
    "n": "Midford Castle & the Brook",
-   "lat": 51.3725,
-   "lng": -2.3235,
+   "lat": 51.3505,
+   "lng": -2.3466,
    "t": [
     "history",
     "architecture"
@@ -2405,8 +2405,8 @@ window.AURUM_DATA = {
   {
    "id": "hinton3",
    "n": "Hinton Charterhouse & the Priory",
-   "lat": 51.3705,
-   "lng": -2.3145,
+   "lat": 51.3314,
+   "lng": -2.3196,
    "t": [
     "history",
     "outdoor"
@@ -2420,8 +2420,8 @@ window.AURUM_DATA = {
   {
    "id": "woolley3",
    "n": "Woolley & the Eastern Views",
-   "lat": 51.3775,
-   "lng": -2.3045,
+   "lat": 51.34996,
+   "lng": -2.24097,
    "t": [
     "outdoor"
    ],
@@ -2434,8 +2434,8 @@ window.AURUM_DATA = {
   {
    "id": "monkton2",
    "n": "Monkton Farleigh & the Downs",
-   "lat": 51.3735,
-   "lng": -2.2935,
+   "lat": 51.38775,
+   "lng": -2.28198,
    "t": [
     "outdoor",
     "history"
@@ -2449,8 +2449,8 @@ window.AURUM_DATA = {
   {
    "id": "limpleyview2",
    "n": "Limpley Stoke Viewpoint & Locks",
-   "lat": 51.3745,
-   "lng": -2.3325,
+   "lat": 51.34565,
+   "lng": -2.31684,
    "t": [
     "outdoor",
     "river"
@@ -2464,8 +2464,8 @@ window.AURUM_DATA = {
   {
    "id": "avonvalley2",
    "n": "Avon Valley Path at Freshford",
-   "lat": 51.3715,
-   "lng": -2.3245,
+   "lat": 51.33947,
+   "lng": -2.30539,
    "t": [
     "outdoor",
     "river"
@@ -2479,8 +2479,8 @@ window.AURUM_DATA = {
   {
    "id": "bradford3",
    "n": "Bradford-on-Avon & the Tithe Barn",
-   "lat": 51.3705,
-   "lng": -2.2845,
+   "lat": 51.34342,
+   "lng": -2.2543,
    "t": [
     "history",
     "architecture"
@@ -2494,8 +2494,8 @@ window.AURUM_DATA = {
   {
    "id": "trowbridge2",
    "n": "Trowbridge & the Biss",
-   "lat": 51.3675,
-   "lng": -2.2635,
+   "lat": 51.31966,
+   "lng": -2.20885,
    "t": [
     "history",
     "river"
@@ -2509,8 +2509,8 @@ window.AURUM_DATA = {
   {
    "id": "melksham2",
    "n": "Melksham & the Avon",
-   "lat": 51.3645,
-   "lng": -2.2435,
+   "lat": 51.37045,
+   "lng": -2.13763,
    "t": [
     "river",
     "outdoor"
@@ -2524,8 +2524,8 @@ window.AURUM_DATA = {
   {
    "id": "devizes2",
    "n": "Devizes & Caen Hill Locks",
-   "lat": 51.3615,
-   "lng": -2.2235,
+   "lat": 51.35248,
+   "lng": -2.01799,
    "t": [
     "history",
     "outdoor"
@@ -2539,8 +2539,8 @@ window.AURUM_DATA = {
   {
    "id": "marlborough2",
    "n": "Marlborough & Savernake",
-   "lat": 51.3585,
-   "lng": -2.2035,
+   "lat": 51.403,
+   "lng": -1.69405,
    "t": [
     "outdoor",
     "history"
@@ -2554,8 +2554,8 @@ window.AURUM_DATA = {
   {
    "id": "chippenham2",
    "n": "Chippenham & the Avon",
-   "lat": 51.3555,
-   "lng": -2.1835,
+   "lat": 51.46151,
+   "lng": -2.11952,
    "t": [
     "river",
     "history"
@@ -2569,8 +2569,8 @@ window.AURUM_DATA = {
   {
    "id": "corsham2",
    "n": "Corsham & the Peacock Churchyard",
-   "lat": 51.3525,
-   "lng": -2.1635,
+   "lat": 51.43381,
+   "lng": -2.18241,
    "t": [
     "history",
     "culture"
@@ -2584,8 +2584,8 @@ window.AURUM_DATA = {
   {
    "id": "lacock2",
    "n": "Lacock Abbey & the Village",
-   "lat": 51.3495,
-   "lng": -2.1435,
+   "lat": 51.41563,
+   "lng": -2.11706,
    "t": [
     "history",
     "culture"
@@ -2599,8 +2599,8 @@ window.AURUM_DATA = {
   {
    "id": "castlecombe2",
    "n": "Castle Combe & the Bybrook",
-   "lat": 51.3465,
-   "lng": -2.1235,
+   "lat": 51.49337,
+   "lng": -2.22892,
    "t": [
     "history",
     "outdoor"
@@ -2614,8 +2614,8 @@ window.AURUM_DATA = {
   {
    "id": "malmesbury2",
    "n": "Malmesbury Abbey & the Abbey House",
-   "lat": 51.3435,
-   "lng": -2.1035,
+   "lat": 51.58467,
+   "lng": -2.09836,
    "t": [
     "history",
     "architecture"
@@ -2629,8 +2629,8 @@ window.AURUM_DATA = {
   {
    "id": "tetbury2",
    "n": "Tetbury & the Woolsack Races",
-   "lat": 51.3405,
-   "lng": -2.0835,
+   "lat": 51.6377,
+   "lng": -2.15705,
    "t": [
     "culture",
     "history"
@@ -2644,8 +2644,8 @@ window.AURUM_DATA = {
   {
    "id": "cirencester2",
    "n": "Cirencester & the Roman Museum",
-   "lat": 51.3375,
-   "lng": -2.0635,
+   "lat": 51.7174,
+   "lng": -1.97077,
    "t": [
     "history",
     "culture"
@@ -2659,8 +2659,8 @@ window.AURUM_DATA = {
   {
    "id": "stroud2",
    "n": "Stroud & the Farmers' Market",
-   "lat": 51.3345,
-   "lng": -2.0435,
+   "lat": 51.74503,
+   "lng": -2.21569,
    "t": [
     "culture",
     "shops"
@@ -2674,8 +2674,8 @@ window.AURUM_DATA = {
   {
    "id": "painswick2",
    "n": "Painswick & the Rococo Garden",
-   "lat": 51.3315,
-   "lng": -2.0235,
+   "lat": 51.79281,
+   "lng": -2.19617,
    "t": [
     "culture",
     "outdoor"
@@ -2689,8 +2689,8 @@ window.AURUM_DATA = {
   {
    "id": "cheltenham2",
    "n": "Cheltenham & the Promenade",
-   "lat": 51.3285,
-   "lng": -2.0035,
+   "lat": 51.89794,
+   "lng": -2.07896,
    "t": [
     "culture",
     "history"
@@ -2704,8 +2704,8 @@ window.AURUM_DATA = {
   {
    "id": "gloucester2",
    "n": "Gloucester & the Docks",
-   "lat": 51.3255,
-   "lng": -1.9835,
+   "lat": 51.86262,
+   "lng": -2.25237,
    "t": [
     "history",
     "culture"
@@ -2719,8 +2719,8 @@ window.AURUM_DATA = {
   {
    "id": "wells2",
    "n": "Wells Cathedral & Vicars' Close",
-   "lat": 51.3565,
-   "lng": -2.2635,
+   "lat": 51.21045,
+   "lng": -2.64341,
    "t": [
     "history",
     "architecture"
@@ -2734,8 +2734,8 @@ window.AURUM_DATA = {
   {
    "id": "glastonbury2",
    "n": "Glastonbury Tor & the Abbey",
-   "lat": 51.3535,
-   "lng": -2.2435,
+   "lat": 51.14444,
+   "lng": -2.69861,
    "t": [
     "history",
     "culture"
@@ -2749,8 +2749,8 @@ window.AURUM_DATA = {
   {
    "id": "cheddar2",
    "n": "Cheddar Gorge & Caves",
-   "lat": 51.3495,
-   "lng": -2.2235,
+   "lat": 51.28193,
+   "lng": -2.76553,
    "t": [
     "outdoor",
     "history"
@@ -2764,8 +2764,8 @@ window.AURUM_DATA = {
   {
    "id": "weston2",
    "n": "Weston-super-Mare & the Pier",
-   "lat": 51.3465,
-   "lng": -2.2035,
+   "lat": 51.34781,
+   "lng": -2.98564,
    "t": [
     "outdoor",
     "family"
@@ -2779,8 +2779,8 @@ window.AURUM_DATA = {
   {
    "id": "burnham2",
    "n": "Burnham-on-Sea & the Lighthouses",
-   "lat": 51.3435,
-   "lng": -2.1835,
+   "lat": 51.24845,
+   "lng": -3.0058,
    "t": [
     "outdoor",
     "family"
@@ -2794,8 +2794,8 @@ window.AURUM_DATA = {
   {
    "id": "clevedon2",
    "n": "Clevedon Pier & Marine Lake",
-   "lat": 51.3405,
-   "lng": -2.1635,
+   "lat": 51.4427,
+   "lng": -2.8615,
    "t": [
     "outdoor",
     "history"
@@ -2809,8 +2809,8 @@ window.AURUM_DATA = {
   {
    "id": "portishead2",
    "n": "Portishead Marina & Lake",
-   "lat": 51.3375,
-   "lng": -2.1435,
+   "lat": 51.49182,
+   "lng": -2.75771,
    "t": [
     "outdoor"
    ],
@@ -2823,8 +2823,8 @@ window.AURUM_DATA = {
   {
    "id": "bristol2",
    "n": "Bristol Harbour & Brunel's Bridges",
-   "lat": 51.3345,
-   "lng": -2.1235,
+   "lat": 51.45145,
+   "lng": -2.59932,
    "t": [
     "culture",
     "history"
