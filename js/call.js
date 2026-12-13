@@ -86,7 +86,6 @@
     await window.AurumVoice.speak(text, lang());
     if (!callActive || gen !== speakGen) return; // interrupted ? visitor turn already handled
     yourTurn();
-    armSilenceHangup();
   }
 
   // ---- Gemini Live (native voice) ----
@@ -140,24 +139,12 @@
     if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
   }
 
-  // ---- Silence auto-hangup: 10s with no user speech after Hannah speaks ----
-  let silenceTO = null;
-  function armSilenceHangup() {
-    clearTimeout(silenceTO);
-    if (!callActive) return;
-    silenceTO = setTimeout(() => {
-      silenceTO = null;
-      if (callActive) closeTalk();
-    }, 10000);
-  }
-  function cancelSilenceHangup() { clearTimeout(silenceTO); silenceTO = null; }
-  // Called from Live state changes: Hannah finished -> arm; user speaks -> cancel.
+  // Calls end manually (hangup button / voice goodbye) — no silence timer,
+  // which was cutting visitors off mid-thought.
   function onLiveState(st) {
     if (!callActive) return;
-    if (st === 'user-speaking') { cancelSilenceHangup(); return; }
+    if (st === 'user-speaking') return;
     tState(st);
-    if (st === 'listen') armSilenceHangup();
-    else if (st === 'speak' || st === 'think') cancelSilenceHangup();
   }
 
   async function storyFor(s) {
@@ -500,7 +487,6 @@
 
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
-    cancelSilenceHangup();
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
     stopLive();
@@ -525,7 +511,6 @@
   }
   function onPartial(t) {
     if (!callActive || liveActive) return;
-    if (t && t.trim().length > 1) cancelSilenceHangup();
     // Echo filtering happens in voice.js; anything reaching here while
     // Aurum speaks is genuine visitor speech.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
@@ -534,7 +519,6 @@
   }
   function onFinal(t) {
     if (!callActive || liveActive) return;
-    if (t && t.trim()) cancelSilenceHangup();
     heard = (heard + ' ' + t).trim(); partial = '';
     bumpSilence();
   }
