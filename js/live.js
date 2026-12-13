@@ -120,7 +120,9 @@
     src.buffer = buf;
     src.connect(outGain || ctx.destination);
     const now = ctx.currentTime;
-    if (playTime < now + 0.08) playTime = now + 0.08; // small jitter buffer
+    // 250ms jitter buffer: mobile networks deliver chunks unevenly; a small
+    // buffer causes gaps/clicks (croaky, patchy voice).
+    if (playTime < now + 0.25) playTime = now + 0.25;
     src.start(playTime);
     playTime += buf.duration;
     sources.push(src);
@@ -334,7 +336,7 @@
           responseModalities: [Modality.AUDIO],
           tools: TOOLS,
           systemInstruction: systemInstruction || undefined,
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } }, languageCode: 'en-GB' },
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           sessionResumption: resumeHandle ? { handle: resumeHandle } : {},

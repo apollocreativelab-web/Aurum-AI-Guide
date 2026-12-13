@@ -128,6 +128,23 @@
     try { window.AurumLive?.stop(); } catch (e) {}
   }
 
+  // Speak via Live if this call is Live-driven. Once Live owns a call we NEVER
+  // fall back to Edge TTS mid-call (different voice = woman-to-man switch);
+  // instead wait briefly for reconnect, then retry starting Live.
+  async function liveSay(text) {
+    if (!liveActive) return false;
+    if (window.AurumLive?.connected) { window.AurumLive.sendClientContent(text); return true; }
+    for (let i = 0; i < 6 && callActive; i++) {
+      await new Promise((r) => setTimeout(r, 700));
+      if (window.AurumLive?.connected) { window.AurumLive.sendClientContent(text); return true; }
+    }
+    if (callActive && await startLive('Continue the conversation naturally.')) {
+      window.AurumLive.sendClientContent(text);
+      return true;
+    }
+    return false;
+  }
+
   function yourTurn() {
     if (!callActive) return;
     heard = ''; partial = ''; turnSent = false;
@@ -450,15 +467,12 @@
       turnSent = true;
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       window.AurumUI?.pushMsg('g', spoken);
-      if (liveActive && window.AurumLive?.connected) {
-        window.AurumLive.sendClientContent(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`);
-        return;
-      }
-      if (await startLive(`The visitor has arrived at ${s.n}. Tell its story, then invite questions.`)) {
+      if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`)) return;
+      if (!liveActive && await startLive(`The visitor has arrived at ${s.n}. Tell its story, then invite questions.`)) {
         window.AurumLive.sendClientContent(`Tell the visitor about ${s.n}: ${spoken}`);
         return;
       }
-      speakThen(spoken);
+      if (!liveActive) speakThen(spoken);
     });
   }
 
@@ -549,11 +563,8 @@
     const en = lang() === 'en';
     const spoken = en ? `${text} What would you like to know about it?` : text;
     window.AurumUI?.pushMsg('g', spoken);
-    if (liveActive && window.AurumLive?.connected) {
-      window.AurumLive.sendClientContent(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`);
-      return;
-    }
-    await speakThen(spoken);
+    if (await liveSay(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`)) return;
+    if (!liveActive) await speakThen(spoken);
   }
 
   async function sendTurn(q) {
