@@ -80,10 +80,13 @@
   function drawPins() {
     pinsLayer.clearLayers();
     const inTrail = trail ? new Set(trail.stops) : new Set();
+    const layers = window.AurumStore?.layers || [1, 2, 3];
     for (const s of S) {
       if (inTrail.has(s.id)) continue;
+      if (!layers.includes(s.layer || 2)) continue; // layer toggled off in Settings
+      const cls = s.layer === 1 ? 'pin-dot icon' : s.layer === 3 ? 'pin-dot hidden-gem' : 'pin-dot';
       const m = L.marker([s.lat, s.lng], {
-        icon: L.divIcon({ className: '', html: '<div class="pin-dot"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+        icon: L.divIcon({ className: '', html: `<div class="${cls}"><i></i></div>`, iconSize: [22, 22], iconAnchor: [11, 11] })
       });
       m.on('click', () => window.AurumUI?.openStop(s, false));
       m.addTo(pinsLayer);
@@ -153,11 +156,41 @@
     return out;
   }
 
+  // Rich guidance: never leave the visitor walking >500 m with nothing to
+  // hear about. If a leg (from the visitor's position to the first stop, or
+  // between stops) is longer than 500 m, insert the best nearby POI from any
+  // layer as an extra stop so Aurum can talk about it on the way.
+  function fillGaps(ids, origin) {
+    const out = [];
+    let cur = origin;
+    const used = new Set(ids);
+    for (const id of ids) {
+      let guard = 0;
+      while (dist(cur, byId[id]) > 500 && guard++ < 3) {
+        // Best filler: POI near the straight line cur->id, not already used,
+        // preferring higher layers (Icons > Favourites > Hidden Bath).
+        let best = null, bestScore = Infinity;
+        for (const s of S) {
+          if (used.has(s.id)) continue;
+          const d1 = dist(cur, s), d2 = dist(s, byId[id]);
+          if (d1 + d2 > dist(cur, byId[id]) * 1.35 + 120) continue; // too far off-route
+          const score = (d1 + d2) + (s.layer || 2) * 60;
+          if (score < bestScore) { bestScore = score; best = s; }
+        }
+        if (!best) break;
+        out.push(best.id); used.add(best.id); cur = best;
+      }
+      out.push(id); cur = byId[id];
+    }
+    return out;
+  }
+
   async function applyTrail(t, quiet) {
     let ids = [...new Set((t.stops || []).filter((i) => byId[i]))];
     if (!ids.length) return false;
     const origin = walkStart(); // visitor's current location
     if (!t.fixed) ids = nnOrder(ids, origin);
+    ids = fillGaps(ids, origin); // insert guidance POIs on long empty legs
     const br = ['wine', 'coffee', 'food'].includes(t.br) ? t.br : null;
     let venue = null, brAfter = -1;
     if (br) {

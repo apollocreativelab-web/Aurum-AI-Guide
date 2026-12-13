@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
-  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, GX = D.GX, LANGS = D.LANGS, STYLES = D.STYLES;
+  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, GX = D.GX, LANGS = D.LANGS, STYLES = D.STYLES, LAYERS = D.LAYERS || [];
   const M = window.AurumMap;
   const byId = M.byId;
   const $ = (id) => document.getElementById(id);
@@ -16,7 +16,9 @@
     get lang() { return store.lang || 'en'; },
     get style() { return store.style || 'modern'; },
     get size() { return store.size || 'm'; },
-    get ring() { return store.ring !== false; }
+    get ring() { return store.ring !== false; },
+    // Popularity layers shown on the map: 1 Icons, 2 Favourites, 3 Hidden Bath
+    get layers() { return store.layers || [1, 2, 3]; }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
@@ -509,6 +511,7 @@
     $('sizes').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.size || 'm')));
     $('lang').value = store.lang || 'en';
     $('ringOpt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ring !== false)));
+    $('layerOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((store.layers || [1, 2, 3]).includes(+b.dataset.id))));
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('styles').innerHTML = STYLES.map((s) => `<button class="sty" data-id="${s.id}"><span class="sw" style="background:${s.c[0]}">${s.c.slice(1).map((c) => `<i style="background:${c}"></i>`).join('')}<span class="aa" style="font-family:${s.f}">Aa</span></span><span class="tx"><b>${s.n}</b><span>${s.d}</span></span></button>`).join('');
@@ -517,6 +520,15 @@
   $('sizes')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
   $('ringOpt').innerHTML = '<button data-id="on">Yes, call me</button><button data-id="off">No, just show it</button>';
   $('ringOpt')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ring = b.dataset.id === 'on'; save(); applyPrefs(); });
+  $('layerOpt').innerHTML = LAYERS.map((l) => `<button data-id="${l.id}">${esc(l.n)}</button>`).join('');
+  $('layerOpt')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = +b.dataset.id;
+    let cur = (store.layers || [1, 2, 3]).slice();
+    cur = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].sort();
+    if (!cur.length) cur = [1]; // always keep at least Icons visible
+    store.layers = cur; save(); applyPrefs(); M.drawPins();
+  });
   $('lang').innerHTML = LANGS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   $('lang')?.addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
   $('openSet')?.addEventListener('click', () => openModal('settings'));

@@ -22,8 +22,9 @@ export function loadData() {
 
 export function catalog() {
   const { S } = loadData();
-  // Numbered list (s1..s18) — models reliably copy numbers; raw ids like "roman" get invented.
-  return S.map((s, i) => `s${i + 1} = ${s.n} [${s.t.join(', ')}${s.sf === false ? ', not step-free inside' : ''}] ${s.m} min at stop`).join('\n');
+  // Numbered list (s1..s185) — models reliably copy numbers; raw ids like "roman" get invented.
+  // Layer: 1=Icons (must-see), 2=Favourites (beloved local), 3=Hidden Bath (connoisseur detail).
+  return S.map((s, i) => `s${i + 1} = ${s.n} [layer ${s.layer || 2}; ${s.t.join(', ')}${s.sf === false ? ', not step-free inside' : ''}] ${s.m} min at stop`).join('\n');
 }
 // Map model stop refs (s1..s18, or real ids, or invented names) to real catalog ids.
 export function normalizeStops(stops) {
@@ -34,7 +35,7 @@ export function normalizeStops(stops) {
   const out = [];
   for (const raw of stops || []) {
     let id = String(raw).trim().toLowerCase();
-    const num = id.match(/^s(\d{1,2})$/);
+    const num = id.match(/^s(\d{1,3})$/);
     if (num) {
       const idx = parseInt(num[1], 10) - 1;
       if (S[idx]) id = S[idx].id;
