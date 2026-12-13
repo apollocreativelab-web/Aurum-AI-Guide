@@ -113,7 +113,12 @@
   }
 
   function renderTrail() {
-    const t = M.trail; if (!t) return;
+    const t = M.trail;
+    const noWalk = $('noWalk'), chrome = $('walkChrome');
+    if (noWalk) noWalk.hidden = !!t;
+    if (chrome) chrome.hidden = !t;
+    if (sheet) sheet.classList.toggle('peek', !t);
+    if (!t) { updateWalkPill(); return; }
     updateWalkPill();
     $('tTitle').textContent = t.title;
     $('tMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${t.sf ? `<span>${IC.acc}Step-free at street level</span>` : ''}`;
@@ -307,7 +312,13 @@
   if ($('exMenu')) $('exMenu').innerHTML = exHtml;
   $('ex')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('q').value = b.textContent; build(b.textContent, false); });
   $('exMenu')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('qMenu').value = b.textContent; build(b.textContent, true); });
-  const preHtml = PRE.map((p) => `<button class="walk" data-t="${esc(p.title)}"><span class="art">${art(p.a)}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`).join('');
+  const preHtml = PRE.map((p) => {
+    const first = byId[p.stops[0]];
+    const artHtml = first && first.img
+      ? `<img src="${esc(first.img)}" alt="${esc(first.n)}" loading="lazy" onerror="this.outerHTML='${art(p.a).replace(/'/g, "\\'")}'">`
+      : art(p.a);
+    return `<button class="walk" data-t="${esc(p.title)}"><span class="art">${artHtml}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`;
+  }).join('');
   if ($('pre')) $('pre').innerHTML = preHtml;
   if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
@@ -387,9 +398,13 @@
   function updateLocLabel() {
     const el = $('locLabel'); if (!el) return;
     if (!M.gpsFixed) { el.textContent = '📍 Locating you… (allow Location for accurate answers)'; return; }
-    const { ls } = nearestPlaces();
+    const near = S.map((s) => ({ n: s.n, d: M.dist(M.me, s) })).sort((a, b) => a.d - b.d);
     const acc = M.gpsAccuracy != null ? ` · GPS ±${Math.round(M.gpsAccuracy)} m` : '';
-    el.textContent = `📍 You are near: ${ls}${acc}`;
+    if (near[0] && near[0].d <= 500) {
+      el.textContent = `📍 You are near: ${near.slice(0, 3).map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ')}${acc}`;
+    } else {
+      el.textContent = `📍 You're outside central Bath — nearest landmark ${near[0].n} is ${Math.round(near[0].d)} m away${acc}`;
+    }
   }
   function context() {
     const { ls, vs } = nearestPlaces();
@@ -587,7 +602,13 @@
   layout();
   // No walk selected by default — pick one from the hamburger menu.
   M.drawPins();
+  renderTrail(); // shows the true empty state (no stale walk chrome)
   updateWalkPill();
+  if (!store.onboarded) {
+    const ob = $('onboard'); if (ob) ob.hidden = false;
+    store.onboarded = true; save();
+  }
+  $('openMenu2')?.addEventListener('click', () => openModal('menu'));
 
   // Service worker (PWA install + offline shell)
   if ('serviceWorker' in navigator) {

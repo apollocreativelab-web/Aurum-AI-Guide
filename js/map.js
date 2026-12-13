@@ -37,6 +37,9 @@
   function addGlLayer() {
     if (!window.maplibregl || !L.maplibreGL) { osmTiles.addTo(map); return; }
     try {
+      // Silence MapLibre "null is not a number" warnings from the bridge layer
+      const _warn = console.warn.bind(console);
+      console.warn = (...a) => { if (!String(a[0] || '').includes('is not a number')) _warn(...a); };
       glLayer = L.maplibreGL({
         style: 'https://tiles.openfreemap.org/styles/positron',
         attributionControl: false

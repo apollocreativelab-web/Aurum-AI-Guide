@@ -104,6 +104,13 @@
     if (M.trail && M.walk.leg >= M.trail.stops.length) return 'Finish walk';
     return 'Continue walk';
   }
+  // Continue walk only makes sense during an active walk (or a pending break).
+  function showCont() {
+    const M = window.AurumMap;
+    const show = !!(M.pendingBreak || (M.trail && (M.walk.run || M.walk.leg > 0 || M.walk.d > 0)));
+    $('tCont').hidden = !show;
+    if (show) $('tCont').textContent = contLabel();
+  }
 
   async function storyFor(s) {
     const lg = lang();
@@ -129,7 +136,7 @@
     callActive = true; callStop = s; resetCall();
     $('tDemo').hidden = true;
     showCall(false); startTimer();
-    $('tCont').hidden = false; $('tCont').textContent = contLabel();
+    showCont();
     tState('think', '');
     const story = await storyFor(s);
     if (!callActive) return;
@@ -172,7 +179,7 @@
     window.AurumUI?.beginConversation?.(); // capture position once, at answer
     callActive = true;
     showCall(false); startTimer();
-    $('tCont').hidden = false; $('tCont').textContent = contLabel();
+    showCont();
     tState('think', '');
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
@@ -189,7 +196,7 @@
   function arrivalInCall(s) {
     callStop = s;
     window.AurumVoice.stopSpeaking();
-    $('tCont').hidden = false; $('tCont').textContent = contLabel();
+    showCont();
     storyFor(s).then((story) => {
       turnSent = true;
       speakThen(((lang() === 'en') ? `We've arrived at ${s.n}. ` : '') + story);
@@ -224,6 +231,9 @@
     demoRun++; clearTimeout(silT);
     window.AurumVoice.stopListening();
     window.AurumVoice.stopSpeaking();
+    // Fully close the dialog (End/hang-up must never leave a zombie call screen)
+    const talk = $('talk');
+    if (talk) { talk.classList.remove('on'); talk.dataset.state = 'idle'; }
     window.AurumUI?.closeModal('talk');
     tState('idle', 'Tap the microphone and speak');
   }

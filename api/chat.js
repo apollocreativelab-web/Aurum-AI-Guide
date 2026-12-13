@@ -13,23 +13,27 @@ export default async function handler(req, res) {
 
   try {
     if (mode === 'build') {
-      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}`;
-      const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
-      const m = text.match(/\{[\s\S]*\}/);
-      if (!m) throw new Error('walk builder returned no JSON: ' + text.slice(0, 200));
-      let j;
-      try { j = JSON.parse(m[0]); }
-      catch (e) {
-        // Model sometimes truncates long JSON — salvage stops/br with regex
-        const stopsM = m[0].match(/"stops"\s*:\s*\[([^\]]*)\]/);
-        const stops = stopsM ? [...stopsM[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
-        const titleM = m[0].match(/"title"\s*:\s*"([^"]+)"/);
-        const introM = m[0].match(/"intro"\s*:\s*"([^"]+)"/);
-        const brM = m[0].match(/"br"\s*:\s*"(wine|coffee|food)"/);
-        if (!stops.length) throw e;
-        j = { title: titleM ? titleM[1] : 'Your walk', intro: introM ? introM[1] : '', stops, br: brM ? brM[1] : null };
+      const prompt = `You plan walks for Aurum, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this list (id: name [tags] time at stop):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at Bath Spa station. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["id",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 valid ids copied exactly from the list above — never empty.`;
+      let j = null;
+      for (let attempt = 0; attempt < 2 && !j; attempt++) {
+        const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
+        const m = text.match(/\{[\s\S]*\}/);
+        if (!m) continue;
+        try { j = JSON.parse(m[0]); }
+        catch (e) {
+          const stopsM = m[0].match(/"stops"\s*:\s*\[([^\]]*)\]/);
+          const stops = stopsM ? [...stopsM[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+          const titleM = m[0].match(/"title"\s*:\s*"([^"]+)"/);
+          const introM = m[0].match(/"intro"\s*:\s*"([^"]+)"/);
+          const brM = m[0].match(/"br"\s*:\s*"(wine|coffee|food)"/);
+          if (stops.length) j = { title: titleM ? titleM[1] : 'Your walk', intro: introM ? introM[1] : '', stops, br: brM ? brM[1] : null };
+        }
+        if (j) {
+          j.stops = normalizeStops(j.stops);
+          if (!j.stops.length) j = null; // retry once with a fresh generation
+        }
       }
-      j.stops = normalizeStops(j.stops);
+      if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
       return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
     }
 
@@ -48,8 +52,24 @@ If the visitor asks for a walk or route, append a fenced JSON block at the end l
 ${context ? context + '\n' : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
 
     const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900 });
-    const walk = extractWalk(raw);
+    let walk = extractWalk(raw);
     const text = stripWalkBlock(raw) || raw;
+    // If the visitor asked for a walk but the model forgot the JSON block, ask once more (short).
+    const wantsWalk = /\b(walk|route|trail|itinerary|plan me|show me a)\b/i.test(message);
+    if (!walk && wantsWalk && mode !== 'voice') {
+      try {
+        const fix = await geminiText(
+          `From this reply, extract a walking route in Bath using ONLY these stop ids: ${catalog().replace(/\n/g, '; ')}\nReply with JSON only: {"title":"short name","stops":["id",...],"br":"wine"|"coffee"|"food"|"none"}\nReply: "${text.slice(0, 600)}"`,
+          { jsonMode: true, maxTokens: 600 }
+        );
+        const fm = fix.match(/\{[\s\S]*\}/);
+        if (fm) {
+          const fj = JSON.parse(fm[0]);
+          fj.stops = normalizeStops(fj.stops);
+          if (fj.stops.length) walk = fj;
+        }
+      } catch (e) { /* keep prose-only reply */ }
+    }
     return sendJson(res, 200, { text, set_walk: walk ? { title: walk.title, stops: walk.stops, br: walk.br || 'none' } : null });
   } catch (e) {
     return sendJson(res, 502, { error: String(e.message || e) });
