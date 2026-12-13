@@ -160,6 +160,115 @@
     workletNode = null; micSource = null; micStream = null;
   }
 
+  // ---- App tools (function calling): Hannah can act on the map ----
+  const TOOLS = [{
+    functionDeclarations: [
+      {
+        name: 'show_walk',
+        description: 'Display a walking route on the map. Use when the visitor asks for a walk, route or itinerary, or agrees to a walk you suggested. Pass place names exactly as they appear in the landmark list.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: 'Short walk name, max 4 words' },
+            stops: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Place names in walking order, copied exactly from the landmark list' },
+            br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' }
+          },
+          required: ['title', 'stops']
+        }
+      },
+      {
+        name: 'guide_to_place',
+        description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            place: { type: 'STRING', description: 'Place name copied exactly from the landmark list' }
+          },
+          required: ['place']
+        }
+      },
+      {
+        name: 'open_place',
+        description: 'Open the card for a place on screen (photo, story, buttons). Use when the visitor asks about a specific place and it would help to show it.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            place: { type: 'STRING', description: 'Place name copied exactly from the landmark list' }
+          },
+          required: ['place']
+        }
+      },
+      {
+        name: 'clear_walk',
+        description: 'Remove the current walk/route from the map. Use when the visitor asks to stop, cancel or clear the walk.',
+        parameters: { type: 'OBJECT', properties: {} }
+      }
+    ]
+  }];
+
+  function findPlaceByName(name) {
+    const M = window.AurumMap;
+    if (!M || !name) return null;
+    const low = String(name).toLowerCase().trim();
+    const all = M.S || [];
+    return all.find((s) => s.n.toLowerCase() === low)
+      || all.find((s) => s.n.toLowerCase().replace(/^the /, '') === low.replace(/^the /, ''))
+      || all.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || s.n.toLowerCase().includes(low))
+      || null;
+  }
+
+  async function executeTool(name, args) {
+    const M = window.AurumMap;
+    const UI = window.AurumUI;
+    try {
+      if (name === 'show_walk') {
+        const ids = [];
+        const missing = [];
+        for (const n of (args.stops || [])) {
+          const s = findPlaceByName(n);
+          if (s && !ids.includes(s.id)) ids.push(s.id); else if (!s) missing.push(n);
+        }
+        if (!ids.length) return { ok: false, error: 'No recognised places in that list. Use exact names from the landmark list.' };
+        const ok = await M.applyTrail({ title: args.title || 'Your walk', stops: ids, br: args.br || null }, true);
+        if (!ok) return { ok: false, error: 'Could not draw that walk.' };
+        try { UI?.status?.(); } catch (e) {}
+        return { ok: true, displayed: (M.trail?.stops || ids).map((id) => M.byId[id]?.n || id), title: M.trail?.title || args.title, missing };
+      }
+      if (name === 'guide_to_place') {
+        const s = findPlaceByName(args.place);
+        if (!s) return { ok: false, error: 'Place not recognised. Use an exact name from the landmark list.' };
+        const ok = await M.guideTo(s.id);
+        if (!ok) return { ok: false, error: 'Could not plan a route there.' };
+        try { UI?.status?.(); } catch (e) {}
+        return { ok: true, destination: s.n, route: (M.trail?.stops || []).map((id) => M.byId[id]?.n || id) };
+      }
+      if (name === 'open_place') {
+        const s = findPlaceByName(args.place);
+        if (!s) return { ok: false, error: 'Place not recognised.' };
+        UI?.openStop?.(s, false);
+        return { ok: true, opened: s.n };
+      }
+      if (name === 'clear_walk') {
+        M.stopWalk();
+        try { UI?.status?.(); } catch (e) {}
+        return { ok: true, cleared: true };
+      }
+      return { ok: false, error: 'Unknown tool' };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+
+  async function handleToolCall(tc) {
+    if (!session || !tc?.functionCalls?.length) return;
+    const functionResponses = [];
+    for (const fc of tc.functionCalls) {
+      const result = await executeTool(fc.name, fc.args || {});
+      functionResponses.push({ name: fc.name, id: fc.id, response: { result } });
+    }
+    try { session.sendToolResponse({ functionResponses }); } catch (e) {}
+  }
+
   async function connect(systemInstruction) {
     if (connected || connecting) return connected;
     connecting = true;
@@ -176,6 +285,7 @@
         model: model || LIVE_MODEL_FALLBACK,
         config: {
           responseModalities: [Modality.AUDIO],
+          tools: TOOLS,
           systemInstruction: systemInstruction || undefined,
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },
           inputAudioTranscription: {},
@@ -190,6 +300,7 @@
           onopen: () => { connected = true; connecting = false; setState('listen'); },
           onmessage: (msg) => {
             try {
+              if (msg.toolCall) { handleToolCall(msg.toolCall); return; }
               const sc = msg.serverContent;
               if (sc) {
                 if (sc.interrupted) { stopPlayback(); setState('listen'); }
