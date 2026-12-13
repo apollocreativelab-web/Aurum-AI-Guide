@@ -18,10 +18,7 @@ export default async function handler(req, res) {
       model: LIVE_MODEL,
       config: {
         sessionResumption: {},
-        responseModalities: ['AUDIO'],
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
-        contextWindowCompression: { slidingWindow: {} }
+        responseModalities: ['AUDIO']
       }
     }
   };
@@ -33,8 +30,8 @@ export default async function handler(req, res) {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.name) {
-      console.log('[live-token] failed', r.status, JSON.stringify(j).slice(0, 300));
-      return sendJson(res, 502, { error: 'token mint failed', status: r.status });
+      console.log('[live-token] failed', r.status, JSON.stringify(j).slice(0, 500));
+      return sendJson(res, 502, { error: 'token mint failed', status: r.status, detail: JSON.stringify(j).slice(0, 500) });
     }
     return sendJson(res, 200, { token: j.name, model: LIVE_MODEL });
   } catch (e) {
