@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#13414a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,7 +25,7 @@
      short, natural chat that plans your walk; or skip straight to the map. -->
 <div id="startPage" role="dialog" aria-modal="true" aria-labelledby="startH">
   <div class="start-inner">
-    <div class="start-avatar" aria-hidden="true"><span>A</span></div>
+    <img class="start-logo" src="/img/logo.jpg" alt="Bath City Guide — Live Tour Guide logo">
     <h1 id="startH">Aurum</h1>
     <p class="start-sub">Your guide to Bath</p>
     <p class="start-note">Tap below and Aurum will have a quick chat with you — what you'd like to see, how long you have, and how you'd like to walk — then plan a route from where you are now.</p>
@@ -124,14 +124,14 @@
 
 <!-- Minimal call pill: guide avatar + photo / mic / end. No text, no popup. -->
 <div id="callBar" hidden data-state="idle" role="group" aria-label="Call with Aurum">
-  <div class="cavatar" id="cAvatar" aria-hidden="true"><span>A</span></div>
+  <div class="cavatar" id="cAvatar" aria-hidden="true"><img src="/img/guide-sm.jpg" alt=""></div>
   <button class="cbtn" id="tPhoto" aria-label="Take a photo and ask Aurum about it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
   <button class="cbtn mic" id="tMic" aria-label="Speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <button class="cbtn end" id="tEnd" aria-label="End call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
 </div>
 <!-- Incoming-call pill (arrival at a stop): answer / decline, still minimal -->
 <div id="ringBar" hidden role="group" aria-label="Aurum is calling">
-  <div class="cavatar" aria-hidden="true"><span>A</span></div>
+  <div class="cavatar" aria-hidden="true"><img src="/img/guide-sm.jpg" alt=""></div>
   <button class="cbtn dec" id="tDecline" aria-label="Decline"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
   <button class="cbtn ans" id="tAnswer" aria-label="Answer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 </div>

@@ -343,7 +343,7 @@
     } catch (e) {}
   }
   function renderMsgs() {
-    $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">A</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}<p>${esc(m.t)}</p></div></div>`).join('');
+    $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">${m.r === 'g' ? '<img src="/img/guide-sm.jpg" alt="">' : 'A'}</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}<p>${esc(m.t)}</p></div></div>`).join('');
     const box = $('chat')?.querySelector('.box');
     if (box && $('chat').classList.contains('on')) box.scrollTop = box.scrollHeight;
   }
