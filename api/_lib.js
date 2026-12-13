@@ -10,8 +10,10 @@ export function loadData() {
   if (cachedData) return cachedData;
   try {
     const raw = readFileSync(join(process.cwd(), 'js', 'data.js'), 'utf8');
-    const json = raw.replace(/^\/\*[\s\S]*?\*\//, '').replace(/^window\.AURUM_DATA\s*=\s*/, '').replace(/;\s*$/, '');
+    // Strip leading comment/whitespace, the assignment, and trailing semicolon
+    const json = raw.trim().replace(/^\/\*[\s\S]*?\*\//, '').trim().replace(/^window\.AURUM_DATA\s*=\s*/, '').replace(/;\s*$/, '');
     cachedData = JSON.parse(json);
+    if (!Array.isArray(cachedData.S) || !cachedData.S.length) throw new Error('empty catalog');
   } catch (e) {
     cachedData = { S: [], V: [] };
   }
