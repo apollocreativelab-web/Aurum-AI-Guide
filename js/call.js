@@ -68,6 +68,7 @@
   }
 
   let speakGen = 0;
+  let liveActive = false; // Gemini Live session driving this call (preferred)
   async function speakThen(text) {
     if (!callActive) return;
     const gen = ++speakGen;
@@ -77,6 +78,50 @@
     await window.AurumVoice.speak(text, lang());
     if (!callActive || gen !== speakGen) return; // interrupted ? visitor turn already handled
     yourTurn();
+  }
+
+  // ---- Gemini Live (native voice) ----
+  // One Live session per call: instant replies, server barge-in, one voice.
+  // System instruction carries persona + position/walk context + recent
+  // conversation + landmark stories, so Live and typed chat share one memory.
+  function liveSystemInstruction(extra) {
+    const lg = lang();
+    const langName = { en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', nl: 'Dutch', pl: 'Polish', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }[lg] || 'English';
+    const ctx = window.AurumUI?.context ? window.AurumUI.context() : '';
+    const hist = (window.AurumUI?.recentHistory ? window.AurumUI.recentHistory(20) : [])
+      .map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
+    const stories = (window.AURUM_DATA?.S || []).slice(0, 40)
+      .map((s) => `${s.n}: ${s.s}`).join('\n');
+    return [
+      `You are Hannah, a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
+      'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
+      'If the visitor asks for a walk or to be taken somewhere, briefly describe the route in words; the app also plans walks from typed chat.',
+      ctx ? `Context: ${ctx}` : '',
+      hist ? `Conversation so far:\n${hist}` : '',
+      stories ? `Landmark stories you can draw on:\n${stories}` : '',
+      extra || ''
+    ].filter(Boolean).join('\n\n');
+  }
+
+  async function startLive(extra) {
+    if (!window.AurumLive?.available) return false;
+    try {
+      const ok = await window.AurumLive.start(liveSystemInstruction(extra), {
+        onState: (st) => { if (callActive) tState(st); }
+      });
+      if (ok) {
+        liveActive = true;
+        window.AurumVoice.stopListening(); // Live owns the mic now
+        return true;
+      }
+    } catch (e) {}
+    liveActive = false;
+    return false;
+  }
+
+  function stopLive() {
+    liveActive = false;
+    try { window.AurumLive?.stop(); } catch (e) {}
   }
 
   function yourTurn() {
@@ -116,6 +161,10 @@
     const en = lang() === 'en';
     const spoken = en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story;
     window.AurumUI?.pushMsg('g', spoken);
+    if (await startLive(`The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`)) {
+      window.AurumLive.sendClientContent(`Tell the visitor about ${s.n}: ${spoken}`);
+      return;
+    }
     speakThen(spoken);
   }
 
@@ -125,11 +174,15 @@
     callActive = true; callStop = null; resetCall();
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
-    setTimeout(() => {
+    setTimeout(async () => {
       if (!callActive) return;
       startTimer();
       const greet = GREET[lang()] || GREET.en;
       window.AurumUI?.pushMsg('g', greet);
+      if (await startLive('Greet the visitor warmly as Hannah and ask what they would like to know.')) {
+        window.AurumLive.sendClientContent('Greet the visitor warmly as Hannah, introduce yourself briefly, and ask what they would like to know.');
+        return;
+      }
       speakThen(greet);
     }, 1500);
   }
@@ -220,17 +273,53 @@
     intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
-    setTimeout(() => {
+    setTimeout(async () => {
       if (!callActive) return;
       startTimer();
       const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
       window.AurumUI?.pushMsg('g', intro);
+      if (await startLive('You are planning a walk with the visitor. Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.')) {
+        window.AurumLive.sendClientContent(`Introduce yourself as Hannah and ask what sort of tour they would like. Say something like: ${intro}`);
+        return;
+      }
       speakThen(intro);
     }, 1200);
   }
 
   // Intake turn: collect one answer, ask the next single question, then build.
+  // With a Live session the model asks naturally; we still track the answers
+  // here so the walk can be built at the end.
   async function intakeTurn(q) {
+    if (liveActive && window.AurumLive?.connected && intake) {
+      const keys = ['theme', 'length', 'mobility', 'children'];
+      intake[keys[intake.step]] = q;
+      intake.step++;
+      window.AurumUI?.pushMsg('u', q);
+      if (intake.step < 4) {
+        const nextQ = (INTAKE_NEXT[lang()] || INTAKE_NEXT.en)[intake.step - 1];
+        window.AurumLive.sendClientContent(`The visitor answered: "${q}". Acknowledge warmly in one short sentence, then ask the next single question, like: ${nextQ}`);
+        return;
+      }
+      const done = intake; intake = null;
+      const summary = `Theme: ${done.theme}. Length: ${done.length}. Mobility: ${done.mobility}. Children: ${done.children}.`;
+      window.AurumLive.sendClientContent(`Thank the visitor and say you are putting their walk together now, starting from where they are. Their choices: ${summary}.`);
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'build', message: summary, lang: lang(), context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context() })
+        });
+        if (r.ok) {
+          const j = await r.json();
+          if (j.set_walk?.stops?.length) {
+            await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+            window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
+            window.AurumUI?.status?.();
+            window.AurumLive.sendClientContent(`Their walk "${j.set_walk.title}" is ready on the map. Tell them briefly, naming the stops.`);
+          }
+        }
+      } catch (e) {}
+      return;
+    }
     const lg = lang();
     const next = INTAKE_NEXT[lg] || INTAKE_NEXT.en;
     const keys = ['theme', 'length', 'mobility', 'children'];
@@ -329,6 +418,10 @@
     const en = lang() === 'en';
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
     window.AurumUI?.pushMsg('g', spoken);
+    if (await startLive(s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly as Hannah.')) {
+      window.AurumLive.sendClientContent(s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly as Hannah and ask what they would like to know.');
+      return;
+    }
     speakThen(spoken);
   }
 
@@ -342,10 +435,18 @@
   function arrivalInCall(s) {
     callStop = s;
     window.AurumVoice.stopSpeaking();
-    storyFor(s).then((story) => {
+    storyFor(s).then(async (story) => {
       turnSent = true;
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       window.AurumUI?.pushMsg('g', spoken);
+      if (liveActive && window.AurumLive?.connected) {
+        window.AurumLive.sendClientContent(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`);
+        return;
+      }
+      if (await startLive(`The visitor has arrived at ${s.n}. Tell its story, then invite questions.`)) {
+        window.AurumLive.sendClientContent(`Tell the visitor about ${s.n}: ${spoken}`);
+        return;
+      }
       speakThen(spoken);
     });
   }
@@ -372,6 +473,7 @@
     callActive = false; callStop = null; intake = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
+    stopLive();
     window.AurumVoice.stopListening();
     window.AurumVoice.stopSpeaking();
     showCall(false);
@@ -383,7 +485,7 @@
   // Barge-in: any speech recognised while Aurum talks stops her instantly.
   // The visitor's words so far are kept and sent when they pause.
   function onBargeIn(text) {
-    if (!callActive) return;
+    if (!callActive || liveActive) return; // Live handles interruption itself
     speakGen++; // invalidate the pending speakThen continuation
     window.AurumVoice.stopSpeaking();
     tState('listen');
@@ -393,7 +495,7 @@
     bumpSilence();
   }
   function onPartial(t) {
-    if (!callActive) return;
+    if (!callActive || liveActive) return;
     // Echo filtering happens in voice.js; anything reaching here while
     // Aurum speaks is genuine visitor speech.
     if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
@@ -401,7 +503,7 @@
     bumpSilence();
   }
   function onFinal(t) {
-    if (!callActive) return;
+    if (!callActive || liveActive) return;
     heard = (heard + ' ' + t).trim(); partial = '';
     bumpSilence();
   }
@@ -437,6 +539,10 @@
     const en = lang() === 'en';
     const spoken = en ? `${text} What would you like to know about it?` : text;
     window.AurumUI?.pushMsg('g', spoken);
+    if (liveActive && window.AurumLive?.connected) {
+      window.AurumLive.sendClientContent(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`);
+      return;
+    }
     await speakThen(spoken);
   }
 
@@ -529,6 +635,7 @@
 
   // ---- Wire up ----
   $('tMic')?.addEventListener('click', () => {
+    if (liveActive) { window.AurumLive?.stopPlayback(); tState('listen'); return; }
     const st = $('callBar')?.dataset.state;
     if (st === 'listen') { endTurn(); return; }
     if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
