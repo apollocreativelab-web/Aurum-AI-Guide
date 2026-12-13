@@ -165,7 +165,7 @@
     functionDeclarations: [
       {
         name: 'show_walk',
-        description: 'Display a walking route on the map. Use when the visitor asks for a walk, route or itinerary, or agrees to a walk you suggested. Pass place names exactly as they appear in the landmark list.',
+        description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk. Pass place names exactly as they appear in the landmark list, in walking order.',
         parameters: {
           type: 'OBJECT',
           properties: {
