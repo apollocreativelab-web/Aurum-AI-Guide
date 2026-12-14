@@ -26,32 +26,6 @@
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19
   });
-  // Satellite basemap (Esri World Imagery, free for this use) + OSM labels on top
-  const satTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    maxZoom: 19
-  });
-  const satLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    subdomains: 'abcd', maxZoom: 20
-  });
-  let satellite = false;
-  function setSatellite(on) {
-    satellite = !!on;
-    if (satellite) {
-      if (glLayer && map.hasLayer(glLayer)) map.removeLayer(glLayer);
-      if (map.hasLayer(osmTiles)) map.removeLayer(osmTiles);
-      satTiles.addTo(map); satLabels.addTo(map);
-      satTiles.bringToBack(); satLabels.bringToBack();
-    } else {
-      if (map.hasLayer(satLabels)) map.removeLayer(satLabels);
-      if (map.hasLayer(satTiles)) map.removeLayer(satTiles);
-      if (glLayer && !glFailed) glLayer.addTo(map);
-      else if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
-    }
-    const b = $('satBtn'); if (b) { b.classList.toggle('on', satellite); b.setAttribute('aria-pressed', String(satellite)); }
-    try { localStorage.setItem('aurum-sat', satellite ? '1' : '0'); } catch (e) {}
-  }
   let glLayer = null;
   let glFailed = false;
   function failGl() {
@@ -519,8 +493,7 @@
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
-    applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe, setSatellite,
-    get satellite() { return satellite; },
+    applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {
@@ -544,7 +517,5 @@
   // Overview + locate buttons (zoom buttons are Leaflet's own)
   document.addEventListener('DOMContentLoaded', () => {
     $('overview')?.addEventListener('click', () => { follow = false; fitTrail(); });
-    $('satBtn')?.addEventListener('click', () => setSatellite(!satellite));
-    try { if (localStorage.getItem('aurum-sat') === '1') setSatellite(true); } catch (e) {}
   });
 })();
