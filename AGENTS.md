@@ -28,7 +28,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
   executed client-side against `AurumMap`/`AurumUI`; results returned to model.
 - One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
   voice transcriptions + typed chat both feed it. Position captured once per conversation.
-- Routing: OSRM foot profile per leg; walks always start at current GPS (`walkStart()`).
+- Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`).
 
 ## Key files
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
@@ -86,4 +86,4 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - Single persistent pill (idle/call/ring modes); settings inside hamburger menu; no location button.
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
-- PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + OSRM public servers (self-host at scale).
+- PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + FOSSGIS/OSRM public servers (self-host at scale).
