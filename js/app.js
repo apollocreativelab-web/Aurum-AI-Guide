@@ -68,7 +68,7 @@
     const sc = $('chat')?.querySelector('.box');
     if (sc) sc.scrollTop = sc.scrollHeight;
   }
-  $('pillChat')?.addEventListener('click', openChat);
+  $('pillAvatar')?.addEventListener('click', openChat); // tap Hannah's picture = chat
   $('chatX')?.addEventListener('click', () => closeModal('chat'));
   $('chat')?.addEventListener('click', (e) => { if (e.target.id === 'chat') closeModal('chat'); });
 
