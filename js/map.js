@@ -53,18 +53,20 @@
         const el = glLayer.getContainer?.();
         if (!el?.querySelector?.('canvas')) { failGl(); return; }
         try {
+          // getContext('2d') returns null on a WebGL canvas — sample via drawImage instead.
           const c = el.querySelector('canvas');
-          const ctx = c.getContext('2d', { willReadFrequently: true });
-          if (!ctx) return;
-          const w = Math.min(c.width || 0, 64), h = Math.min(c.height || 0, 64);
-          if (!w || !h) return;
-          const px = ctx.getImageData(0, 0, w, h).data;
+          if (!c || !c.width || !c.height) return;
+          const t = document.createElement('canvas'); t.width = 16; t.height = 16;
+          const tctx = t.getContext('2d');
+          if (!tctx) return;
+          tctx.drawImage(c, 0, 0, 16, 16);
+          const px = tctx.getImageData(0, 0, 16, 16).data;
           let varied = false;
-          for (let i = 0; i < px.length; i += 16) {
-            if (px[i] !== px[0] || px[i + 1] !== px[1] || px[i + 2] !== px[2]) { varied = true; break; }
+          for (let i = 4; i < px.length; i += 4) {
+            if (px[i] !== px[0] || px[i + 1] !== px[1] || px[i + 2] !== px[2] || px[i + 3] !== px[3]) { varied = true; break; }
           }
           if (!varied) failGl();
-        } catch (e) { /* cross-origin canvas: leave GL layer as-is */ }
+        } catch (e) { /* leave GL layer as-is */ }
       }, 8000);
     } catch (e) {
       failGl();
