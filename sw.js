@@ -1,5 +1,5 @@
 /* Aurum service worker — app shell offline, map tiles network-first */
-const CACHE = 'aurum-v95';
+const CACHE = 'aurum-v96';
 const SHELL = [
   '/',
   '/index.html',
@@ -39,6 +39,21 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Never cache AI calls
   if (url.pathname.startsWith('/api/')) return;
+  // OpenFreeMap sends no CORS headers, so MapLibre (WebGL) cannot upload its
+  // tiles/fonts and the Positron basemap renders blank. Proxy those requests
+  // through the SW and add CORS headers (same-origin response to the page).
+  if (url.hostname === 'tiles.openfreemap.org') {
+    e.respondWith(
+      fetch(e.request, { mode: 'cors' })
+        .then((res) => {
+          const headers = new Headers(res.headers);
+          headers.set('Access-Control-Allow-Origin', '*');
+          return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+        })
+        .catch(() => caches.match(e.request))
+    );
+    return;
+  }
   // Map tiles: network first, fall back to cache
   if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname.includes('tile.openstreetmap.org')) {
     e.respondWith(

@@ -46,27 +46,13 @@
       });
       glLayer.on('error', failGl);
       glLayer.addTo(map);
-      // Fall back if no canvas appears, or if the canvas stays blank (style
-      // failed silently — "null is not a number" warnings, grey background).
+      // Fall back only if no canvas appears at all (blocked/offline). A blank
+      // canvas is fixed by the SW CORS proxy for OpenFreeMap (see sw.js) —
+      // do not swap to OSM raster tiles, the plain Positron look is wanted.
       setTimeout(() => {
         if (glFailed || !glLayer || !map.hasLayer(glLayer)) return;
         const el = glLayer.getContainer?.();
-        if (!el?.querySelector?.('canvas')) { failGl(); return; }
-        try {
-          // getContext('2d') returns null on a WebGL canvas — sample via drawImage instead.
-          const c = el.querySelector('canvas');
-          if (!c || !c.width || !c.height) return;
-          const t = document.createElement('canvas'); t.width = 16; t.height = 16;
-          const tctx = t.getContext('2d');
-          if (!tctx) return;
-          tctx.drawImage(c, 0, 0, 16, 16);
-          const px = tctx.getImageData(0, 0, 16, 16).data;
-          let varied = false;
-          for (let i = 4; i < px.length; i += 4) {
-            if (px[i] !== px[0] || px[i + 1] !== px[1] || px[i + 2] !== px[2] || px[i + 3] !== px[3]) { varied = true; break; }
-          }
-          if (!varied) failGl();
-        } catch (e) { /* leave GL layer as-is */ }
+        if (!el?.querySelector?.('canvas')) failGl();
       }, 8000);
     } catch (e) {
       failGl();
