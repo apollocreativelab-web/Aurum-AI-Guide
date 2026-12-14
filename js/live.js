@@ -44,9 +44,27 @@
     return sdkPromise;
   }
 
-  let outGain = null;      // master gain -> destination + <audio> element
+  let outGain = null;      // master gain -> ONE output route only (see below)
   let outStreamDest = null;
   let outAudioEl = null;
+  let outRoute = null;     // 'element' (iOS) | 'direct' (everything else)
+
+  // Output route per platform. iOS Safari needs the hidden <audio> element
+  // (media-audio route, not muted by the silent switch). Everywhere else go
+  // direct to ctx.destination: Chrome's MediaStream-backed <audio> renderer
+  // rate-adjusts playback to hold its buffer level, which made Hannah sound
+  // slow + low-pitched at the start of each reply on bursty networks.
+  // Debug override: ?out=direct or ?out=element forces either route.
+  function pickOutRoute() {
+    try {
+      const q = new URLSearchParams(location.search).get('out');
+      if (q === 'direct' || q === 'element') return q;
+    } catch (e) {}
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPadOS 13+
+    return isIOS ? 'element' : 'direct';
+  }
 
   function ensureCtx() {
     // NOTE: do NOT force sampleRate 24000 — many phones (iOS especially) only
@@ -54,23 +72,26 @@
     // Buffers carry their own 24kHz rate; the browser resamples on playback.
     if (!audioCtx) {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      // Route output through a hidden <audio> element as well as the default
-      // destination: mobile browsers treat <audio> playback as media audio
-      // (not muted by the silent switch / suspended-context rules), and the
-      // mic echo canceller gets a proper reference signal.
+      outRoute = pickOutRoute();
       try {
         outGain = audioCtx.createGain();
-        // Play ONLY through the <audio> element (below) — connecting to
-        // ctx.destination as well would double the voice.
-        outStreamDest = audioCtx.createMediaStreamDestination();
-        outGain.connect(outStreamDest);
-        outAudioEl = document.createElement('audio');
-        outAudioEl.autoplay = true;
-        outAudioEl.setAttribute('playsinline', '');
-        outAudioEl.style.display = 'none';
-        outAudioEl.srcObject = outStreamDest.stream;
-        document.body.appendChild(outAudioEl); // detached elements may not play
-        outAudioEl.play().catch(() => {});
+        if (outRoute === 'element') {
+          // iOS only: hidden <audio> element fed by MediaStreamDestination.
+          // NEVER also connect to ctx.destination — that doubles the voice.
+          outStreamDest = audioCtx.createMediaStreamDestination();
+          outGain.connect(outStreamDest);
+          outAudioEl = document.createElement('audio');
+          outAudioEl.autoplay = true;
+          outAudioEl.setAttribute('playsinline', '');
+          outAudioEl.style.display = 'none';
+          outAudioEl.srcObject = outStreamDest.stream;
+          document.body.appendChild(outAudioEl); // detached elements may not play
+          outAudioEl.play().catch(() => {});
+        } else {
+          // Android Chrome / desktop: direct to destination (single route).
+          outGain.connect(audioCtx.destination);
+        }
+        console.log('[live] audio out route:', outRoute);
       } catch (e) { outGain = null; }
     }
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
@@ -105,6 +126,11 @@
     return btoa(bin);
   }
 
+  // Adaptive jitter buffer: start at 250ms lead; each underrun (chunk arrived
+  // after its scheduled start) raises the lead by 150ms up to 800ms for the
+  // rest of the call. Reset to 250ms at the start of each new call (start()).
+  let leadSec = 0.25;
+  let underruns = 0;
   function playPcm(b64) {
     const ctx = ensureCtx();
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -120,9 +146,13 @@
     src.buffer = buf;
     src.connect(outGain || ctx.destination);
     const now = ctx.currentTime;
-    // 250ms jitter buffer: mobile networks deliver chunks unevenly; a small
-    // buffer causes gaps/clicks (croaky, patchy voice).
-    if (playTime < now + 0.25) playTime = now + 0.25;
+    if (playTime < now) {
+      // Underrun: previous audio already finished before this chunk arrived.
+      underruns++;
+      if (leadSec < 0.8) leadSec = Math.min(0.8, leadSec + 0.15);
+      console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
+    }
+    if (playTime < now + leadSec) playTime = now + leadSec;
     src.start(playTime);
     playTime += buf.duration;
     sources.push(src);
@@ -520,6 +550,7 @@
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
+    leadSec = 0.25; underruns = 0; // fresh jitter budget per call
     wantConnected = true;
     unlockAudio();
     const micOk = await startMic();
@@ -571,6 +602,9 @@
     get state() { return lastState; },
     get ctxState() { return audioCtx ? audioCtx.state : 'none'; },
     get ctxRate() { return audioCtx ? audioCtx.sampleRate : 0; },
+    get outRoute() { return outRoute; },
+    get leadMs() { return Math.round(leadSec * 1000); },
+    get underruns() { return underruns; },
     start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
     setState
   };

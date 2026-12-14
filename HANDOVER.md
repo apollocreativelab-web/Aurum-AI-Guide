@@ -10,6 +10,7 @@ Hannah voice/chat/map all working in prod; polish from real-phone use. Latest: L
 - Blocked (before any public use): Run check.mjs (and write.mjs for OSM records) once GEMINI_API_KEY is in .env. Until then all 214 facts are verified:false (Hannah treats them as medium confidence). Free-tier Live concurrency (~3–5 sessions) is the only other ceiling.
 
 ## What I found (facts, root causes, evidence)
+- Slow/low-pitch voice at start of each reply (Pixel 9 Chrome, slow WiFi/mobile data): Chrome's renderer for MediaStream-backed `<audio>` rate-adjusts playback to hold its buffer level; bursty network audio → slow (low pitch) then catch-up. Decode in playPcm() was correct. FIXED v103: output route per platform in ensureCtx() — iOS Safari keeps hidden `<audio>` element route (added for iOS silent-switch/media-audio), everything else (Android Chrome, desktop) connects outGain directly to audioCtx.destination (single route, never both — no double voice); `?out=direct|element` debug override. Adaptive jitter buffer in playPcm(): 250ms lead, +150ms per underrun up to 800ms for the call, reset per call in start(); underruns/lead logged to console + exposed as AurumLive.leadMs/underruns/outRoute. Mic capture, echo constraints, barge-in (stopPlayback) and tools unchanged. Awaiting Pixel test (Slow 4G + real slow network): no pitch drift, barge-in instant, no new loudspeaker echo, no double voice.
 - Silent Live audio on mobile: forced 24kHz AudioContext stays suspended on iOS-class devices; text arrived, no sound. Measured scheduled PCM peaks 0.43–0.81 in desktop browser (which accepts 24kHz) — desktop tests were misleading.
 - Double voice after v72: gain connected to both ctx.destination and <audio> element.
 - Woman→man mid-call: Live drop → arrival/photo paths fell back to Edge TTS (different voice).
@@ -29,7 +30,7 @@ Hannah voice/chat/map all working in prod; polish from real-phone use. Latest: L
 ## Next steps (ordered, specific)
 0. BLOCKER before public use: once GEMINI_API_KEY is in repo-root .env (gitignored), run `node scripts/facts/check.mjs --model` (214 CSV facts) + `node scripts/facts/write.mjs` (67 OSM records) + `node scripts/facts/check.mjs --model` again, then build/review, bump sw CACHE, deploy. Pipeline throttles to <15 RPM and stops cleanly on quota. To grow coverage meanwhile: more rows in `facts-input.csv` (esp. south Widcombe/Bathwick gaps per build-report), then ingest→merge→build→review (provided facts need no key).
 1. User tests v76 on phone: British voice? smooth? same voice throughout (no Edge fallback now)?
-2. If voice still patchy on mobile data: raise jitter buffer to 400ms or add adaptive buffer in js/live.js playPcm.
+2. Pixel 9 test of v103 voice fix: Slow 4G (chrome://inspect) + real slow WiFi/mobile — no pitch/speed drift at reply starts? Barge-in instant? Loudspeaker echo no worse? No double voice? Check console `[live] audio out route:` + jitter underrun logs; `AurumLive.outRoute/leadMs/underruns` in DevTools. If echo worsens on direct route, report before changing anything else.
 3. Optional: menu redesign inside hamburger (user flagged for later); settings entry already there.
 4. Optional: photos for 167 newer POIs (currently illustrations).
 5. Before real customers: paid Gemini key (free-tier data use + session caps).
