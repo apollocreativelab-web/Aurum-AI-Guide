@@ -576,8 +576,6 @@
     $('layerOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((store.layers || [1, 2, 3]).includes(+b.dataset.id))));
     $('themeOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.theme || 'surprise')));
     $('chattyOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.chatty || 'occasional')));
-    const chip = $('themeChip');
-    if (chip) chip.textContent = (VISITOR_THEMES.find((t) => t.id === (store.theme || 'surprise')) || VISITOR_THEMES[0]).n;
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('styles').innerHTML = STYLES.map((s) => `<button class="sty" data-id="${s.id}"><span class="sw" style="background:${s.c[0]}">${s.c.slice(1).map((c) => `<i style="background:${c}"></i>`).join('')}<span class="aa" style="font-family:${s.f}">Aa</span></span><span class="tx"><b>${s.n}</b><span>${s.d}</span></span></button>`).join('');
@@ -605,7 +603,6 @@
     $('chattyOpt').innerHTML = '<button data-id="off">Off</button><button data-id="occasional">Occasional</button><button data-id="chatty">Chatty</button>';
     $('chattyOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.chatty = b.dataset.id; save(); applyPrefs(); });
   }
-  $('themeChip')?.addEventListener('click', () => openModal('settings'));
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 

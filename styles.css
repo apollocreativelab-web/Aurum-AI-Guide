@@ -73,7 +73,6 @@ button{cursor:pointer;border:0;background:none}
 .prog{display:flex;gap:4px}
 .prog i{flex:1;height:5px;border-radius:3px;background:var(--line)}
 .prog i.on{background:var(--accent)}
-#themeChip{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 76px);z-index:600;background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:999px;box-shadow:0 2px 14px #0000002a;padding:8px 14px;font-size:.85rem;font-weight:600;color:var(--ink)}
 #banner{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 12px);margin:0 auto;max-width:520px;background:var(--brand);color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 30px #0004;transform:translateY(-160%);transition:transform .45s cubic-bezier(.2,.9,.3,1.2);z-index:700}
 #banner.on{transform:none}
 #banner .ic{width:40px;height:40px;border-radius:50%;background:#ffffff26;display:grid;place-items:center;flex:none}
