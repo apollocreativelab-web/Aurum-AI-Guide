@@ -132,6 +132,16 @@
     status();
   }
 
+  // Navigation pill (top): compass arrow always pointing at the next stop.
+  // Arrow rotation is relative to GPS heading when available (so it behaves
+  // like a compass in hand), otherwise absolute bearing from north.
+  function bearingDeg(a, b) {
+    const r = Math.PI / 180;
+    const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  const COMPASS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   function status() {
     updateWalkPill();
     const t = M.trail; if (!t) return;
@@ -142,7 +152,16 @@
     const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}"></i>`).join('')}</div>`;
     if (fin) { st.innerHTML = `<div class="k">Walk complete</div><div class="n">Well walked!</div>${prog}`; return; }
     const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
-    st.innerHTML = `<div class="k">Next stop · ${M.walk.leg + 1} of ${t.stops.length}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${Math.max(1, Math.round(walkMin(left)))} min walk${M.walk.run ? '' : ' · paused'}</div>${prog}`;
+    const brg = bearingDeg(M.me, nx);
+    const heading = M.gpsHeading;
+    const rel = heading != null ? ((brg - heading + 540) % 360) - 180 : brg;
+    const arrow = `<span class="nav-arrow" style="transform:rotate(${Math.round(rel)}deg)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 L19 21 L12 16.5 L5 21 Z"/></svg></span>`;
+    const dirWord = heading != null
+      ? (Math.abs(rel) <= 30 ? 'ahead' : rel > 30 && rel <= 120 ? 'right' : rel < -30 && rel >= -120 ? 'left' : 'behind')
+      : COMPASS8[Math.round(brg / 45) % 8];
+    const eta = Math.max(1, Math.round(walkMin(left)));
+    const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
+    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${prog}`;
   }
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
@@ -674,6 +693,8 @@
     }
   }
   setInterval(chattyTick, 15000);
+  // Keep the navigation pill's compass arrow live while walking.
+  setInterval(() => { if (M.trail && M.walk?.run) status(); }, 1000);
 
   // ---- Start ----
   applyPrefs();
