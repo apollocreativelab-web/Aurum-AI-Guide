@@ -254,8 +254,33 @@
       {
         name: 'get_my_surroundings',
         behavior: 'BLOCKING',
-        description: 'Get the visitor\'s LIVE position right now: GPS coordinates, accuracy, heading, the 6 nearest places with distance and direction, walk progress, and local time. REQUIRED before answering any "where am I", "what\'s this / that building", "what\'s near me", "how far", "which way" or "on my left/right" question — the position in the context was captured when the call started and goes stale as they walk. Call it first, then answer from its result.',
+        description: 'Get the visitor\'s LIVE position right now: GPS coordinates, accuracy, heading, the 6 nearest places with distance and direction, the 8 best nearby facts (within ~120 m, preferring their chosen theme), walk progress, and local time. REQUIRED before answering any "where am I", "what\'s this / that building", "what\'s near me", "how far", "which way" or "on my left/right" question — the position in the context was captured when the call started and goes stale as they walk. Call it first, then answer from its result.',
         parameters: { type: 'OBJECT', properties: {} }
+      },
+      {
+        name: 'search_facts',
+        behavior: 'BLOCKING',
+        description: 'Search Hannah\'s sourced Bath facts database. Use for "tell me about Beau Nash", "where did Austen live?", "anything about the Blitz here?", "what\'s that building?" when surroundings are not enough. Returns the top 5 facts with distance. For specific facts (dates, names, who lived where, numbers) use ONLY what tools return — if nothing covers it, say so and offer what you DO know nearby. Never invent. Facts marked legend must be told as stories ("legend has it...").',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: { type: 'STRING', description: 'What to look up, e.g. "Beau Nash", "Jane Austen home", "Bath Blitz"' },
+            near_me: { type: 'BOOLEAN', description: 'True to prefer facts near the visitor\'s current position' }
+          },
+          required: ['query']
+        }
+      },
+      {
+        name: 'set_theme',
+        behavior: 'BLOCKING',
+        description: 'Set the visitor\'s theme preference (used for facts and walks). Use when they say things like "more Roman stuff", "I love Austen", "surprise me", "Christmas things", "spooky stuff". Valid themes: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen, christmas, halloween, regency-days, festivals.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            theme: { type: 'STRING', description: 'One of: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen, christmas, halloween, regency-days, festivals' }
+          },
+          required: ['theme']
+        }
       }
     ]
   }];
@@ -315,6 +340,16 @@
         (next ? `, next stop ${next.n}${toGo != null ? `, about ${toGo} m to go` : ''}` : ', walk finished') +
         (M.walk?.run ? ', currently walking' : ', paused');
     }
+    let nearbyFacts = [];
+    try {
+      const F = window.AurumFacts;
+      const UI = window.AurumUI;
+      if (F?.ready?.()) {
+        nearbyFacts = F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading })
+          .map((g) => `${g.title} — ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${g.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`);
+        for (const g of F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading })) F.markTold(g.id);
+      }
+    } catch (e) {}
     return {
       ok: true,
       position: `${me.lat.toFixed(5)}, ${me.lng.toFixed(5)}`,
@@ -323,6 +358,7 @@
       headingDeg: heading,
       headingCompass: heading != null ? compass8(heading) : null,
       nearestPlaces: nearest,
+      nearbyFacts,
       walk: walkInfo,
       localTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
@@ -366,6 +402,22 @@
       }
       if (name === 'get_my_surroundings') {
         return surroundings();
+      }
+      if (name === 'search_facts') {
+        const F = window.AurumFacts;
+        if (!F?.ready?.()) return { ok: false, error: 'Facts database still loading. Answer from the landmark stories you have, and say you are not sure of specifics.' };
+        try { M.refreshPosition?.(); } catch (e) {}
+        const hits = F.search(args.query || '', { nearMe: !!args.near_me, me: M.me, theme: UI?.getTheme?.() || 'surprise', limit: 5 });
+        for (const h of hits) F.markTold(h.id);
+        return {
+          ok: true,
+          results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`),
+          note: hits.length ? 'Use ONLY these facts for specifics. If the visitor asks for more detail than this, say you do not have it rather than inventing.' : 'No facts found for that. Say so honestly and offer the nearest facts from get_my_surroundings instead. Never invent.'
+        };
+      }
+      if (name === 'set_theme') {
+        const ok = UI?.setTheme?.(args.theme);
+        return ok ? { ok: true, theme: UI.themeName(args.theme) } : { ok: false, error: 'Unknown theme. Use one of: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen.' };
       }
       return { ok: false, error: 'Unknown tool' };
     } catch (e) {

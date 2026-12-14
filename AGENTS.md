@@ -24,8 +24,10 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - GPS watch → arrival (<35m) → ringing pill → answer → Gemini Live session speaks story.
 - Voice: browser mic (AudioWorklet, 16kHz PCM) → Live API → 24kHz PCM → hidden `<audio>` element.
 - Text chat + walk building + photos: `/api/chat`, `/api/photo` (Gemini text models).
-- Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`
-  executed client-side against `AurumMap`/`AurumUI`; results returned to model.
+- Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`,
+  `get_my_surroundings`, `search_facts`, `set_theme`
+  executed client-side against `AurumMap`/`AurumUI`/`AurumFacts`; results returned to model.
+  Tool declarations MUST be mirrored in `api/live-token.js` (locked setup) — see Gotchas.
 - One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
   voice transcriptions + typed chat both feed it. Position captured once per conversation.
 - Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`).
@@ -34,6 +36,9 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
 - `styles.css` — 4 themes, frosted glass, pill/mode styles, layer pin styles.
 - `js/data.js` — `window.AURUM_DATA`: 185 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos), 6 venues, START, 20 PRE walks, EX/GX, LANGS, STYLES, LAYERS.
+- `js/facts.json` — sourced Bath "nuggets" (id,lat,lng,title,fact,themes,kind,era,stop?,source,sourceUrl?,confidence,visible). Built by `scripts/facts/`; loaded lazily by `js/facts.js`, cached by SW for offline. Never put all facts in a prompt — retrieve via `AurumFacts.nearby/search` (max ~8–15).
+- `js/facts.js` — facts layer: lazy load, ~150 m grid index, token search, session told-list. Exposes `window.AurumFacts`.
+- `scripts/facts/` — laptop pipeline (not in app): `collect.mjs` (OSM/Wikidata/NHLE/Wikipedia), `ingest.mjs` (Mac-provided `facts-input.csv/.json` in repo root — PRIMARY source), `merge.mjs`, `write.mjs` (Gemini from source only; provided facts pass through), `check.mjs`, `build.mjs` (→ `js/facts.json` + coverage), `review.mjs` (→ `out/review.html`). Needs `GEMINI_API_KEY` in shell env for write/check.
 - `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation. Exposes `window.AurumMap`.
 - `js/live.js` — Gemini Live client: token connect, mic capture, PCM playback via `<audio>`, barge-in, tools executor, reconnect/resumption. Exposes `window.AurumLive`.
 - `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call), Live-first with classic fallback. Exposes `window.AurumCall`.
@@ -41,7 +46,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
 - `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s185, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
 - `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
-- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context).
+- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, set_theme.
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
 - `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
@@ -82,6 +87,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - One consistent voice per call: once Live drives a call, never fall back to Edge TTS mid-call. Calls are Live-only: if Live can't connect, chime + "Your guide will be with you in a moment" banner + retry every 4s (`liveOnlySay` in call.js). Edge TTS remains only for non-call read-aloud/dictation.
 - Ephemeral tokens; API key never in browser. Token setup locked server-side WITH tool declarations included.
 - British female voice: Kore + `languageCode: "en-GB"`.
+- Facts must be TRUE and SOURCED: Hannah uses only tool-returned nuggets for specifics (dates/names/numbers); if nothing covers it she says so. Legend-confidence nuggets are told as stories. Visitor themes (6 + Surprise-me default): roman-waters, georgian, austen, famous, hidden, legends-screen; internal tags also include medieval, spa-water, ww2, victorian-industrial, gardens-river, film-tv, food. One shared theme setting (`store.theme`): Settings picker, voice intake, `set_theme` tool, map chip. Chatty asides: off/occasional(default)/chatty, only during an active walk, never while speaking.
 - All-Lite text routing (Flash only as fallback): free-tier queueing made Flash-first replies take 24–42s.
 - Single persistent pill (idle/call/ring modes); settings inside hamburger menu; no location button.
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.

@@ -91,6 +91,7 @@
       'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
       'IMPORTANT: You can display things on the visitor\'s map using tools — this is expected behaviour, not optional. Whenever the visitor asks for a walk, route or itinerary, or agrees to a walk you suggested, you MUST call the show_walk tool FIRST (before describing it), with place names copied EXACTLY from the landmark list below, in walking order. When they ask to be taken to one place, call guide_to_place. When they ask about a specific place, call open_place. When they ask to stop or clear the walk, call clear_walk. After the tool succeeds, confirm briefly in words. Never say you cannot display or show something on the map.',
       'IMPORTANT: The position in the context below was captured when this call started and goes stale as the visitor walks. Before answering ANY question about where they are, what something is, what is nearby, how far away something is, which way to go, or anything on their left or right, you MUST call get_my_surroundings first and answer from its live result — never from the stale context position.',
+      'FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY what the tools return (get_my_surroundings nearbyFacts, search_facts). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor\'s chosen theme, but answer any question asked. Use search_facts for "tell me about X" questions. If the visitor asks for a different theme ("more Roman stuff"), call set_theme.',
       ctx ? `Context: ${ctx}` : '',
       hist ? `Conversation so far:\n${hist}` : '',
       stories ? `Landmark stories you can draw on:\n${stories}` : '',
@@ -317,6 +318,18 @@
     }, 1200);
   }
 
+  // Map a free-text intake theme answer onto the shared visitor theme setting.
+  function intakeThemeId(text) {
+    const t = String(text || '').toLowerCase();
+    if (/roman|spa|water|bath/.test(t)) return 'roman-waters';
+    if (/austen|jane/.test(t)) return 'austen';
+    if (/georgian|regency|architecture/.test(t)) return 'georgian';
+    if (/famous|resident|people|person/.test(t)) return 'famous';
+    if (/hidden|medieval|blitz|war|industrial|secret/.test(t)) return 'hidden';
+    if (/legend|ghost|film|screen|movie/.test(t)) return 'legends-screen';
+    return null;
+  }
+
   // Intake turn: collect one answer, ask the next single question, then build.
   // With a Live session the model asks naturally; we still track the answers
   // here so the walk can be built at the end.
@@ -324,6 +337,7 @@
     if (liveActive && window.AurumLive?.connected && intake) {
       const keys = ['theme', 'length', 'mobility', 'children'];
       intake[keys[intake.step]] = q;
+      if (intake.step === 0) { const tid = intakeThemeId(q); if (tid) window.AurumUI?.setTheme?.(tid); }
       intake.step++;
       window.AurumUI?.pushMsg('u', q);
       if (intake.step < 4) {
@@ -355,6 +369,7 @@
     const next = INTAKE_NEXT[lg] || INTAKE_NEXT.en;
     const keys = ['theme', 'length', 'mobility', 'children'];
     intake[keys[intake.step]] = q;
+    if (intake.step === 0) { const tid = intakeThemeId(q); if (tid) window.AurumUI?.setTheme?.(tid); }
     intake.step++;
     window.AurumUI?.pushMsg('u', q);
     if (intake.step < 4) {

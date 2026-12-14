@@ -58,6 +58,7 @@ export default async function handler(req, res) {
         : 'Keep answers to 3–5 short sentences unless asked for more. Plain text only, no markdown.';
 
     const prompt = `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
+FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY the "Nearby facts" in the context below (sourced nuggets selected for the visitor's position and theme). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor's chosen theme, but answer any question asked.
 For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
 ${venues()}
 Landmarks (use these s-numbers for walks): ${catalog().replace(/\n/g, '; ')}

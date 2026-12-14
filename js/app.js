@@ -12,13 +12,32 @@
   let store = {};
   try { store = JSON.parse(localStorage.getItem('aurum') || '{}'); } catch (e) {}
   function save() { try { localStorage.setItem('aurum', JSON.stringify(store)); } catch (e) {} }
+  const VISITOR_THEMES = [
+    { id: 'surprise', n: 'Surprise me' },
+    { id: 'roman-waters', n: 'Roman Bath & the waters' },
+    { id: 'georgian', n: 'Georgian & Regency' },
+    { id: 'austen', n: 'Jane Austen' },
+    { id: 'famous', n: 'Famous Bathonians' },
+    { id: 'hidden', n: 'Hidden history' },
+    { id: 'legends-screen', n: 'Legends & screen' },
+    { id: 'christmas', n: 'Christmas in Bath' },
+    { id: 'halloween', n: 'Halloween & ghosts' },
+    { id: 'regency-days', n: 'Regency days' },
+    { id: 'festivals', n: 'Festivals & music' }
+  ];
   window.AurumStore = {
     get lang() { return store.lang || 'en'; },
     get style() { return store.style || 'modern'; },
     get size() { return store.size || 'm'; },
     get ring() { return store.ring !== false; },
     // Popularity layers shown on the map: 1 Icons, 2 Favourites, 3 Hidden Bath
-    get layers() { return store.layers || [1, 2, 3]; }
+    get layers() { return store.layers || [1, 2, 3]; },
+    // Visitor theme for facts/walks (shared: Settings, voice intake, set_theme tool)
+    get theme() { return store.theme || 'surprise'; },
+    set theme(v) { store.theme = v; save(); applyPrefs(); },
+    // Chatty asides between stops: off | occasional (default) | chatty
+    get chatty() { return store.chatty || 'occasional'; },
+    set chatty(v) { store.chatty = v; save(); applyPrefs(); }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
@@ -376,15 +395,25 @@
       el.textContent = `📍 You're outside central Bath — nearest landmark ${near[0].n} is ${Math.round(near[0].d)} m away${acc}`;
     }
   }
+  function factsContext() {
+    const F = window.AurumFacts;
+    if (!F?.ready?.()) return '';
+    const near = F.nearby(M.me, { radiusM: 120, limit: 8, theme: store.theme || 'surprise', heading: M.gpsHeading });
+    if (!near.length) return '';
+    const lines = near.map((g) => `- ${g.title} (${g.distM} m): ${g.fact}${g.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${g.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`);
+    return `Nearby facts (use ONLY these for specific facts about what is around the visitor; if asked about something not covered, say so and offer the nearest of these):\n${lines.join('\n')}`;
+  }
   function context() {
     const { ls, vs } = nearestPlaces();
     const pos = M.gpsFixed
       ? `Visitor's LIVE GPS position: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)} (accuracy ±${M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : '?'} m). Nearest landmarks: ${ls}. Nearest sample venues: ${vs}. Use this position to answer where the visitor is and what is nearby — do not assume they are at the walk start.`
       : `Visitor position unknown (GPS not yet fixed; last known ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}). Nearest landmarks to last known position: ${ls}.`;
-    if (!M.trail) return `No walk selected. ${pos}`;
+    const fc = factsContext();
+    const themeLine = `Visitor's chosen theme: ${(VISITOR_THEMES.find((t) => t.id === (store.theme || 'surprise')) || VISITOR_THEMES[0]).n}. Prefer facts matching this theme, but answer any question asked.`;
+    if (!M.trail) return `No walk selected. ${pos} ${themeLine}${fc ? '\n' + fc : ''}`;
     const nx = M.walk.leg < M.trail.stops.length ? byId[M.trail.stops[M.walk.leg]].n : 'none (walk finished)';
     const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'the walk start (visitor\'s current position when the walk was planned)';
-    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos}`;
+    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos} ${themeLine}${fc ? '\n' + fc : ''}`;
   }
   // Position is captured ONCE when a conversation starts (call answered / chat
   // opened) and reused for the whole conversation — not sent on every message.
@@ -421,6 +450,19 @@
   function offline(q) {
     const s = findPlace(q);
     if (s && !GUIDE_RE.test(q)) return s.s;
+    const F = window.AurumFacts;
+    if (F?.ready?.()) {
+      const hits = F.search(q, { me: M.me, theme: store.theme || 'surprise', limit: 3 });
+      if (hits.length) {
+        for (const h of hits) F.markTold(h.id);
+        return hits.map((h) => `${h.title}: ${h.fact}`).join(' ');
+      }
+      const near = F.nearby(M.me, { radiusM: 120, limit: 3, theme: store.theme || 'surprise', heading: M.gpsHeading });
+      if (near.length && /what|here|around|near|look/i.test(q)) {
+        for (const h of near) F.markTold(h.id);
+        return near.map((h) => `${h.title} (${h.distM} m): ${h.fact}`).join(' ');
+      }
+    }
     if (/walk|trail|route|plan/i.test(q)) {
       M.applyTrail(local(q));
       return `I've put "${M.trail.title}" on the map: ${M.trail.stops.map((i) => byId[i].n).join(', ')}.`;
@@ -532,6 +574,10 @@
     $('lang').value = store.lang || 'en';
     $('ringOpt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ring !== false)));
     $('layerOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((store.layers || [1, 2, 3]).includes(+b.dataset.id))));
+    $('themeOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.theme || 'surprise')));
+    $('chattyOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.chatty || 'occasional')));
+    const chip = $('themeChip');
+    if (chip) chip.textContent = (VISITOR_THEMES.find((t) => t.id === (store.theme || 'surprise')) || VISITOR_THEMES[0]).n;
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('styles').innerHTML = STYLES.map((s) => `<button class="sty" data-id="${s.id}"><span class="sw" style="background:${s.c[0]}">${s.c.slice(1).map((c) => `<i style="background:${c}"></i>`).join('')}<span class="aa" style="font-family:${s.f}">Aa</span></span><span class="tx"><b>${s.n}</b><span>${s.d}</span></span></button>`).join('');
@@ -551,6 +597,15 @@
   });
   $('lang').innerHTML = LANGS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   $('lang')?.addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
+  if ($('themeOpt')) {
+    $('themeOpt').innerHTML = VISITOR_THEMES.map((t) => `<button data-id="${t.id}">${esc(t.n)}</button>`).join('');
+    $('themeOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.theme = b.dataset.id; save(); applyPrefs(); });
+  }
+  if ($('chattyOpt')) {
+    $('chattyOpt').innerHTML = '<button data-id="off">Off</button><button data-id="occasional">Occasional</button><button data-id="chatty">Chatty</button>';
+    $('chattyOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.chatty = b.dataset.id; save(); applyPrefs(); });
+  }
+  $('themeChip')?.addEventListener('click', () => openModal('settings'));
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
@@ -565,7 +620,10 @@
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
-    ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning
+    ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning,
+    setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
+    getTheme() { return store.theme || 'surprise'; },
+    themeName(id) { return (VISITOR_THEMES.find((t) => t.id === id) || VISITOR_THEMES[0]).n; }
   };
 
   // ---- PWA install prompt (ask on open) ----
@@ -592,6 +650,34 @@
   });
   window.addEventListener('appinstalled', () => { $('installBar').hidden = true; });
 
+  // ---- Chatty asides: one short fact between stops (text card; spoken in-call) ----
+  let lastAsideAt = 0;
+  function chattyTick() {
+    const level = store.chatty || 'occasional';
+    if (level === 'off') return;
+    if (!M.trail || !M.walk?.run) return; // only during an active walk
+    if (window.AurumCall?.isActive?.() && window.AurumLive?.state === 'speak') return; // never while Hannah speaks
+    if (window.AurumVoice?.isSpeaking?.()) return; // never over a story
+    const gap = level === 'chatty' ? 90000 : 210000; // ~90 s / ~3.5 min
+    const now = Date.now();
+    if (now - lastAsideAt < gap) return;
+    const F = window.AurumFacts;
+    if (!F?.ready?.()) return;
+    const near = F.nearby(M.me, { radiusM: 40, limit: 1, theme: store.theme || 'surprise', heading: M.gpsHeading });
+    const g = near.find((x) => x.confidence === 'high' && x.visible);
+    if (!g) return;
+    lastAsideAt = now;
+    F.markTold(g.id);
+    const text = `Quick one — ${g.title}: ${g.fact}`;
+    if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
+      window.AurumLive.sendClientContent(`[Aside for the visitor, say it naturally in one breath: ${text}]`);
+    } else {
+      pushMsg('g', text);
+      banner(g.title, g.fact);
+    }
+  }
+  setInterval(chattyTick, 15000);
+
   // ---- Start ----
   applyPrefs();
   renderMsgs();
@@ -603,6 +689,8 @@
   M.drawPins();
   renderTrail();
   updateWalkPill();
+  // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.
+  window.AurumFacts?.load?.().catch(() => {});
   if (!store.onboarded) {
     banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Hannah');
     store.onboarded = true; save();
