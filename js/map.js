@@ -41,7 +41,10 @@
       const _warn = console.warn.bind(console);
       console.warn = (...a) => { if (!String(a[0] || '').includes('is not a number')) _warn(...a); };
       glLayer = L.maplibreGL({
-        style: 'https://tiles.openfreemap.org/styles/positron',
+        // CARTO Positron GL style: same plain-grey look, proper CORS headers.
+        // (OpenFreeMap sends no CORS headers and its style renders blank
+        // through the Leaflet bridge in some browsers — see sw.js proxy.)
+        style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
         attributionControl: false
       });
       glLayer.on('error', failGl);
