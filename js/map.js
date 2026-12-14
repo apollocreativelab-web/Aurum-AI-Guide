@@ -123,8 +123,11 @@
   // NOTE: router.project-osrm.org ignores the profile in the URL and always
   // serves its CAR profile (one-way streets apply) — verified Bath Spa ->
   // Roman Baths: 798 m by car vs 440 m on foot. FOSSGIS routed-foot is a real
-  // pedestrian profile; its usage policy allows max 1 request/second, so
-  // legs are serialised through a queue with a 1.1 s gap between requests.
+  // pedestrian profile; its usage policy allows max 1 request/second. To stay
+  // fast AND within policy, a whole walk is fetched in ONE multi-waypoint
+  // request (per-leg distances come back in route.legs) and guideTo validates
+  // candidates with ONE table request (all pairwise distances) instead of
+  // per-leg calls. Requests are still serialised with a 1.1 s gap.
   let osrmChain = Promise.resolve();
   let osrmLast = 0;
   function osrmFetch(url) {
@@ -138,6 +141,16 @@
     osrmChain = p.then(() => {}, () => {});
     return p;
   }
+  function legFromPts(pts) {
+    const cum = [0];
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) { len += dist(pts[i - 1], pts[i]); cum.push(len); }
+    return { pts, cum, len };
+  }
+  function straightLeg(from, to) {
+    const len = dist(from, to);
+    return { pts: [from, to], cum: [0, len], len };
+  }
   async function osrmLeg(from, to) {
     const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
     try {
@@ -146,15 +159,56 @@
       const j = await r.json();
       const route = j.routes && j.routes[0];
       if (!route) throw new Error('no route');
-      const pts = route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
-      const cum = [0];
-      let len = 0;
-      for (let i = 1; i < pts.length; i++) { len += dist(pts[i - 1], pts[i]); cum.push(len); }
-      return { pts, cum, len };
+      return legFromPts(route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })));
     } catch (e) {
       // Offline / OSRM down: straight line so the walk still works
-      const len = dist(from, to);
-      return { pts: [from, to], cum: [0, len], len };
+      return straightLeg(from, to);
+    }
+  }
+  // Route origin -> stops... in ONE request. Returns one leg per stop (same
+  // shape as osrmLeg), splitting the full geometry at each waypoint's snapped
+  // point. Falls back to per-leg straight lines if the request fails.
+  async function osrmRoute(points) {
+    const coords = points.map((p) => `${p.lng},${p.lat}`).join(';');
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coords}?overview=full&geometries=geojson`;
+    try {
+      const r = await osrmFetch(url);
+      if (!r.ok) throw new Error('osrm ' + r.status);
+      const j = await r.json();
+      const route = j.routes && j.routes[0];
+      if (!route || !route.geometry || !j.waypoints) throw new Error('no route');
+      const all = route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
+      const snaps = j.waypoints.map((w) => w.location);
+      const legs = [];
+      let start = 0;
+      for (let i = 1; i < points.length; i++) {
+        const [slng, slat] = snaps[i];
+        let end = -1;
+        for (let k = start + 1; k < all.length; k++) {
+          if (Math.abs(all[k].lng - slng) < 1e-9 && Math.abs(all[k].lat - slat) < 1e-9) { end = k; break; }
+        }
+        if (end < 0) throw new Error('waypoint split failed');
+        legs.push(legFromPts(all.slice(start, end + 1)));
+        start = end;
+      }
+      return legs;
+    } catch (e) {
+      const legs = [];
+      for (let i = 1; i < points.length; i++) legs.push(straightLeg(points[i - 1], points[i]));
+      return legs;
+    }
+  }
+  // All pairwise foot distances among points in ONE table request (null on failure).
+  async function osrmTable(points) {
+    const coords = points.map((p) => `${p.lng},${p.lat}`).join(';');
+    const url = `https://routing.openstreetmap.de/routed-foot/table/v1/foot/${coords}?annotations=distance`;
+    try {
+      const r = await osrmFetch(url);
+      if (!r.ok) return null;
+      const j = await r.json();
+      return Array.isArray(j.distances) ? j.distances : null;
+    } catch (e) {
+      return null;
     }
   }
 
@@ -222,17 +276,30 @@
       .sort((a, b) => a.prog - b.prog)
       .slice(0, 8);
     // Validate against the road network: keep a POI only if going via it
-    // adds at most 15% (or 150 m) over the direct road distance.
-    const directLeg = await osrmLeg(origin, target);
-    const directLen = directLeg.len;
+    // adds at most 15% (or 150 m) over the direct road distance. One table
+    // request gives every pairwise foot distance (origin, candidates, target).
+    const pts = [origin, ...candidates.map((c) => c.s), target];
+    const tbl = await osrmTable(pts);
     const kept = [];
-    let cur = origin, curLen = 0;
-    for (const c of candidates) {
-      if (kept.length >= 4) break;
-      const l1 = await osrmLeg(cur, c.s);
-      const l2 = await osrmLeg(c.s, target);
-      const via = curLen + l1.len + l2.len;
-      if (via <= directLen * 1.15 + 150) { kept.push(c.s.id); cur = c.s; curLen += l1.len; }
+    if (tbl) {
+      const directLen = tbl[0][pts.length - 1];
+      let curIdx = 0, curLen = 0;
+      for (let ci = 0; ci < candidates.length && kept.length < 4; ci++) {
+        const idx = ci + 1;
+        const via = curLen + tbl[curIdx][idx] + tbl[idx][pts.length - 1];
+        if (via <= directLen * 1.15 + 150) { kept.push(candidates[ci].s.id); curLen += tbl[curIdx][idx]; curIdx = idx; }
+      }
+    } else {
+      // Table unavailable: fall back to per-leg validation (slower, still correct)
+      const directLen = (await osrmLeg(origin, target)).len;
+      let cur = origin, curLen = 0;
+      for (const c of candidates) {
+        if (kept.length >= 4) break;
+        const l1 = await osrmLeg(cur, c.s);
+        const l2 = await osrmLeg(c.s, target);
+        const via = curLen + l1.len + l2.len;
+        if (via <= directLen * 1.15 + 150) { kept.push(c.s.id); cur = c.s; curLen += l1.len; }
+      }
     }
     const stops = [...kept, targetId];
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
@@ -253,12 +320,11 @@
       const at = byId[ids[brAfter]];
       venue = V.filter((v) => v.k === br).sort((a, b) => dist(at, a) - dist(at, b))[0] || null;
     }
-    const legs = [];
-    let cur = origin, len = 0, mins = 0;
-    for (const i of ids) {
-      const L = await osrmLeg(cur, byId[i]);
-      legs.push(L); len += L.len; mins += walkMin(L.len) + byId[i].m; cur = byId[i];
-    }
+    // One multi-waypoint request for the whole walk (was one request per leg,
+    // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
+    const legs = await osrmRoute([origin, ...ids.map((i) => byId[i])]);
+    let len = 0, mins = 0;
+    legs.forEach((L, i) => { len += L.len; mins += walkMin(L.len) + byId[ids[i]].m; });
     if (venue) mins += 30;
     const sf = ids.every((i) => byId[i].sf !== false);
     trail = {
