@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
-  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, GX = D.GX, LANGS = D.LANGS, STYLES = D.STYLES, LAYERS = D.LAYERS || [];
+  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, GX = D.GX, LANGS = D.LANGS, LAYERS = D.LAYERS || [];
   const M = window.AurumMap;
   const byId = M.byId;
   const $ = (id) => document.getElementById(id);
@@ -27,7 +27,7 @@
   ];
   window.AurumStore = {
     get lang() { return store.lang || 'en'; },
-    get style() { return store.style || 'modern'; },
+    get style() { return 'modern'; }, // single logo theme (switching removed, v105)
     get size() { return store.size || 'm'; },
     get ring() { return store.ring !== false; },
     // Popularity layers shown on the map: 1 Icons, 2 Favourites, 3 Hidden Bath
@@ -586,9 +586,8 @@
 
   // ---- Settings ----
   function applyPrefs() {
-    document.documentElement.dataset.style = store.style || 'modern';
+    document.documentElement.dataset.style = 'modern'; // single logo theme
     document.documentElement.style.setProperty('--fs', ({ s: '17px', m: '19px', l: '21.5px' })[store.size || 'm']);
-    $('styles').querySelectorAll('.sty').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.style || 'modern')));
     $('sizes').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.size || 'm')));
     $('lang').value = store.lang || 'en';
     $('ringOpt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ring !== false)));
@@ -597,8 +596,6 @@
     $('chattyOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.chatty || 'occasional')));
     window.AurumVoice?.setLang(store.lang || 'en');
   }
-  $('styles').innerHTML = STYLES.map((s) => `<button class="sty" data-id="${s.id}"><span class="sw" style="background:${s.c[0]}">${s.c.slice(1).map((c) => `<i style="background:${c}"></i>`).join('')}<span class="aa" style="font-family:${s.f}">Aa</span></span><span class="tx"><b>${s.n}</b><span>${s.d}</span></span></button>`).join('');
-  $('styles')?.addEventListener('click', (e) => { const b = e.target.closest('.sty'); if (!b) return; store.style = b.dataset.id; save(); applyPrefs(); M.drawRoute(); });
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
   $('sizes')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
   $('ringOpt').innerHTML = '<button data-id="on">Yes, call me</button><button data-id="off">No, just show it</button>';

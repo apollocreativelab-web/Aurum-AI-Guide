@@ -12,10 +12,9 @@
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
-html[data-style=modern]{--brand:#13414a;--accent:#1f8a96;--gold:#e0662f;--hf:Outfit,system-ui,sans-serif;--hw:600;--tint:#f2f0eb}
-html[data-style=georgian]{--brand:#3a5468;--accent:#6c9a96;--gold:#b0842e;--hf:'Cormorant Garamond',Georgia,serif;--hw:700;--tint:#f4eee2}
-html[data-style=roman]{--brand:#7a2c1b;--accent:#c0682a;--gold:#b48f28;--hf:Cinzel,Georgia,serif;--hw:600;--tint:#f5ebdf}
-html[data-style=victorian]{--brand:#1d3a2b;--accent:#7a1f38;--gold:#a5863a;--hf:'Playfair Display',Georgia,serif;--hw:700;--tint:#edf0e9}
+/* Single app theme sampled from the Bath City Guide logo: navy #172D50,
+   gold #C99C2F, cream #FAFAFA. Theme switching removed (Mac, v105). */
+html[data-style=modern]{--brand:#172D50;--accent:#C99C2F;--gold:#C99C2F;--hf:Outfit,system-ui,sans-serif;--hw:600;--tint:#f7f3e8}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{font-size:var(--fs);-webkit-text-size-adjust:100%}
