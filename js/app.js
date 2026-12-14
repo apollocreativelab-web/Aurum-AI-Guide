@@ -554,12 +554,8 @@
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
-  // ---- Layout: attribution sits above the walk pill when one is shown ----
+  // ---- Layout: keep the map sized to its container ----
   function layout() {
-    const pill = $('walkPill');
-    const shown = pill && !pill.hidden;
-    const attrib = $('attrib');
-    if (attrib) attrib.style.bottom = (shown ? 'calc(env(safe-area-inset-bottom) + 96px)' : 'calc(env(safe-area-inset-bottom) + 8px)');
     M.map.invalidateSize();
   }
   layout();
