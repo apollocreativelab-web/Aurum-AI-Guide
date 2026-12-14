@@ -309,9 +309,11 @@
 
   let gpsAccuracy = null;
   let gpsFixed = false;
+  let gpsHeading = null;
   function onGpsFix(pos) {
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     gpsAccuracy = pos.coords.accuracy;
+    if (pos.coords.heading != null && !isNaN(pos.coords.heading)) gpsHeading = pos.coords.heading;
     gpsFixed = true;
     moveMe();
     if (follow) map.panTo([me.lat, me.lng]);
@@ -402,6 +404,7 @@
     get me() { return me; },
     get gpsFixed() { return gpsFixed; },
     get gpsAccuracy() { return gpsAccuracy; },
+    get gpsHeading() { return gpsHeading; },
     get useGps() { return useGps; },
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },

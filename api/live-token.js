@@ -56,6 +56,12 @@ const LIVE_TOOLS = [{
       behavior: 'BLOCKING',
       description: 'Remove the current walk/route from the map. Use when the visitor asks to stop, cancel or clear the walk.',
       parameters: { type: 'OBJECT', properties: {} }
+    },
+    {
+      name: 'get_my_surroundings',
+      behavior: 'BLOCKING',
+      description: 'Get the visitor\'s LIVE position right now: GPS coordinates, accuracy, heading, the 6 nearest places with distance and direction, walk progress, and local time. REQUIRED before answering any "where am I", "what\'s this / that building", "what\'s near me", "how far", "which way" or "on my left/right" question — the position in the context was captured when the call started and goes stale as they walk. Call it first, then answer from its result.',
+      parameters: { type: 'OBJECT', properties: {} }
     }
   ]
 }];

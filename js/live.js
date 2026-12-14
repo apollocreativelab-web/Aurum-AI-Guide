@@ -250,6 +250,12 @@
         behavior: 'BLOCKING',
         description: 'Remove the current walk/route from the map. Use when the visitor asks to stop, cancel or clear the walk.',
         parameters: { type: 'OBJECT', properties: {} }
+      },
+      {
+        name: 'get_my_surroundings',
+        behavior: 'BLOCKING',
+        description: 'Get the visitor\'s LIVE position right now: GPS coordinates, accuracy, heading, the 6 nearest places with distance and direction, walk progress, and local time. REQUIRED before answering any "where am I", "what\'s this / that building", "what\'s near me", "how far", "which way" or "on my left/right" question — the position in the context was captured when the call started and goes stale as they walk. Call it first, then answer from its result.',
+        parameters: { type: 'OBJECT', properties: {} }
       }
     ]
   }];
@@ -263,6 +269,63 @@
       || all.find((s) => s.n.toLowerCase().replace(/^the /, '') === low.replace(/^the /, ''))
       || all.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || s.n.toLowerCase().includes(low))
       || null;
+  }
+
+  // Live surroundings for get_my_surroundings: fresh GPS (the context position
+  // is captured once at call start and goes stale while walking).
+  function bearingDeg(a, b) {
+    const r = Math.PI / 180;
+    const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  function compass8(deg) {
+    return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(deg / 45) % 8];
+  }
+  function surroundings() {
+    const M = window.AurumMap;
+    if (!M) return { ok: false, error: 'Map not ready.' };
+    try { M.refreshPosition?.(); } catch (e) {}
+    const me = M.me || { lat: 0, lng: 0 };
+    const heading = M.gpsHeading != null ? Math.round(M.gpsHeading) : null;
+    const nearest = (M.S || [])
+      .map((s) => ({ n: s.n, d: Math.round(M.dist(me, s)), brg: bearingDeg(me, s) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 6)
+      .map((x) => {
+        let rel = '';
+        if (heading != null) {
+          let diff = ((x.brg - heading + 540) % 360) - 180;
+          rel = Math.abs(diff) <= 45 ? ' ahead of you' : diff > 45 && diff <= 135 ? ' on your right' : diff < -45 && diff >= -135 ? ' on your left' : ' behind you';
+        }
+        return `${x.n} — ${x.d} m ${compass8(x.brg)}${rel}`;
+      });
+    let walkInfo = 'No walk selected.';
+    const t = M.trail;
+    if (t) {
+      const leg = M.walk?.leg ?? 0;
+      const total = t.stops.length;
+      const next = leg < total ? M.byId[t.stops[leg]] : null;
+      let toGo = null;
+      if (next) {
+        const curLeg = t.legs?.[leg];
+        toGo = curLeg ? Math.max(0, Math.round(curLeg.len - (M.walk?.d || 0))) : Math.round(M.dist(me, next));
+      }
+      walkInfo = `Walk "${t.title}": stop ${Math.min(leg + 1, total)} of ${total}` +
+        (next ? `, next stop ${next.n}${toGo != null ? `, about ${toGo} m to go` : ''}` : ', walk finished') +
+        (M.walk?.run ? ', currently walking' : ', paused');
+    }
+    return {
+      ok: true,
+      position: `${me.lat.toFixed(5)}, ${me.lng.toFixed(5)}`,
+      gpsFixed: !!M.gpsFixed,
+      accuracyM: M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : null,
+      headingDeg: heading,
+      headingCompass: heading != null ? compass8(heading) : null,
+      nearestPlaces: nearest,
+      walk: walkInfo,
+      localTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
   }
 
   async function executeTool(name, args) {
@@ -300,6 +363,9 @@
         M.stopWalk();
         try { UI?.status?.(); } catch (e) {}
         return { ok: true, cleared: true };
+      }
+      if (name === 'get_my_surroundings') {
+        return surroundings();
       }
       return { ok: false, error: 'Unknown tool' };
     } catch (e) {
