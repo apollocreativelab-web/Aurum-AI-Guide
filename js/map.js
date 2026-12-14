@@ -18,17 +18,47 @@
   function dist(a, b) { return haversine(a, b); }
 
   // ---- Leaflet map with plain muted basemap ----
-  // CARTO Positron raster tiles (plain light-grey streets/labels, proper CORS).
-  // The MapLibre GL bridge (leaflet-maplibre-gl) proved unreliable in some
-  // browsers (container collapses to height 0, blank basemap) with both
-  // OpenFreeMap and CARTO GL styles, so the basemap is a plain tile layer.
+  // CARTO Positron GL style via MapLibre bridge (plain light-grey streets/
+  // labels, keyless, proper CORS). NOTE: leaflet-maplibre-gl@0.1.3 collapses
+  // its container to height 0 with MapLibre v4 — styles.css forces
+  // .maplibregl-canvas-container/.maplibregl-canvas to 100% height.
+  // (CARTO raster light_all is now API-key gated; OpenFreeMap GL style also
+  // collapsed through the bridge and sends no CORS headers.)
   const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([51.3815, -2.3595], 15);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
-  const basemap = L.tileLayer('https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/about-carto/">CARTO</a>',
-    subdomains: 'abcd',
-    maxZoom: 20
-  }).addTo(map);
+  const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19
+  });
+  let glLayer = null;
+  let glFailed = false;
+  function failGl() {
+    if (glFailed) return;
+    glFailed = true;
+    try { if (glLayer && map.hasLayer(glLayer)) map.removeLayer(glLayer); } catch (e) {}
+    if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
+  }
+  function addGlLayer() {
+    if (!window.maplibregl || !L.maplibreGL) { osmTiles.addTo(map); return; }
+    try {
+      const _warn = console.warn.bind(console);
+      console.warn = (...a) => { if (!String(a[0] || '').includes('is not a number')) _warn(...a); };
+      glLayer = L.maplibreGL({
+        style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+        attributionControl: false
+      });
+      glLayer.on('error', failGl);
+      glLayer.addTo(map);
+      setTimeout(() => {
+        if (glFailed || !glLayer || !map.hasLayer(glLayer)) return;
+        const el = glLayer.getContainer?.();
+        if (!el?.querySelector?.('canvas')) failGl();
+      }, 8000);
+    } catch (e) {
+      failGl();
+    }
+  }
+  addGlLayer();
 
   const pinsLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
