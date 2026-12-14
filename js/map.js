@@ -119,11 +119,29 @@
     try { meCircle.setLatLng([me.lat, me.lng]); if (gpsAccuracy) meCircle.setRadius(Math.max(15, gpsAccuracy)); } catch (e) {}
   }
 
-  // ---- OSRM foot routing (free, no key) with straight-line fallback ----
+  // ---- OSRM foot routing via FOSSGIS (free, no key) with straight-line fallback ----
+  // NOTE: router.project-osrm.org ignores the profile in the URL and always
+  // serves its CAR profile (one-way streets apply) — verified Bath Spa ->
+  // Roman Baths: 798 m by car vs 440 m on foot. FOSSGIS routed-foot is a real
+  // pedestrian profile; its usage policy allows max 1 request/second, so
+  // legs are serialised through a queue with a 1.1 s gap between requests.
+  let osrmChain = Promise.resolve();
+  let osrmLast = 0;
+  function osrmFetch(url) {
+    const run = async () => {
+      const wait = Math.max(0, osrmLast + 1100 - Date.now());
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      osrmLast = Date.now();
+      return fetch(url);
+    };
+    const p = osrmChain.then(run, run);
+    osrmChain = p.then(() => {}, () => {});
+    return p;
+  }
   async function osrmLeg(from, to) {
-    const url = `https://router.project-osrm.org/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
     try {
-      const r = await fetch(url);
+      const r = await osrmFetch(url);
       if (!r.ok) throw new Error('osrm ' + r.status);
       const j = await r.json();
       const route = j.routes && j.routes[0];
