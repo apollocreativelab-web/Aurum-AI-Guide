@@ -46,11 +46,25 @@
       });
       glLayer.on('error', failGl);
       glLayer.addTo(map);
-      // Fall back only if no canvas appears (blocked/offline) — give tiles time to load
+      // Fall back if no canvas appears, or if the canvas stays blank (style
+      // failed silently — "null is not a number" warnings, grey background).
       setTimeout(() => {
         if (glFailed || !glLayer || !map.hasLayer(glLayer)) return;
         const el = glLayer.getContainer?.();
-        if (!el?.querySelector?.('canvas')) failGl();
+        if (!el?.querySelector?.('canvas')) { failGl(); return; }
+        try {
+          const c = el.querySelector('canvas');
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+          const w = Math.min(c.width || 0, 64), h = Math.min(c.height || 0, 64);
+          if (!w || !h) return;
+          const px = ctx.getImageData(0, 0, w, h).data;
+          let varied = false;
+          for (let i = 0; i < px.length; i += 16) {
+            if (px[i] !== px[0] || px[i + 1] !== px[1] || px[i + 2] !== px[2]) { varied = true; break; }
+          }
+          if (!varied) failGl();
+        } catch (e) { /* cross-origin canvas: leave GL layer as-is */ }
       }, 8000);
     } catch (e) {
       failGl();
