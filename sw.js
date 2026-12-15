@@ -13,6 +13,16 @@ const SHELL = [
   '/styles.css?v=112',
   '/manifest.webmanifest',
   '/vendor/genai.js?v=112',
+  '/vendor/leaflet/leaflet.js?v=112',
+  '/vendor/leaflet/leaflet.css?v=112',
+  '/vendor/leaflet/images/layers.png',
+  '/vendor/leaflet/images/layers-2x.png',
+  '/vendor/leaflet/images/marker-icon.png',
+  '/vendor/leaflet/images/marker-icon-2x.png',
+  '/vendor/leaflet/images/marker-shadow.png',
+  '/vendor/maplibre-gl.js?v=112',
+  '/vendor/maplibre-gl.css?v=112',
+  '/vendor/leaflet-maplibre-gl.js?v=112',
   '/js/data.js?v=112',
   '/js/telemetry.js?v=112',
   '/js/facts.js?v=112',
@@ -54,14 +64,9 @@ const PHOTOS = [
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg/960px-Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG/960px-Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
 ];
-// CDN libraries the shell depends on ? best-effort precache, runtime SWR after.
-const CDN = [
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css',
-  'https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js',
-  'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js'
-];
+// CDN libraries the shell depends on — best-effort precache, runtime SWR after.
+// (Leaflet, MapLibre and the bridge are now vendored under /vendor.)
+const CDN = [];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
