@@ -586,6 +586,18 @@
           },
           required: ['theme']
         }
+      },
+      {
+        name: 'open_in_maps',
+        behavior: 'BLOCKING',
+        description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: { type: 'STRING', description: 'What to search for, e.g. "leisure centre", "Boots pharmacy", "Royal Hotel"' }
+          },
+          required: ['query']
+        }
       }
     ]
   }];
@@ -696,9 +708,21 @@
       }
       if (name === 'open_place') {
         const s = findPlaceByName(args.place);
-        if (!s) return { ok: false, error: 'Place not recognised.' };
-        UI?.openStop?.(s, false);
-        return { ok: true, opened: s.n };
+        if (s) { UI?.openStop?.(s, false); return { ok: true, opened: s.n }; }
+        // Also open VENUE cards (cafés, restaurants) — links to reviews online.
+        const Vv = window.AurumVenues;
+        const low = String(args.place || '').toLowerCase().trim();
+        const v = Vv?.ready?.() ? Vv.all().find((x) => x.n.toLowerCase() === low)
+          || Vv.all().find((x) => x.n.toLowerCase().includes(low) || low.includes(x.n.toLowerCase())) : null;
+        if (v) { UI?.openVenue?.(v, false); return { ok: true, opened: v.n, venue: true }; }
+        return { ok: false, error: 'Place not recognised.' };
+      }
+      if (name === 'open_in_maps') {
+        const q = String(args.query || '').trim();
+        if (!q) return { ok: false, error: 'No place given.' };
+        const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q + ' Bath');
+        try { window.open(url, '_blank', 'noopener'); } catch (e) {}
+        return { ok: true, openedInMaps: q, url };
       }
       if (name === 'clear_walk') {
         M.stopWalk();
@@ -738,13 +762,19 @@
         if (band) { const b = pool.filter((v) => (v.band || '££') === band); if (b.length) pool = b; }
         if (args.good_for) pool = pool.filter((v) => (v.goodFor || []).includes(String(args.good_for).toLowerCase()));
         if (args.open_now) pool = pool.filter((v) => Vv.openNow(v) !== false);
-        const ranked = pool.map((v) => ({ v, d: M.dist(anchor, v) }))
-          .sort((a, b) => (a.v.partner === b.v.partner ? a.d - b.d : a.v.partner ? -1 : 1))
+        // Open now ranks above hours not known; closed ranks last.
+        const openRank = (v) => { const o = Vv.openNow(v); return o === true ? 0 : o === null ? 1 : 2; };
+        const ranked = pool.map((v) => ({ v, d: M.dist(anchor, v), or: openRank(v) }))
+          .sort((a, b) => (a.or - b.or) || (a.v.partner === b.v.partner ? a.d - b.d : a.v.partner ? -1 : 1))
           .slice(0, 3);
+        // Minutes at 60 m/min x 1.3 for straight-line distances, said as "about".
+        const mins = (d) => Math.max(1, Math.round((d * 1.3) / 60));
+        const nearestMin = ranked.length ? mins(ranked[0].d) : 0;
+        const farNote = nearestMin > 12 ? ' These are the nearest in Hannah\'s list of central Bath places. There may be closer places not in the list. Say so.' : '';
         return {
           ok: true,
-          venues: ranked.map(({ v, d }) => `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, ${Math.max(1, Math.round(M.walkMin(d)))} min walk): ${v.d} Hours: ${Vv.hoursText(v)}`),
-          note: ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.'
+          venues: ranked.map(({ v, d }) => `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, about ${mins(d)} min walk): ${v.d} Hours: ${Vv.hoursText(v)}`),
+          note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + farNote
         };
       }
       if (name === 'set_theme') {

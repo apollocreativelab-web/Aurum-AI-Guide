@@ -221,7 +221,11 @@
       scored.push({ g, s, d });
     }
     scored.sort((a, b) => b.s - a.s || (a.d ?? 1e9) - (b.d ?? 1e9));
-    return scored.slice(0, limit).map((c) => ({ ...c.g, distM: c.d != null ? Math.round(c.d) : null }));
+    // Minimum match score: a single weak word match (e.g. "centre" in
+    // "leisure centre") must not return unrelated facts. Return nothing
+    // rather than unrelated facts.
+    const minScore = qToks.length >= 2 ? 3 : 2;
+    return scored.filter((c) => c.s >= minScore).slice(0, limit).map((c) => ({ ...c.g, distM: c.d != null ? Math.round(c.d) : null }));
   }
 
   function markTold(id) { if (id) told.add(id); }

@@ -103,6 +103,18 @@ const LIVE_TOOLS = [{
         },
         required: ['theme']
       }
+    },
+    {
+      name: 'open_in_maps',
+      behavior: 'BLOCKING',
+      description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          query: { type: 'STRING', description: 'What to search for, e.g. "leisure centre", "Boots pharmacy", "Royal Hotel"' }
+        },
+        required: ['query']
+      }
     }
   ]
 }];
