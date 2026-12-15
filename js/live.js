@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=117')
+      sdkPromise = import('/vendor/genai.js?v=118')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -776,9 +776,14 @@
         // Minutes at 60 m/min x 1.3 for straight-line distances, said as "about".
         const mins = (d) => Math.max(1, Math.round((d * 1.3) / 60));
         const nearestMin = ranked.length ? mins(ranked[0].d) : 0;
-        const farNote = nearestMin > 12 ? ' These are the nearest in Hannah\'s list of central Bath places. There may be closer places not in the list. Say so.' : '';
+        const far = nearestMin > 12;
+        const farNote = far
+          ? ` IMPORTANT: the nearest place in Hannah's list is about ${nearestMin} minutes away — too far to walk for food. Do NOT list or recommend these venues as if they were nearby. Say plainly that Hannah's list only covers central Bath and there is nothing close to the visitor's current position in it, then offer to open a maps search for food nearby (call open_in_maps with "restaurants near me" or the kind asked for).`
+          : '';
         return {
           ok: true,
+          far,
+          nearestMin,
           venues: ranked.map(({ v, d }) => `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, about ${mins(d)} min walk): ${v.d} Hours: ${Vv.hoursText(v)}`),
           note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + farNote
         };
