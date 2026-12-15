@@ -359,6 +359,10 @@ window.AurumVersion = '112';
     return { title: tags.length ? `${T[tags[0]]} walk` : 'Bath highlights', intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand };
   }
 
+  function isOffline() {
+    return !navigator.onLine || net.lastPingFailed === true;
+  }
+
   async function build(q, fromMenu) {
     q = q.trim();
     const qEl = fromMenu ? $('qMenu') : $('q');
@@ -368,28 +372,37 @@ window.AurumVersion = '112';
     if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Planning your walk…'; }
     if (msgEl) msgEl.textContent = '';
     let r = null;
-    let offlineBuilt = false;
-    try {
-      if (!navigator.onLine) throw new Error('offline');
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
-      const res = await fetch('/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en', context: context() }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (res.ok) {
-        const j = await res.json();
-        if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
-          r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
+    let fallbackKind = null; // 'offline' | 'unreachable'
+    const offlineNow = isOffline();
+    if (offlineNow) {
+      fallbackKind = 'offline';
+    } else {
+      let slowTimer = null;
+      try {
+        const ctrl = new AbortController();
+        // Server can legitimately take ~24s (Lite 12s + Flash 12s fallback).
+        const timer = setTimeout(() => ctrl.abort(), 25000);
+        slowTimer = setTimeout(() => { if (btnEl) btnEl.textContent = 'Still planning…'; }, 8000);
+        const res = await fetch('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en', context: context() }),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const j = await res.json();
+          if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
+            r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
+          }
         }
-      }
-    } catch (e) { offlineBuilt = true; }
-    if (!r) { r = local(q); offlineBuilt = true; }
+      } catch (e) { fallbackKind = 'unreachable'; }
+      finally { clearTimeout(slowTimer); }
+    }
+    if (!r) { r = local(q); if (!fallbackKind) fallbackKind = 'unreachable'; }
     r.fixed = 0;
     await M.applyTrail(r);
-    if (offlineBuilt) r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
+    if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
+    else if (fallbackKind === 'unreachable') r.intro = "I couldn't reach my planner, so here's a simpler walk. " + (r.intro || '');
     if (msgEl) msgEl.textContent = r.intro || 'Your walk is ready. Press Start when you are.';
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create my walk'; }
     if (fromMenu) closeModal('menu');
@@ -582,14 +595,19 @@ window.AurumVersion = '112';
     try { window.AurumTelemetry?.log('chat', { phase: 'sent' }, { message: q }); } catch (e) {}
     const idx = pushMsg('g', '…');
     let text = '';
+    let streamed = '';
+    let dropped = false;
     try {
       if (!navigator.onLine) throw new Error('offline');
       const ctx = await freshContext();
       // Streamed chat (session 08 item 9): first words in ~1s on slow 4G.
       // Falls back to the plain JSON reply if streaming is unavailable.
-      // 10s cap: on weak signal fall back to local answers instead of hanging.
+      // 10s cap for headers, then an 8s idle timeout between chunks.
       const ctrl = new AbortController();
+      let idleTimer = null;
+      const armIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { dropped = true; ctrl.abort(); }, 8000); };
       const timer = setTimeout(() => ctrl.abort(), 10000);
+      armIdle();
       const r = await fetch('/api/chat?stream=1', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) }),
@@ -599,24 +617,28 @@ window.AurumVersion = '112';
       if (r.ok && r.body && (r.headers.get('content-type') || '').includes('text/event-stream')) {
         const reader = r.body.getReader();
         const dec = new TextDecoder();
-        let buf = '', streamed = '', final = null;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let nl;
-          while ((nl = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, nl).trim();
-            buf = buf.slice(nl + 1);
-            if (!line.startsWith('data:')) continue;
-            try {
-              const j = JSON.parse(line.slice(5).trim());
-              if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
-              if (j.done) final = j;
-              if (j.error) throw new Error(j.error);
-            } catch (e) { if (j?.error) throw e; }
+        let buf = '', final = null;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            armIdle();
+            buf += dec.decode(value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, nl).trim();
+              buf = buf.slice(nl + 1);
+              if (!line.startsWith('data:')) continue;
+              try {
+                const j = JSON.parse(line.slice(5).trim());
+                if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
+                if (j.done) final = j;
+                if (j.error) throw new Error(j.error);
+              } catch (e) { if (j?.error) throw e; }
+            }
           }
-        }
+        } catch (e) { if (!dropped) throw e; }
+        clearTimeout(idleTimer);
         if (final) {
           text = final.text || streamed;
           if (final.guide_to && noWalkRunning()) {
@@ -632,8 +654,11 @@ window.AurumVersion = '112';
           if (g) text = g;
         } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
       }
+      clearTimeout(idleTimer);
     } catch (e) {}
-    if (!text) {
+    if (dropped && streamed) {
+      text = streamed + ' (connection dropped — ask again when you have signal)';
+    } else if (!text) {
       const g = await guideRequest(q);
       text = g || offline(q);
       try { window.AurumTelemetry?.log('milestone', { name: 'offline-fallback' }); } catch (e) {}
@@ -767,7 +792,7 @@ window.AurumVersion = '112';
   // Tiny no-store ping every 30s while a walk runs (never during a call).
   // Probes are logged locally via AurumTelemetry (js/telemetry.js); nothing
   // is uploaded. Prefetch pauses during calls so voice gets the link.
-  const net = { lastRttMs: null, good: false, samples: [] };
+  const net = { lastRttMs: null, good: false, lastPingFailed: false, samples: [] };
   window.AurumNet = net;
 
   // Wrap fetch once for telemetry: category, duration, status, outcome.
@@ -840,13 +865,14 @@ window.AurumVersion = '112';
       const ms = Date.now() - t0;
       if (!r.ok) throw new Error('ping ' + r.status);
       net.lastRttMs = ms;
+      net.lastPingFailed = false;
       net.good = ms < 150;
       net.samples.push({ ms, at: Date.now(), lat: M.me.lat, lng: M.me.lng });
       if (net.samples.length > 120) net.samples.shift();
       console.log(`[net] ping ${ms}ms ${net.good ? '(good)' : ''}`);
       if (net.good) prefetchAhead();
     } catch (e) {
-      net.lastRttMs = null; net.good = false;
+      net.lastRttMs = null; net.good = false; net.lastPingFailed = true;
       console.log('[net] ping failed');
     }
   }

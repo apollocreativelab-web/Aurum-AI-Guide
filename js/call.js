@@ -197,7 +197,7 @@
     try {
       if (!navigator.onLine) return s.s;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
+      const timer = setTimeout(() => ctrl.abort(), 25000);
       const r = await fetch('/api/translate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: s.s, lang: lg, name: s.n }),
@@ -385,10 +385,14 @@
       const summary = `Theme: ${done.theme}. Length: ${done.length}. Mobility: ${done.mobility}. Children: ${done.children}.`;
       window.AurumLive.sendClientContent(`Thank the visitor and say you are putting their walk together now, starting from where they are. Their choices: ${summary}.`);
       try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 25000);
         const r = await fetch('/api/chat', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode: 'build', message: summary, lang: lang(), context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context() })
+          body: JSON.stringify({ mode: 'build', message: summary, lang: lang(), context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context() }),
+          signal: ctrl.signal
         });
+        clearTimeout(timer);
         if (r.ok) {
           const j = await r.json();
           if (j.set_walk?.stops?.length) {
@@ -414,7 +418,7 @@
       try {
         if (!navigator.onLine) throw new Error('offline');
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 10000);
+        const timer = setTimeout(() => ctrl.abort(), 25000);
         const r = await fetch('/api/chat', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -442,7 +446,7 @@
     try {
       if (!navigator.onLine) throw new Error('offline');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
+      const timer = setTimeout(() => ctrl.abort(), 25000);
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -744,7 +748,7 @@
     try {
       if (!navigator.onLine) throw new Error('offline');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
+      const timer = setTimeout(() => ctrl.abort(), 25000);
       const ctx = window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context();
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
