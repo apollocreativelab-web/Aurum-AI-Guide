@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=116')
+      sdkPromise = import('/vendor/genai.js?v=117')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -409,7 +409,9 @@
       return;
     }
     if (vadActive) {
-      if (now - vadLastSpeechAt < 600) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+      // 1.5 s hangover: a natural pause mid-sentence ("Are any of these …
+      // places open?") must not end the turn and cut the visitor off.
+      if (now - vadLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
       vadActive = false;
       if (vadStreamOpen && session && connected) {
         try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
@@ -908,7 +910,7 @@
           sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
           contextWindowCompression: { slidingWindow: {} },
           realtimeInputConfig: {
-            automaticActivityDetection: { silenceDurationMs: 500, prefixPaddingMs: 200 }
+            automaticActivityDetection: { silenceDurationMs: 1000, prefixPaddingMs: 300 }
           }
         },
         callbacks: {
