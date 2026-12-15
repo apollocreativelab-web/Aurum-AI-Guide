@@ -4,11 +4,21 @@
   const D = window.AURUM_DATA;
   const S = D.S, V = D.V, START = D.START;
   const byId = Object.fromEntries(S.map((s) => [s.id, s]));
+  // Old ids from merged duplicates still resolve (saved walks, presets, AI replies).
+  const ALIAS = {
+    bathspa: 'roman', beehive: 'assembly', bathwick2: 'sydney', widcombe2: 'widcombe', camdenplace: 'camden',
+    bathmarket: 'greenpark', riverside: 'avon', combedownv: 'combedown', smallcombe2: 'smallcombe', avonst2: 'avonst',
+    clavel2: 'clavel', avonvalley: 'dundas', dundas2: 'dundas', limpleystoke: 'limpley', limpleyview: 'limpley',
+    limpley2: 'limpley', limpley3: 'limpley', limpleyview2: 'limpley', lambridge2: 'lambridge', bathwickmill2: 'bathwickmill',
+    bathuni2: 'bathuni', clavel3: 'american', quietst: 'bargates'
+  };
+  for (const [a, t] of Object.entries(ALIAS)) if (byId[t]) byId[a] = byId[t];
+  const normId = (i) => ALIAS[i] || i;
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : m + ' min');
   const km = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m');
-  const walkMin = (m) => m / 75; // ~4.5 km/h gentle pace for older visitors
+  const walkMin = (m) => m / 60; // 3.6 km/h gentle pace for older visitors
 
   function haversine(a, b) {
     const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r;
@@ -263,7 +273,7 @@
   // hear about. If a leg (from the visitor's position to the first stop, or
   // between stops) is longer than 500 m, insert the best nearby POI from any
   // layer as an extra stop so Aurum can talk about it on the way.
-  function fillGaps(ids, origin) {
+  function fillGaps(ids, origin, opts) {
     const out = [];
     let cur = origin;
     const used = new Set(ids);
@@ -274,6 +284,8 @@
         let best = null, bestScore = Infinity;
         for (const s of S) {
           if (used.has(s.id)) continue;
+          if (opts?.gentle && s.steep) continue;
+          if (!opts?.allowEdge && s.zone === 'edge') continue;
           const d1 = dist(cur, s), d2 = dist(s, byId[id]);
           if (d1 + d2 > dist(cur, byId[id]) * 1.12 + 60) continue; // too far off-route
           const score = (d1 + d2) + (s.layer || 2) * 60;
@@ -297,7 +309,7 @@
     const origin = walkStart();
     const total = dist(origin, target);
     // Candidates near the straight line, ordered by progress along it.
-    const candidates = S.filter((s) => s.id !== targetId)
+    const candidates = S.filter((s) => s.id !== targetId && s.zone !== 'edge')
       .map((s) => {
         const d1 = dist(origin, s), d2 = dist(s, target);
         const prog = total > 0 ? (d1 * d1 + total * total - d2 * d2) / (2 * total * total) : 0;
@@ -330,13 +342,25 @@
   }
 
   async function applyTrail(t, quiet) {
-    let ids = [...new Set((t.stops || []).filter((i) => byId[i]))];
+    let ids = [...new Set((t.stops || []).map(normId).filter((i) => byId[i]))];
     if (!ids.length) return false;
     const origin = walkStart(); // visitor's current location
-    if (!t.fixed) ids = nnOrder(ids, origin);
+    const allowEdge = !!t.allowEdge || dist(origin, BATH_ABBEY) > 1500;
+    const gentle = !!t.gentle;
+    if (!t.fixed) {
+      ids = ids.filter((i) => (allowEdge || byId[i].zone !== 'edge') && !(gentle && byId[i].steep));
+      if (!ids.length) return false;
+      ids = nnOrder(ids, origin);
+    }
+    // Fixed presets: if the visitor is clearly nearer the LAST stop than the
+    // first, walk the preset in reverse (never reverse guideTo routes).
+    if (t.fixed && t.preset && ids.length > 1) {
+      const dFirst = dist(origin, byId[ids[0]]), dLast = dist(origin, byId[ids[ids.length - 1]]);
+      if (dLast + 150 < dFirst) ids = ids.slice().reverse();
+    }
     // Fixed routes (direct guidance to one place) keep their exact stops —
     // no extra fillers, the visitor asked for the direct way there.
-    if (!t.fixed) ids = fillGaps(ids, origin); // insert guidance POIs on long empty legs
+    if (!t.fixed) ids = fillGaps(ids, origin, { gentle, allowEdge }); // insert guidance POIs on long empty legs
     // Break: {kind, band} — legacy br strings map to kinds; band defaults ££.
     const brKind = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
     const brBand = t.brBand || '££';
@@ -366,13 +390,14 @@
     // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
     const legs = await osrmRoute([origin, ...ids.map((i) => byId[i])]);
     let len = 0, mins = 0;
-    legs.forEach((L, i) => { len += L.len; mins += walkMin(L.len) + byId[ids[i]].m; });
+    legs.forEach((L, i) => { len += L.len; mins += walkMin(L.len) * (byId[ids[i]].steep ? 1.25 : 1) + byId[ids[i]].m; });
     if (venue) mins += 30;
     const sf = ids.every((i) => byId[i].sf !== false);
+    const steep = ids.some((i) => byId[i].steep);
     trail = {
       title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, legs, len,
-      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a, origin,
-      fixed: !!t.fixed, preview: isPreview(), approx: !!legs.approx
+      mins: Math.max(15, Math.round(mins / 5) * 5), sf, steep, a: t.a || byId[ids[0]].a, origin,
+      fixed: !!t.fixed, preset: !!t.preset, preview: isPreview(), approx: !!legs.approx
     };
     walk = { leg: 0, d: 0, run: false, last: 0 };
     skipped = new Set();
@@ -421,7 +446,7 @@
       if (!trail) { localStorage.removeItem('aurum-walk'); return; }
       localStorage.setItem('aurum-walk', JSON.stringify({
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
-        brAfter: trail.brAfter, fixed: trail.fixed ? 1 : 0, leg: walk.leg, run: walk.run,
+        brAfter: trail.brAfter, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
         skipped: [...skipped], savedAt: Date.now()
       }));
     } catch (e) {}
@@ -437,10 +462,10 @@
   async function restoreWalk() {
     const w = loadSavedWalk();
     if (!w) return false;
-    const ids = w.stops.filter((i) => byId[i]);
+    const ids = w.stops.map(normId).filter((i) => byId[i]);
     if (!ids.length) return false;
     const ok = await applyTrail({
-      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0,
+      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0, preset: w.preset ? 1 : 0,
       brKind: w.venueId ? 'lunch' : null, venueId: w.venueId, brAfter: w.brAfter
     }, true);
     if (!ok || !trail) return false;
@@ -480,7 +505,7 @@
     if (!remaining.length) return false;
     const wasRun = walk.run;
     const ok = await applyTrail({
-      title: trail.title, stops: remaining, fixed: trail.fixed ? 1 : 0,
+      title: trail.title, stops: remaining, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0,
       brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
       brBand: trail.venue?.band || '££'
     }, true);
@@ -511,7 +536,7 @@
     const newRest = [...rest.slice(0, bestPos), id, ...rest.slice(bestPos)];
     const wasRun = walk.run;
     const ok = await applyTrail({
-      title: trail.title, stops: [...done, ...newRest], fixed: 1,
+      title: trail.title, stops: [...done, ...newRest], fixed: 1, preset: trail.preset ? 1 : 0,
       brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
       brBand: trail.venue?.band || '££'
     }, true);
@@ -689,7 +714,7 @@
 
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, dist, fmt, km, walkMin, esc,
+    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId,
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },
     get walk() { return walk; },

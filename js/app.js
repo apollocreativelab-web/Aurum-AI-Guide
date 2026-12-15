@@ -356,13 +356,18 @@ window.AurumVersion = '118';
 
   // ---- Walk builder (AI via /api/chat, offline keyword fallback) ----
   const KW = [[/roman|ancient|medieval|abbey|church|history|historic/, 'history'], [/georgian|crescent|regency/, 'georgian'], [/architect|building/, 'architecture'], [/austen|jane|book|novel|literat/, 'austen'], [/park|garden|green|outdoor|picnic/, 'outdoor'], [/kid|child|family/, 'family'], [/science|star|space|astronom|planet/, 'science'], [/shop|indie|independent|market|vintage|maker/, 'shops'], [/spa|relax|chill|swim|slow/, 'relax'], [/theatre|museum|gallery|art|culture/, 'culture'], [/rain|indoor|wet/, 'indoor']];
-  function local(q) {
+  function parseBudget(q) {
     q = q.toLowerCase(); let mins = 90;
     const h = q.match(/(\d+(?:\.\d+)?)\s*(?:h\b|hr|hour)/), m = q.match(/(\d+)\s*min/);
     if (h) mins = parseFloat(h[1]) * 60; else if (m) mins = +m[1];
     else if (/half.?day/.test(q)) mins = 210; else if (/two hours/.test(q)) mins = 120;
     else if (/three hours/.test(q)) mins = 180; else if (/an hour|one hour/.test(q)) mins = 60;
-    const sf = /pushchair|buggy|pram|wheelchair|step.?free|accessib|mobility|walking stick/.test(q);
+    else if (/whole day|all day|full day/.test(q)) mins = 240;
+    return Math.min(240, Math.max(30, Math.round(mins)));
+  }
+  function local(q) {
+    q = q.toLowerCase(); const mins = parseBudget(q);
+    const sf = /pushchair|buggy|pram|wheelchair|step.?free|accessib|mobility|walking stick|gentle|easy/.test(q);
     const tags = KW.filter(([r]) => r.test(q)).map(([, t]) => t);
     // Break parsing: "cheap lunch", "nice dinner", "afternoon tea", "coffee stop", "end with wine" -> {kind, band}
     const brBand = /cheap|budget|inexpensive/.test(q) ? '£' : /fancy|posh|expensive|special occasion|fine dining/.test(q) ? '£££' : '££';
@@ -370,11 +375,16 @@ window.AurumVersion = '118';
       : /dinner|evening meal|supper|wine|pub|beer|cocktail|cider/.test(q) ? 'dinner'
       : /lunch|eat|food|brunch|hungry|sandwich/.test(q) ? 'lunch' : null;
     const br = brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : null;
-    const pool = S.filter((s) => !(sf && s.sf === false)).map((s) => ({ s, sc: s.t.filter((t) => tags.includes(t)).length }));
+    const allowEdge = /long|active|hike|hill|edge|far|out of town|whole day|half.?day/.test(q);
+    const pool = S.filter((s) => !(sf && s.sf === false) && !(sf && s.steep) && (allowEdge || s.zone !== 'edge'))
+      .map((s) => ({ s, sc: s.t.filter((t) => tags.includes(t)).length }));
     pool.sort((a, b) => b.sc - a.sc || a.s.p - b.s.p);
     const n = Math.max(3, Math.min(8, Math.round((mins - (br ? 30 : 0)) / 17)));
-    const T = { history: 'History', georgian: 'Georgian', architecture: 'Architecture', austen: 'Austen', outdoor: 'Green', family: 'Family', science: 'Science', shops: 'Shopping', relax: 'Relaxed', culture: 'Culture', indoor: 'Rainy day' };
-    return { title: tags.length ? `${T[tags[0]]} walk` : 'Bath highlights', intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand };
+    const T = { history: 'History', georgian: 'Georgian', architecture: 'Architecture', austen: 'Austen', outdoor: 'Parks', family: 'Family', science: 'Science', shops: 'Shopping', relax: 'Relaxed', culture: 'Culture', indoor: 'Rainy day' };
+    const title = tags.includes('science') && tags.includes('outdoor') ? 'Science & parks walk'
+      : tags.includes('indoor') ? 'Rainy day walk'
+      : tags.length ? `${T[tags[0]]} walk` : 'Bath highlights';
+    return { title, intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand, gentle: sf, allowEdge, budgetMin: mins };
   }
 
   function isOffline() {
@@ -410,7 +420,7 @@ window.AurumVersion = '118';
         if (res.ok) {
           const j = await res.json();
           if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
-            r = { title: j.set_walk.title || 'Your walk', intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
+            r = { title: j.set_walk.title || 'Your walk', intro: j.text || '', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', budgetMin: j.set_walk.budget_minutes || undefined };
           }
         }
       } catch (e) { fallbackKind = 'unreachable'; }
@@ -418,6 +428,8 @@ window.AurumVersion = '118';
     }
     if (!r) { r = local(q); if (!fallbackKind) fallbackKind = 'unreachable'; }
     r.fixed = 0;
+    r.gentle = r.gentle || /pushchair|buggy|pram|wheelchair|step.?free|accessib|mobility|walking stick|gentle/.test(q.toLowerCase());
+    r.budgetMin = r.budgetMin || parseBudget(q);
     await M.applyTrail(r);
     if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
     else if (fallbackKind === 'unreachable') r.intro = "I couldn't reach my planner, so here's a simpler walk. " + (r.intro || '');
@@ -434,7 +446,8 @@ window.AurumVersion = '118';
     const artHtml = first && first.img
       ? `<img src="${esc(first.img)}" alt="${esc(first.n)}" loading="lazy" data-fallback="${esc(p.a)}">`
       : art(p.a);
-    return `<button class="walk" data-t="${esc(p.title)}"><span class="art">${artHtml}</span><span class="tx"><b>${esc(p.title)}</b><span>${esc(p.d)} · ${p.stops.length} stops</span></span></button>`;
+    const meta = p.mins ? `${fmt(p.mins)} · ${km(p.km)} · ${p.stops.length} stops` : `${esc(p.d)} · ${p.stops.length} stops`;
+    return `<button class="walk" data-t="${esc(p.title)}"><span class="art">${artHtml}</span><span class="tx"><b>${esc(p.title)}</b><span>${meta}</span></span></button>`;
   }).join('');
   // Photo failed to load on a walk card -> swap in the themed illustration
   document.querySelectorAll('.walk .art img[data-fallback]').forEach((img) => {
@@ -442,7 +455,8 @@ window.AurumVersion = '118';
   });
   if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
-    await M.applyTrail(PRE.find((p) => p.title === title));
+    const p = PRE.find((x) => x.title === title);
+    if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1 });
     closeModal('menu');
   }
   $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
@@ -457,7 +471,8 @@ window.AurumVersion = '118';
   $('pillInfo')?.addEventListener('click', () => {
     const t = M.trail; if (!t) return;
     $('wiTitle').textContent = t.title;
-    $('wiMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${t.sf ? `<span>${IC.acc}Step-free at street level</span>` : ''}`;
+    const levelBadge = t.steep ? `<span>${IC.acc}Includes a steep climb</span>` : (t.sf ? `<span>${IC.acc}Mostly level route</span>` : '');
+    $('wiMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${levelBadge}`;
     let h = '';
     t.stops.forEach((id, i) => {
       const s = byId[id];
@@ -510,7 +525,7 @@ window.AurumVersion = '118';
   $('clearMemory')?.addEventListener('click', clearMemory);
   function nearestPlaces() {
     const here = M.me;
-    const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4)
+    const ls = S.filter((s) => s.zone !== 'edge' || M.dist(here, s) < 1500).map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4)
       .map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ');
     const vs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).map((v) => ({ n: v.n, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 2)
       .map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
@@ -519,7 +534,7 @@ window.AurumVersion = '118';
   function updateLocLabel() {
     const el = $('locLabel'); if (!el) return;
     if (!M.gpsFixed) { el.textContent = '📍 Locating you… (allow Location for accurate answers)'; return; }
-    const near = S.map((s) => ({ n: s.n, d: M.dist(M.me, s) })).sort((a, b) => a.d - b.d);
+    const near = S.filter((s) => s.zone !== 'edge' || M.dist(M.me, s) < 1500).map((s) => ({ n: s.n, d: M.dist(M.me, s) })).sort((a, b) => a.d - b.d);
     const acc = M.gpsAccuracy != null ? ` · GPS ±${Math.round(M.gpsAccuracy)} m` : '';
     if (near[0] && near[0].d <= 500) {
       el.textContent = `📍 You are near: ${near.slice(0, 3).map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ')}${acc}`;
@@ -568,6 +583,8 @@ window.AurumVersion = '118';
     const low = q.toLowerCase();
     return S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
   }
+  // Old merged ids still resolve in saved walks / AI replies.
+  const normId = (i) => M.normId ? M.normId(i) : i;
   function noWalkRunning() {
     return !M.trail || (!M.walk.run && M.walk.leg === 0 && M.walk.d === 0);
   }
@@ -663,7 +680,7 @@ window.AurumVersion = '118';
           if (final.guide_to && noWalkRunning()) {
             const g = await guideRequest('take me to ' + final.guide_to);
             if (g) text = g;
-          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops, br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
+          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops.map(normId), br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
         } else if (streamed) text = streamed;
       } else if (r.ok) {
         const j = await r.json();
@@ -671,7 +688,7 @@ window.AurumVersion = '118';
         if (j.guide_to && noWalkRunning()) {
           const g = await guideRequest('take me to ' + j.guide_to);
           if (g) text = g;
-        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
+        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
       }
       clearTimeout(idleTimer);
     } catch (e) {}
@@ -720,7 +737,7 @@ window.AurumVersion = '118';
   }
   function nearHere() {
     const here = M.me;
-    const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
+    const ls = S.filter((s) => s.zone !== 'edge' || M.dist(here, s) < 1500).map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
     const vs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).map((v) => ({ v, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => `${x.v.n} (${(x.v.kinds || []).join('/')} ${x.v.band || ''}, ${Math.round(x.d)} m)`).join(', ');
     return `The visitor's position is near: ${ls}. Nearby venues: ${vs}.`;
   }

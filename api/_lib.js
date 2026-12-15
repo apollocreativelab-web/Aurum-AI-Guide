@@ -20,11 +20,20 @@ export function loadData() {
   return cachedData;
 }
 
-export function catalog() {
+export function catalog(nearLatLng = null) {
   const { S } = loadData();
-  // Numbered list (s1..s185) — models reliably copy numbers; raw ids like "roman" get invented.
+  // Numbered list (s1..s93) — models reliably copy numbers; raw ids like "roman" get invented.
   // Layer: 1=Icons (must-see), 2=Favourites (beloved local), 3=Hidden Bath (connoisseur detail).
-  return S.map((s, i) => `s${i + 1} = ${s.n} [layer ${s.layer || 2}; ${s.t.join(', ')}${s.sf === false ? ', not step-free inside' : ''}] ${s.m} min at stop`).join('\n');
+  // Centre + edge only (day-trip towns removed); the visitor's 25 nearest come first
+  // with walking minutes so the model can plan from where they actually are.
+  const hav = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
+  const rows = S.map((s, i) => ({ s, i, d: nearLatLng ? hav(nearLatLng, s) : null }));
+  const line = (r) => `s${r.i + 1} = ${r.s.n} [layer ${r.s.layer || 2}; ${r.s.t.join(', ')}${r.s.sf === false ? ', not step-free inside' : ''}${r.s.steep ? ', steep climb' : ''}] ${r.s.m} min at stop${r.d != null ? `, ${Math.max(1, Math.round((r.d * 1.3) / 60))} min walk` : ''}`;
+  if (!nearLatLng) return rows.map(line).join('\n');
+  const near = rows.slice().sort((a, b) => a.d - b.d).slice(0, 25);
+  const nearSet = new Set(near.map((r) => r.i));
+  const rest = rows.filter((r) => !nearSet.has(r.i));
+  return [...near.map(line), ...rest.map(line)].join('\n');
 }
 // Map model stop refs (s1..s18, or real ids, or invented names) to real catalog ids.
 export function normalizeStops(stops) {
@@ -32,6 +41,21 @@ export function normalizeStops(stops) {
   const valid = new Set(S.map((s) => s.id));
   const byName = {};
   for (const s of S) byName[s.n.toLowerCase().replace(/^the /, '')] = s.id;
+  // Old names of merged duplicates still resolve.
+  const NAME_ALIASES = {
+    'bath spa & the hot springs': 'roman', "the beehive & the assembly rooms' cellars": 'assembly',
+    'bathwick & the sydney gardens': 'sydney', 'widcombe & the festival fields': 'widcombe',
+    'camden place': 'camden', "bath farmers' market": 'greenpark', 'riverside walk & the weir': 'avon',
+    'combe down village': 'combedown', 'smallcombe & the garden cemetery': 'smallcombe',
+    'avon street heritage trail': 'avonst', 'claverton pumping station engine': 'clavel',
+    'avon valley path': 'dundas', 'dundas aqueduct viewpoint': 'dundas', 'limpley stoke': 'limpley',
+    'limpley stoke viewpoint': 'limpley', 'limpley stoke lock & aqueduct': 'limpley',
+    'limpley stoke & the valley': 'limpley', 'limpley stoke viewpoint & locks': 'limpley',
+    'lambridge place & the mill stream': 'lambridge', 'bathwick mill & the leat': 'bathwickmill',
+    'claverton down & the university': 'bathuni', 'claverton & the american museum': 'american',
+    'quiet street': 'bargates'
+  };
+  for (const [n, id] of Object.entries(NAME_ALIASES)) byName[n] = id;
   const out = [];
   for (const raw of stops || []) {
     let id = String(raw).trim().toLowerCase();
@@ -212,7 +236,14 @@ const ID_ALIASES = {
   guildhall_market: 'market', queen_square: 'queensq', theatre_royal: 'theatre',
   royal_victoria_park: 'park', herschel_museum: 'herschel',
   great_pulteney_street: 'pulteneyst', holburne_museum: 'holburne',
-  walcot_street: 'walcot', milsom_street: 'milsom'
+  walcot_street: 'walcot', milsom_street: 'milsom',
+  // Merged duplicate ids (session 02 item 3)
+  bathspa: 'roman', beehive: 'assembly', bathwick2: 'sydney', widcombe2: 'widcombe',
+  camdenplace: 'camden', bathmarket: 'greenpark', riverside: 'avon', combedownv: 'combedown',
+  smallcombe2: 'smallcombe', avonst2: 'avonst', clavel2: 'clavel', avonvalley: 'dundas',
+  dundas2: 'dundas', limpleystoke: 'limpley', limpleyview: 'limpley', limpley2: 'limpley',
+  limpley3: 'limpley', limpleyview2: 'limpley', lambridge2: 'lambridge', bathwickmill2: 'bathwickmill',
+  bathuni2: 'bathuni', clavel3: 'american', quietst: 'bargates'
 };
 
 // Parse a set_walk tool call out of a chat reply if the model emitted JSON.

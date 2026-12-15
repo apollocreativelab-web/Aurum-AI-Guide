@@ -10,6 +10,8 @@ export default async function handler(req, res) {
   if (!message.trim()) return sendJson(res, 400, { error: 'message required' });
 
   const hist = (history || []).slice(-20).map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
+  const nearMatch = String(context || '').match(/LIVE GPS position:\s*([\d.]+),\s*([-\d.]+)/);
+  const nearPos = nearMatch ? { lat: parseFloat(nearMatch[1]), lng: parseFloat(nearMatch[2]) } : null;
 
   try {
     if (mode === 'build') {
@@ -19,13 +21,11 @@ export default async function handler(req, res) {
         : /dinner|supper|wine|evening/.test(message.toLowerCase()) ? 'dinner'
         : /lunch|eat|food|brunch/.test(message.toLowerCase()) ? 'lunch' : null;
       const wantBand = /cheap|budget/.test(message.toLowerCase()) ? '£' : /fancy|posh|expensive|special/.test(message.toLowerCase()) ? '£££' : '££';
-      const nearMatch = String(context || '').match(/LIVE GPS position:\s*([\d.]+),\s*([-\d.]+)/);
-      const nearPos = nearMatch ? { lat: parseFloat(nearMatch[1]), lng: parseFloat(nearMatch[2]) } : null;
       const breakVenues = wantKind ? venuesForKind(wantKind, nearPos, 10) : [];
       const breakList = breakVenues.length
         ? `\nBreak venues (${wantKind}, nearest first — pick ONE by id for "venue", or null):\n${breakVenues.map((v) => `${v.id}: ${v.n} (${v.band}${v.partner ? ', Partner' : ''}) – ${v.d}`).join('\n')}\n`
         : '';
-      const prompt = `You plan walks for Hannah, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n${breakList}\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a break, set "br_kind" to cafe/lunch/dinner and "br_band" to £/££/£££ (default ££), and pick "venue" by id from the break venues list above (or null). Never mention ratings or reviews. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br_kind":"cafe"|"lunch"|"dinner"|null,"br_band":"£"|"££"|"£££","venue":"venue-id or null"}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
+      const prompt = `You plan walks for Hannah, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog(nearPos)}\n${breakList}\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time — no walk longer than 4 hours (240 minutes) in total, including walking, minutes at each stop and any break. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside or steep climb and keep the walk short. If they want a break, set "br_kind" to cafe/lunch/dinner and "br_band" to £/££/£££ (default ££), and pick "venue" by id from the break venues list above (or null). Never mention ratings or reviews. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br_kind":"cafe"|"lunch"|"dinner"|null,"br_band":"£"|"££"|"£££","venue":"venue-id or null","budget_minutes":120}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers. "budget_minutes" is the visitor's time in minutes (max 240).`;
       let j = null;
       for (let attempt = 0; attempt < 2 && !j; attempt++) {
         const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
@@ -62,7 +62,8 @@ export default async function handler(req, res) {
       if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
       const brKind = ['cafe', 'lunch', 'dinner'].includes(j.br_kind) ? j.br_kind : ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[j.br] || null);
       const brBand = ['£', '££', '£££'].includes(j.br_band) ? j.br_band : '££';
-      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : 'none', br_kind: brKind, br_band: brBand, venue: j.venue || null } });
+      const budget = Math.min(240, Math.max(30, parseInt(j.budget_minutes, 10) || 120));
+      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : 'none', br_kind: brKind, br_band: brBand, venue: j.venue || null, budget_minutes: budget } });
     }
 
     const voiceRules = mode === 'voice'
@@ -75,7 +76,7 @@ export default async function handler(req, res) {
 FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY the "Nearby facts" in the context below (sourced nuggets selected for the visitor's position and theme). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor's chosen theme, but answer any question asked.
 For food and drink, use ONLY these real venues. Describe them only from this list (name, kind, price band, description). Never give star ratings, review scores or quotes, or say what other visitors think. Venues marked Partner are Hannah partners — say so ("a Hannah partner"). If hours are given, add "it's worth checking before you go"; if hours are not known, say "hours not known".
 ${venues()}
-Landmarks (use these s-numbers for walks): ${catalog().replace(/\n/g, '; ')}
+Landmarks (use these s-numbers for walks): ${catalog(nearPos).replace(/\n/g, '; ')}
 If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):
 \`\`\`json
 {"title":"Short walk name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}
@@ -133,7 +134,7 @@ ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of
     if (!walk && wantsWalk && mode !== 'voice') {
       try {
         const fix = await geminiText(
-          `From this reply, extract a walking route in Bath using ONLY these s-numbers: ${catalog().replace(/\n/g, '; ')}\nReply with JSON only: {"title":"short name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}\nReply: "${text.slice(0, 600)}"`,
+          `From this reply, extract a walking route in Bath using ONLY these s-numbers: ${catalog(nearPos).replace(/\n/g, '; ')}\nReply with JSON only: {"title":"short name","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|"none"}\nReply: "${text.slice(0, 600)}"`,
           { jsonMode: true, maxTokens: 600 }
         );
         const fm = fix.match(/\{[\s\S]*\}/);
