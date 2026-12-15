@@ -93,3 +93,9 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
 - PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + FOSSGIS/OSRM public servers (self-host at scale).
+- Real venues (cafés/lunch/dinner, 3 price bands) from `venues-input.csv` → `js/venues.json` via `scripts/venues/import.mjs`; the 6 made-up venues survive only behind `?demo=1` (`sample:true`). Venue rules (Mac, 15 Dec):
+  1. No copied reviews or scores: never put Tripadvisor/Google review text, star/bubble ratings, rankings or review counts in the CSV, venues.json, code, or Hannah's prompt. Tripadvisor's Content API only allows LIVE display with branding; only `location_id` may be stored. Hannah must not read Tripadvisor reviews/ratings aloud unless Mac signs an agreement allowing it.
+  2. Linking is fine: venue cards may link “Reviews on Tripadvisor ↗” to the venue's page.
+  3. Never invent reviews, ratings or “visitors love it” claims (illegal in the UK under DMCC Act 2024). Hannah describes venues only from description/cuisine/price/good_for in venues.json.
+  4. Paid partners labelled: `partner=yes` → app + Hannah say “Partner” (e.g. “a Hannah partner”). Partners may list first in a price level, never as “best”.
+  5. Opening hours can be wrong: when shown/spoken add “check before you go”; when blank say “hours not known”.
