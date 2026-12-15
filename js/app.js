@@ -207,9 +207,9 @@ window.AurumVersion = '112';
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
 
-  function arrive(i) {
+  function arrive(i, via) {
     const s = byId[M.trail.stops[i]];
-    try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n }); } catch (e) {}
+    try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n, via: via || 'gps' }); } catch (e) {}
     M.pendingBreak = !!(M.trail.venue && i === M.trail.brAfter);
     renderTrail();
     if (window.AurumCall?.isActive?.()) { window.AurumCall.arrivalInCall(s); return; }
@@ -410,7 +410,7 @@ window.AurumVersion = '112';
         if (res.ok) {
           const j = await res.json();
           if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
-            r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
+            r = { title: j.set_walk.title || 'Your walk', intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
           }
         }
       } catch (e) { fallbackKind = 'unreachable'; }
@@ -598,8 +598,9 @@ window.AurumVersion = '112';
       }
     }
     if (/walk|trail|route|plan/i.test(q)) {
-      M.applyTrail(local(q));
-      return `I've put "${M.trail.title}" on the map: ${M.trail.stops.map((i) => byId[i].n).join(', ')}.`;
+      const w = local(q);
+      M.applyTrail(w);
+      return `I've put "${w.title}" on the map: ${w.stops.map((i) => byId[i].n).join(', ')}.`;
     }
     if (/look for|here|next/i.test(q) && M.trail && M.walk.leg > 0) return byId[M.trail.stops[M.walk.leg - 1]].s;
     return "My live answers aren't available right now, but I can tell you the story of any landmark. Try asking about one by name, or ask me to plan a walk.";
@@ -662,7 +663,7 @@ window.AurumVersion = '112';
           if (final.guide_to && noWalkRunning()) {
             const g = await guideRequest('take me to ' + final.guide_to);
             if (g) text = g;
-          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title, stops: final.set_walk.stops, br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
+          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops, br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
         } else if (streamed) text = streamed;
       } else if (r.ok) {
         const j = await r.json();
@@ -670,7 +671,7 @@ window.AurumVersion = '112';
         if (j.guide_to && noWalkRunning()) {
           const g = await guideRequest('take me to ' + j.guide_to);
           if (g) text = g;
-        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
+        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
       }
       clearTimeout(idleTimer);
     } catch (e) {}

@@ -486,10 +486,10 @@
         if (r.ok) {
           const j = await r.json();
           if (j.set_walk?.stops?.length) {
-            await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+            await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
             window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
             window.AurumUI?.status?.();
-            window.AurumLive.sendClientContent(`Their walk "${j.set_walk.title}" is ready on the map. Tell them briefly, naming the stops.`);
+            window.AurumLive.sendClientContent(`Their walk "${j.set_walk.title || 'Your walk'}" is ready on the map. Tell them briefly, naming the stops.`);
           }
         }
       } catch (e) {}
@@ -549,7 +549,7 @@
       if (r.ok) {
         const j = await r.json();
         if (j.set_walk && j.set_walk.stops && j.set_walk.stops.length) {
-          await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+          await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
           built = true;
           text = (j.text ? j.text + ' ' : '') + next[3];
         }
@@ -649,6 +649,7 @@
       return;
     }
     if (pc) { try { window.AurumLive?.discardPrebuffer?.(); } catch (e) {} }
+    try { window.AurumLive?.resetCall?.(); } catch (e) {}
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
@@ -877,7 +878,7 @@
           const g = await window.AurumUI.guideRequest('take me to ' + j.guide_to);
           if (g) text = g;
         } else if (j.set_walk) {
-          await window.AurumMap.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+          await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
         }
       }
     } catch (e) {}

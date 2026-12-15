@@ -457,12 +457,12 @@
   // Arrival at stop index i (already advanced past it). Real GPS keeps
   // walk.run true so the next stop rings without pressing Continue (item 1);
   // the simulated demo walk pauses at each stop as before.
-  function arriveAt(i) {
+  function arriveAt(i, via) {
     walk.d = 0; walk.last = 0;
     if (!DEMO) walk.run = true;
     drawRoute(); drawPins();
     saveWalk();
-    window.AurumUI?.arrive(i);
+    window.AurumUI?.arrive(i, via);
   }
 
   // Manual arrival ("I'm at …" when location is off, item 4) and the
@@ -471,7 +471,7 @@
     if (!trail || walk.leg >= trail.stops.length) return false;
     const i = walk.leg;
     walk.leg++;
-    arriveAt(i);
+    arriveAt(i, 'manual');
     return true;
   }
   async function rerouteFromHere() {
@@ -537,7 +537,7 @@
       walk.leg++;
       const arrived = byId[trail.stops[walk.leg - 1]];
       me = { lat: arrived.lat, lng: arrived.lng }; moveMe();
-      arriveAt(walk.leg - 1);
+      arriveAt(walk.leg - 1, 'demo');
       return;
     }
     me = posAt(L, walk.d); moveMe();
@@ -549,6 +549,7 @@
   let gpsAccuracy = null;
   let gpsFixed = false;
   let gpsHeading = null;
+  let lastFixAt = 0;
   function arrivalRadius() {
     const acc = gpsAccuracy != null && !isNaN(gpsAccuracy) ? gpsAccuracy : 35;
     return Math.min(60, Math.max(30, acc * 1.2));
@@ -572,6 +573,7 @@
     if (pos.coords.heading != null && !isNaN(pos.coords.heading)) gpsHeading = pos.coords.heading;
     gpsFixed = true;
     gpsPerm = 'granted';
+    lastFixAt = Date.now();
     moveMe();
     if (follow) map.panTo([me.lat, me.lng]);
     window.AurumUI?.updateLocLabel?.();
@@ -587,7 +589,7 @@
       for (let i = walk.leg; i < hit; i++) skipped.add(i);
       walk.leg = hit + 1;
       if (skipped.size) { drawPins(); }
-      arriveAt(hit);
+      arriveAt(hit, 'gps');
       return;
     }
     // Off-route: >120 m from the leg line for >60 s → offer a re-route.
@@ -611,11 +613,17 @@
       gpsWatch = navigator.geolocation.watchPosition(
         onGpsFix,
         (err) => {
-          useGps = false; gpsFixed = false;
-          gpsPerm = err && err.code === 1 ? 'denied' : 'unavailable';
+          useGps = false;
+          // A transient timeout must not flip a working GPS to "unavailable"
+          // (that showed the "I'm at …" button and caused a false arrival).
+          if (err && err.code === 1) {
+            gpsFixed = false; gpsPerm = 'denied';
+            window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Aurum');
+          } else if (!gpsFixed || Date.now() - lastFixAt > 60000) {
+            gpsFixed = false; gpsPerm = 'unavailable';
+          }
           window.AurumUI?.updateLocLabel?.();
           window.AurumUI?.status?.();
-          if (err && err.code === 1) window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Aurum');
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
       );

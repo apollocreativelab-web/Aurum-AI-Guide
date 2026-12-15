@@ -1052,6 +1052,19 @@
   }
 
   async function start(systemInstruction, opts = {}) {
+    // A second start() inside the same call (liveSay/liveOnlySay retry) must
+    // not wipe the call's counters or log a second call-connected. Reconnect
+    // the existing session instead.
+    if (callStartedAt && wantConnected) {
+      if (connected) {
+        if (prebuffered) await answerPrebuffered();
+        return true;
+      }
+      if (connecting) return false;
+      const ok = await connect(systemInstruction || lastSystemInstruction);
+      if (ok && prebuffered) await answerPrebuffered();
+      return ok;
+    }
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
@@ -1067,9 +1080,9 @@
     wantConnected = true;
     unlockAudio();
     const micOk = await startMic();
-    if (!micOk) { wantConnected = false; return false; }
+    if (!micOk) { wantConnected = false; callStartedAt = 0; return false; }
     const ok = await connect(systemInstruction);
-    if (!ok) { wantConnected = false; stopMic(); return false; }
+    if (!ok) { wantConnected = false; callStartedAt = 0; stopMic(); return false; }
     startBacklogSampler();
     startRateWatch();
     try { window.AurumTelemetry?.log('milestone', { name: 'call-connected' }); } catch (e) {}
@@ -1117,6 +1130,18 @@
   function discardPrebuffer() {
     prebuffered = false;
     stop();
+  }
+
+  // A ringing preconnect that failed to connect must not leave callStartedAt
+  // set, or the next start() would think a call is already running.
+  function resetCall() {
+    if (callStartedAt && !connected && !connecting) {
+      wantConnected = false;
+      callStartedAt = 0;
+      stopMic();
+      stopBacklogSampler();
+      stopRateWatch();
+    }
   }
 
   function sendText(text) {
@@ -1189,7 +1214,7 @@
     get micPackets() { return micPackets; },
     get vadFloor() { return vadFloor; },
     start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
-    prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer,
+    prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) { pttHeld = !!v; },
     setState
