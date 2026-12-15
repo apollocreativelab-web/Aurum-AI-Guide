@@ -13,7 +13,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - Local: `npm run dev` (serves :3000). No build step — static files + Vercel functions.
 - Deploy: `git push origin main` → Vercel auto-deploys (~60–90s). Repo:
   `apollocreativelab-web/Aurum-AI-Guide`, prod `aurum-ai-guide.vercel.app`.
-- **Every deploy: bump `CACHE` in sw.js** (`aurum-vNN`) or phones serve stale code.
+- **Every deploy: run `node scripts/bump.mjs`** — bumps `CACHE` in sw.js, every `?v=` in index.html/sw.js/live.js and `window.AurumVersion` in app.js together (shown at bottom of Settings).
 - Verify live by fetching `/sw.js` + changed asset; edge cache for `/index.html` can lag minutes.
 - Syntax-check changed JS: `node --check <file>`.
 
@@ -31,7 +31,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
   voice transcriptions + typed chat both feed it. Position captured once per conversation.
 - Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`). 8s fetch timeout → straight-line fallback flagged `trail.approx`.
-- Offline design (v111, weak-signal session): map/GPS/walks/arrivals/stories are fully local. Chat/build/intake/voice-turn/translate all cap at 10s with `navigator.onLine` pre-check → `local()`/`offline()` fallbacks. Arrival offline shows the story card + "Hannah will join when you have signal" (no ringing wait). Live retries cap at ~20s → "No signal here. Tap to try again". Call icon greys out offline with tooltip "No signal — wait for network to call Hannah"; pill shows "Weak signal" chip on drops/downlink<0.6. `?debug=1` shows a pending-request overlay (app.js fetch wrapper).
+- Offline design (v112, weak-signal session): map/GPS/walks/arrivals/stories are fully local. Chat/build/intake/voice-turn/translate: `navigator.onLine` pre-check → instant `local()`/`offline()` fallbacks; online build/intake/voice/translate cap at 25s (server Lite+Flash can take ~24s), build button shows "Still planning…" at 8s; `ask()` stream has an 8s idle timeout (keeps streamed text + "connection dropped" note). Arrival offline shows the story card + "Hannah will join when you have signal" (no ringing wait). Live retries cap at ~20s → "No signal here. Tap to try again". Call icon greys out offline with tooltip "No signal — wait for network to call Hannah"; pill shows "Weak signal" chip on drops/downlink<0.6. `?debug=1` shows a pending-request overlay (app.js fetch wrapper). New SW taking control reloads quietly when idle, else banner "Hannah has been updated — Tap to refresh".
 
 ## Key files
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
@@ -54,8 +54,9 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
 - `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
-- `sw.js` — PWA cache `aurum-vNN` (bump every deploy); offline-first (v111): navigation network-first with 3s timeout then cache (query-insensitive shell match), static stale-while-revalidate, tiles/photos cache-first, never cache `/api/*`. Precaches shell + `/vendor/genai.js` + 18 Wikimedia photos + CDN libs (best-effort).
-- `vendor/genai.js` — vendored `@google/genai@1.52.0` ESM bundle (jsDelivr +esm, 285KB), imported locally by `js/live.js` and precached by the SW — no CDN download on weak signal. Refresh: re-download from jsDelivr on SDK upgrade.
+- `sw.js` — PWA cache `aurum-vNN` (bump via `scripts/bump.mjs` every deploy); offline-first: navigation network-first with 3s timeout then cache (query-insensitive shell match), static stale-while-revalidate, tiles/photos cache-first, never cache `/api/*`. Precaches shell (with `?v=`) + vendored libs + 18 Wikimedia photos. Persistent caches `aurum-tiles-v1` (cap 3000, trims oldest 10%) and `aurum-photos-v1` survive deploys.
+- `vendor/` — vendored libs: `genai.js` (`@google/genai@1.52.0` ESM, 285KB), `leaflet/` (1.9.4 js+css+images+LICENSE), `maplibre-gl.js/.css` (4.7.1 + LICENSE), `leaflet-maplibre-gl.js` (0.1.3 + LICENSE). All loaded locally with `?v=` and precached by the SW — no CDN download on weak signal.
+- `scripts/bump.mjs` — one-step version bump (`node scripts/bump.mjs [NN]`): CACHE, SHELL `?v=`, index.html `?v=`, live.js import, `window.AurumVersion`.
 - `manifest.webmanifest`, `icons/`, `img/guide*.jpg`, `img/logo.png` — branding (user-provided logo + guide photo).
 - `poi-coordinates-needed.md/.csv` — POI coordinate checklist (done; user-verified coords already in data.js).
 
