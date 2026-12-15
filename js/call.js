@@ -9,18 +9,29 @@
   const D = window.AURUM_DATA;
   const byId = window.AurumMap.byId;
 
-  const GREET = {
-    en: "Hello, Hannah here. What would you like to know?",
-    de: "Hallo, hier ist Hannah. Was m?chten Sie wissen?",
-    fr: "Bonjour, ici Hannah. Que souhaitez-vous savoir ?",
-    es: "Hola, soy Hannah. ?Qu? le gustar?a saber?",
-    it: "Buongiorno, sono Hannah. Che cosa desidera sapere?",
-    nl: "Hallo, met Hannah. Wat wilt u weten?",
-    pl: "Dzie? dobry, tu Hannah. W czym mog? pom?c?",
-    zh: "?????????",
-    ja: "??????????????",
-    ko: "???, ???. ??? ?????"
+  // Greeting variants: picked at random so Hannah doesn't open every call
+  // with the same sentence. The first one is the plain fallback.
+  const GREETS = {
+    en: [
+      "Hello, I'm Hannah, your guide to Bath. What would you like to know?",
+      "Hi, Hannah here — your guide to Bath. Ask me anything.",
+      "Hello! Hannah, your Bath guide. What can I tell you?",
+      "Hi there, I'm Hannah. What would you like to know about Bath?"
+    ],
+    de: ["Hallo, ich bin Hannah, Ihre Reiseführerin in Bath. Was möchten Sie wissen?", "Hallo, hier Hannah — Ihre Guide für Bath. Fragen Sie mich einfach."],
+    fr: ["Bonjour, je suis Hannah, votre guide à Bath. Que souhaitez-vous savoir ?", "Bonjour, ici Hannah — votre guide pour Bath. Posez-moi vos questions."],
+    es: ["Hola, soy Hannah, tu guía en Bath. ¿Qué te gustaría saber?", "Hola, aquí Hannah — tu guía de Bath. Pregúntame lo que quieras."],
+    it: ["Buongiorno, sono Hannah, la tua guida a Bath. Cosa desideri sapere?", "Ciao, qui Hannah — la tua guida per Bath. Chiedimi pure."],
+    nl: ["Hallo, ik ben Hannah, je gids in Bath. Wat wil je weten?", "Hoi, hier Hannah — je gids voor Bath. Vraag maar raak."],
+    pl: ["Dzień dobry, jestem Hannah, twój przewodnik po Bath. Co chcesz wiedzieć?", "Cześć, tu Hannah — twój przewodnik po Bath. Pytaj śmiało."],
+    zh: ["你好，我是汉娜，你的巴斯导游。你想了解什么？"],
+    ja: ["こんにちは、バスのガイドのハンナです。何を知りたいですか？"],
+    ko: ["안녕하세요, 배스 가이드 한나입니다. 무엇을 알고 싶으세요?"]
   };
+  function pickGreet() {
+    const list = GREETS[lang()] || GREETS.en;
+    return list[Math.floor(Math.random() * list.length)] || GREETS.en[0];
+  }
 
   let callActive = false;
   let callStop = null;
@@ -92,7 +103,7 @@
           .map((s) => `${s.n}: ${s.s}`).join('\n')
       : '';
     return [
-      `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide (for example: "Hello, I'm Hannah, your guide to Bath"). Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
+      `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. Introduce yourself as Hannah, their guide, ONLY at the very start of the call — once is enough. After that, never repeat your name or say "Hannah here" again; just answer naturally. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
       'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
       'IMPORTANT: You can display things on the visitor\'s map using tools — this is expected behaviour, not optional. Whenever the visitor asks for a walk, route or itinerary, or agrees to a walk you suggested, you MUST call the show_walk tool FIRST (before describing it), with place names copied EXACTLY from the landmark list below, in walking order. When they ask to be taken to one place, call guide_to_place. When they ask about a specific place, call open_place. When they ask to stop or clear the walk, call clear_walk. After the tool succeeds, confirm briefly in words. Never say you cannot display or show something on the map.',
       'IMPORTANT: The position in the context below was captured when this call started and goes stale as the visitor walks. Before answering ANY question about where they are, what something is, what is nearby, how far away something is, which way to go, or anything on their left or right, you MUST call get_my_surroundings first and answer from its live result — never from the stale context position.',
@@ -310,9 +321,9 @@
     setTimeout(async () => {
       if (!callActive) return;
       startTimer();
-      const greet = GREET[lang()] || GREET.en;
+      const greet = pickGreet();
       window.AurumUI?.pushMsg('g', greet);
-      await liveOnlySay('Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide — say something like: "Hello, I\'m Hannah, your guide to Bath. What would you like to know?" Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
+      await liveOnlySay('Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide to Bath, and ask what they would like to know. Do not use a stock phrase. Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
     }, 1500);
   }
 
@@ -652,7 +663,7 @@
     try { window.AurumLive?.resetCall?.(); } catch (e) {}
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
-    const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
+    const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : pickGreet();
     window.AurumUI?.pushMsg('g', spoken);
     // Slow first audio: show the story card text at once (item 6). No other
     // voice — Hannah picks up from the story when she joins. Offline (or
@@ -670,8 +681,8 @@
       }, navigator.onLine ? 3000 : 5000);
     }
     await liveOnlySay(
-      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
-      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide. Hannah is your name, not the visitor\'s.'
+      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
+      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide. Hannah is your name, not the visitor\'s.'
     );
     logCallDiag('answer');
   }
