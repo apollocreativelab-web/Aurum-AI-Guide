@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=121')
+      sdkPromise = import('/vendor/genai.js?v=122')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -358,16 +358,20 @@
   let micPackets = 0, micSent = 0;
   let vadBg = 0;            // steady background level (slow EMA of non-speech RMS)
   let vadThresholdUsed = 0; // last threshold used (logged per call)
+  let micRmsSum = 0, micRmsN = 0, micRmsMax = 0; // mic level diagnostics
   let pttHeld = false;      // hold-to-talk: mic sends only while held
   let pttMode = false;      // noisy-place setting (store.ptt)
 
   function vadThreshold() {
     const speaking = lastState === 'speak';
-    // Distant voices / steady background: raise the start threshold above
-    // the background level (same idea as Hannah's own voice raising it).
-    // Capped so a noisy room can never gate the visitor out completely.
-    const base = Math.max(vadFloor * (speaking ? 4 : 2.5), vadBg * (speaking ? 1.6 : 1.3));
-    vadThresholdUsed = Math.min(base, 0.03);
+    // Keep the gate VERY low: quiet voices (older visitors, phone held away)
+    // were being gated out turn after turn. Background noise above this just
+    // means we send continuously — the server VAD does the real speech
+    // detection. Only near-silence is gated off.
+    const base = speaking
+      ? Math.max(0.005, vadBg * 1.3)
+      : Math.max(0.002, vadBg * 1.1);
+    vadThresholdUsed = Math.min(base, speaking ? 0.02 : 0.008);
     return vadThresholdUsed;
   }
 
@@ -382,10 +386,16 @@
 
   function handleMicPacket(bytes, rms) {
     micPackets++;
+    micRmsSum += rms; micRmsN++; if (rms > micRmsMax) micRmsMax = rms;
     const now = Date.now();
     if (now < vadCalibUntil && lastState !== 'speak') {
       vadCalibSum += rms; vadCalibN++;
-      if (vadCalibN >= 25) { vadFloor = Math.max(0.0015, vadCalibSum / vadCalibN); vadBg = vadFloor; vadCalibUntil = 0; }
+      if (vadCalibN >= 25) {
+        // Cap the calibrated floor: a noisy room must not raise the gate
+        // above a quiet visitor's voice.
+        vadFloor = Math.min(0.003, Math.max(0.0015, vadCalibSum / vadCalibN));
+        vadBg = vadFloor; vadCalibUntil = 0;
+      }
     }
     // Hold-to-talk: only send while the mic button is held.
     if (pttMode) {
@@ -406,7 +416,7 @@
     // the visitor's speech was gated out completely).
     if (!isSpeech && !vadActive && lastState !== 'speak') {
       vadBg = vadBg * 0.98 + rms * 0.02;
-      vadBg = Math.min(vadBg, Math.max(vadFloor * 3, 0.012));
+      vadBg = Math.min(vadBg, 0.004);
     }
     if (isSpeech) {
       if (!vadActive) {
@@ -421,16 +431,14 @@
       return;
     }
     if (vadActive) {
-      // 2.5 s hangover: a natural pause mid-sentence ("Are any of these …
+      // 3 s hangover: a natural pause mid-sentence ("Are any of these …
       // places open?") must not end the turn and cut the visitor off.
-      if (now - vadLastSpeechAt < 2500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+      if (now - vadLastSpeechAt < 3000) { sendMicPacket(bytes); vadLastSendAt = now; return; }
       vadActive = false;
       if (vadStreamOpen && session && connected) {
-        // Server auto-VAD already finalises the turn after silenceDurationMs;
-        // only send audioStreamEnd if the server has not started replying yet.
-        if (lastState !== 'speak' && lastState !== 'think') {
-          try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
-        }
+        // Do NOT send audioStreamEnd here: the server's own VAD finalises the
+        // turn after silenceDurationMs. Sending it from the client cut the
+        // visitor off mid-sentence whenever the gate closed on a pause.
         vadStreamOpen = false;
         turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
       }
@@ -496,6 +504,8 @@
       workletNode = new AudioWorkletNode(ctx, 'pcm-capture');
       micSource.connect(workletNode);
       vadCalibUntil = Date.now() + 1000; vadCalibSum = 0; vadCalibN = 0;
+      vadFloor = 0.004; vadBg = 0; vadThresholdUsed = 0;
+      micPackets = 0; micSent = 0; micRmsSum = 0; micRmsN = 0; micRmsMax = 0;
       vadActive = false; vadStreamOpen = false; vadPreRoll = []; vadLastSendAt = Date.now();
       pttMode = !!window.AurumStore?.ptt; pttHeld = false;
       workletNode.port.onmessage = (e) => {
@@ -931,7 +941,12 @@
           sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
           contextWindowCompression: { slidingWindow: {} },
           realtimeInputConfig: {
-            automaticActivityDetection: { silenceDurationMs: 1500, prefixPaddingMs: 300 }
+            automaticActivityDetection: {
+              silenceDurationMs: 2500,
+              prefixPaddingMs: 300,
+              startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+              endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
+            }
           }
         },
         callbacks: {
@@ -1073,6 +1088,9 @@
         vadFloor: Math.round(vadFloor * 10000) / 10000,
         vadThreshold: Math.round(vadThresholdUsed * 10000) / 10000,
         vadBg: Math.round(vadBg * 10000) / 10000,
+        micRmsAvg: micRmsN ? Math.round((micRmsSum / micRmsN) * 10000) / 10000 : null,
+        micRmsMax: Math.round(micRmsMax * 10000) / 10000,
+        micSentPct: micPackets ? Math.round((micSent / micPackets) * 100) : null,
         ptt: pttMode
       });
     } catch (e) {}
