@@ -21,7 +21,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `GEMINI_API_KEY` (required) · `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (optional, unused) · `GEMINI_TTS_VOICE` (optional)
 
 ## Architecture (data flow)
-- GPS watch → arrival (<35m) → ringing pill → answer → Gemini Live session speaks story.
+- GPS watch → arrival (radius clamp(accuracy×1.2, 30, 60)m; any later stop counts, passed ones marked skipped) → ringing pill → answer → Gemini Live session speaks story. Arrival keeps `walk.run=true` on real GPS (pause is user-only; demo `?demo=1` pauses at stops). Walk persists in `localStorage 'aurum-walk'` (<8h) and restores on load. Location denied/unavailable → next-stop card shows "I'm at [stop]" manual arrival; simulation only with `?demo=1`. >5 km from Bath Abbey → preview planned from Bath Spa station. GPS starts after the start-page tap (or at once if already granted).
 - Voice: browser mic (AudioWorklet, 16kHz PCM) → Live API → 24kHz PCM → hidden `<audio>` element.
 - Text chat + walk building + photos: `/api/chat`, `/api/photo` (Gemini text models).
 - Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`,
@@ -41,7 +41,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/telemetry.js` — local-only field diagnostics (Mac testing): IndexedDB queue (cap 5000, probes dropped first), fetch wrapper in app.js (category/duration/status, 10% success sample), 30s `/api/ping` probes, call summaries from live.js, milestones/errors. Export via Settings → Copy/Download log (JSONL) to paste into the coding agent. Nothing uploaded. See "GDPR-sensitive logging" below.
 - `js/venues.json` — real venues (id,n,kinds[],band,priceNote,cuisine,area,addr,lat,lng,d,goodFor[],stepFree,booking,web,ta,taId,hours,partner,zone,near). Built by `scripts/venues/import.mjs` from `venues-input.csv`; loaded by `js/venues.js` (`window.AurumVenues`, hours parsing/open-now). Demo venues from data.js V only with `?demo=1` (`sample:true`). Monthly refresh: `scripts/venues/check.mjs`.
 - `scripts/facts/` — laptop pipeline (not in app): `collect.mjs` (OSM/Wikidata/NHLE/Wikipedia), `ingest.mjs` (Mac-provided `facts-input.csv/.json` in repo root — PRIMARY source), `merge.mjs`, `write.mjs` (Gemini from source only; provided facts pass through), `check.mjs`, `build.mjs` (→ `js/facts.json` + coverage), `review.mjs` (→ `out/review.html`). Needs `GEMINI_API_KEY` in shell env for write/check.
-- `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation. Exposes `window.AurumMap`.
+- `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation (demo-only). Exposes `window.AurumMap` (incl. `manualArrive`, `rerouteFromHere`, `addToWalk`, `restoreWalk`, `gpsPerm`, `skipped`, `demo`).
 - `js/live.js` — Gemini Live client: token connect, mic capture, PCM playback via `<audio>`, barge-in, tools executor, reconnect/resumption. Exposes `window.AurumLive`.
 - `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call), Live-first with classic fallback. Exposes `window.AurumCall`.
 - `js/voice.js` — classic pipeline: SpeechRecognition STT, Edge TTS sentence-parallel playback, echo guard. Exposes `window.AurumVoice`.
