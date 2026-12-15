@@ -127,6 +127,15 @@ Mac chose to remove day-trip POIs entirely (not keep zoomed-out pins). Done in o
 - Tests: `node --check` clean on data/map/app/_lib/chat; headless browser verified 93 POIs, 67 centre/26 edge, 18 steep, 20 presets none >240, cards show real duration/distance, Georgian Bath route, Parks & Gardens reverses from south origin, guideTo does not reverse, walk details badge, offline builder 4 prompts all centre/edge, no duplicates, budget parsed. Server catalog 93 lines, aliases resolve.
 - **Not done yet (medium/hard items)**: time-budget trimming in `applyTrail` (item 5), break venue as real waypoint (item 6), 2-opt + end point (item 7), full offline builder rewrite (item 8). Mac asked to stop after easy items and check before more.
 
+
+## v120 (15 Dec) ? field log 23:13 fixes (false weak-signal switch, underruns, cut-off speech, z16 404s)
+Log summary: 318 events, 143 probes all OK (fast fibre), 4 calls (v119), 6 tile 404s, 1 false `switched-to-text` on a healthy link, 8 underruns in the 4-min call, visitor repeatedly cut off ("At what time", "or at least you're not hearing everything that I say").
+- **False weak-signal switch**: rate watch measured from prompt send, so Gemini's 12s greeting latency looked like a 0.59x link and switched to text; `switchToText` also set `wasWeak=true` unconditionally, so the next two fast pings showed "Signal's back. Call Hannah?" on fast fibre. Fixed: rate watch starts at the first audio chunk of the answer (`answerStartAt`), requires ?1.5s audio; `switchToText` only sets `wasWeak` when `AurumNet.lastPingFailed` or last RTT >2s.
+- **Underruns**: pre-roll used `Math.min(want, max(leadSec,0.25))`, capping slow-rate answers at the learned lead (0.8s) and causing 8 underruns in 4 min. Now `Math.max(want, leadSec)`; lead cap 0.8s ? 1.2s.
+- **Cut-off speech**: VAD hangover 1.5s ? 2.5s; server `silenceDurationMs` 1000 ? 1500.
+- **Tile 404s**: CARTO vector tiles maxzoom 15; prefetch was requesting z16 (404). Prefetch now z15 only.
+- CACHE `aurum-v120`, deployed and verified live. `node --check` clean.
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
