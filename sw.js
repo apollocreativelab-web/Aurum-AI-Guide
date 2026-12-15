@@ -3,6 +3,10 @@
    cache; static assets are stale-while-revalidate; tiles/photos cache-first.
    The versioned CACHE name still guarantees fresh code after each deploy. */
 const CACHE = 'aurum-v112';
+// Persistent caches: NOT deleted on deploy (only rename if the tile format changes).
+const TILE_CACHE = 'aurum-tiles-v1';
+const PHOTO_CACHE = 'aurum-photos-v1';
+const TILE_CAP = 3000;
 const SHELL = [
   '/',
   '/index.html',
@@ -61,27 +65,39 @@ const CDN = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE)
-      .then(async (c) => {
-        await c.addAll(SHELL);
-        await Promise.allSettled([...PHOTOS, ...CDN].map((u) => c.add(u)));
-      })
-      .then(() => self.skipWaiting())
+    (async () => {
+      const c = await caches.open(CACHE);
+      await c.addAll(SHELL);
+      await Promise.allSettled(CDN.map((u) => c.add(u)));
+      const pc = await caches.open(PHOTO_CACHE);
+      await Promise.allSettled(PHOTOS.map((u) => pc.add(u)));
+      await self.skipWaiting();
+    })()
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE && k !== PHOTO_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-function put(req, res) {
+function put(req, res, cacheName) {
   if (res && res.ok) {
     const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+    const name = cacheName || CACHE;
+    caches.open(name).then(async (c) => {
+      await c.put(req, copy);
+      if (name === TILE_CACHE) {
+        const keys = await c.keys();
+        if (keys.length > TILE_CAP) {
+          const drop = Math.ceil(keys.length * 0.1);
+          await Promise.all(keys.slice(0, drop).map((k) => c.delete(k)));
+        }
+      }
+    }).catch(() => {});
   }
 }
 
@@ -114,12 +130,13 @@ async function swr(req) {
   return hit || net;
 }
 
-// Cache-first for tiles/photos (immutable enough; versioned CACHE bounds age).
-async function cacheFirst(req) {
-  const hit = await caches.match(req);
+// Cache-first for tiles/photos in their persistent caches.
+async function cacheFirst(req, cacheName) {
+  const c = await caches.open(cacheName);
+  const hit = await c.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  put(req, res);
+  put(req, res, cacheName);
   return res;
 }
 
@@ -138,14 +155,15 @@ self.addEventListener('fetch', (e) => {
   // through the SW and add CORS headers (same-origin response to the page).
   if (url.hostname === 'tiles.openfreemap.org') {
     e.respondWith((async () => {
-      const hit = await caches.match(e.request);
+      const tc = await caches.open(TILE_CACHE);
+      const hit = await tc.match(e.request);
       if (hit) return hit;
       try {
         const res = await fetch(e.request, { mode: 'cors' });
         const headers = new Headers(res.headers);
         headers.set('Access-Control-Allow-Origin', '*');
         const out = new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-        put(e.request, out);
+        put(e.request, out, TILE_CACHE);
         return out;
       } catch (err) {
         return hit;
@@ -155,12 +173,12 @@ self.addEventListener('fetch', (e) => {
   }
   // Map tiles + style/glyphs/sprites: cache-first so pan/zoom works offline.
   if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname.includes('tile.openstreetmap.org')) {
-    e.respondWith(cacheFirst(e.request).catch(() => caches.match(e.request)));
+    e.respondWith(cacheFirst(e.request, TILE_CACHE).catch(() => caches.match(e.request)));
     return;
   }
-  // POI photos: cache-first.
+  // POI photos: cache-first in their own persistent cache.
   if (url.hostname.includes('wikimedia.org')) {
-    e.respondWith(cacheFirst(e.request).catch(() => caches.match(e.request)));
+    e.respondWith(cacheFirst(e.request, PHOTO_CACHE).catch(() => caches.match(e.request)));
     return;
   }
   // Everything else (same-origin JS/CSS/data/icons/img/vendor, CDN libs,
