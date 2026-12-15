@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '118';
+window.AurumVersion = '119';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
