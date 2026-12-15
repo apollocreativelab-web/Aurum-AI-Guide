@@ -1,10 +1,14 @@
-/* Aurum service worker — app shell offline, map tiles network-first */
-const CACHE = 'aurum-v110';
+/* Aurum service worker ? offline-first shell, tiles cache-first, /api/* never cached.
+   Weak-signal design (15 Dec): navigation is network-first with a 3s timeout then
+   cache; static assets are stale-while-revalidate; tiles/photos cache-first.
+   The versioned CACHE name still guarantees fresh code after each deploy. */
+const CACHE = 'aurum-v111';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/manifest.webmanifest',
+  '/vendor/genai.js',
   '/js/data.js',
   '/js/telemetry.js',
   '/js/facts.js',
@@ -21,12 +25,48 @@ const SHELL = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/img/guide-sm.jpg',
+  '/img/guide.jpg',
   '/img/logo.png'
+];
+// The 18 Wikimedia POI photos (from js/data.js) ? precached best-effort so
+// story cards work offline; a failed photo never blocks install.
+const PHOTOS = [
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Roman_Baths_in_Bath_Spa%2C_England_-_July_2006.jpg/960px-Roman_Baths_in_Bath_Spa%2C_England_-_July_2006.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg/960px-Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Pulteney_Bridge%2C_Bath_2.jpg/960px-Pulteney_Bridge%2C_Bath_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Royal.crescent.aerial.bath.arp.jpg/960px-Royal.crescent.aerial.bath.arp.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/The_Circus%2C_Bath_-_geograph.org.uk_-_2220588.jpg/960px-The_Circus%2C_Bath_-_geograph.org.uk_-_2220588.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Jane_Austen_Centre.jpg/960px-Jane_Austen_Centre.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Fashion_Museum_and_Assembly_Rooms_Bath.jpg/960px-Fashion_Museum_and_Assembly_Rooms_Bath.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Thermae_Bath_Spa_rooftop_pool.jpg/960px-Thermae_Bath_Spa_rooftop_pool.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Jardines_Parade%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_50.JPG/960px-Jardines_Parade%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_50.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Guildhall_Market%2C_Bath_04.jpg/960px-Guildhall_Market%2C_Bath_04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Queen_Square%2C_Bath_-_geograph.org.uk_-_3382760.jpg/960px-Queen_Square%2C_Bath_-_geograph.org.uk_-_3382760.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Theatre_Royal%2C_Bath.jpg/960px-Theatre_Royal%2C_Bath.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Footbridge%2C_Royal_Victoria_Park%2C_Bath_-_geograph.org.uk_-_3382792.jpg/960px-Footbridge%2C_Royal_Victoria_Park%2C_Bath_-_geograph.org.uk_-_3382792.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/William_Herschel_Museum_-_rear_of_building.jpg/960px-William_Herschel_Museum_-_rear_of_building.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://upload.wikimedia.org/wikipedia/commons/9/94/Great_Pulteney_Street%2C_Bath_-_geograph.org.uk_-_3465329.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/The_Holburne_Museum%2C_July_2016.jpg/960px-The_Holburne_Museum%2C_July_2016.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg/960px-Farrow_and_Ball%2C_Walcot_Street%2C_Bath_-_geograph.org.uk_-_2171017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG/960px-Calle_Milsom%2C_Bath%2C_Inglaterra%2C_2014-08-12%2C_DD_57.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
+];
+// CDN libraries the shell depends on ? best-effort precache, runtime SWR after.
+const CDN = [
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css',
+  'https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js',
+  'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js'
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then(async (c) => {
+        await c.addAll(SHELL);
+        await Promise.allSettled([...PHOTOS, ...CDN].map((u) => c.add(u)));
+      })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -38,46 +78,92 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+function put(req, res) {
+  if (res && res.ok) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  }
+}
+
+// Network-first with a timeout: on weak signal serve the cache after ms
+// instead of waiting for the network to fail (which can take 30s+).
+// Cache lookup ignores the query string so /?debug=1 etc. still hit /index.html.
+async function matchShell(req) {
+  return (await caches.match(req)) || (await caches.match('/index.html')) || (await caches.match('/'));
+}
+function networkFirst(req, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    fetch(req).then((res) => { put(req, res); finish(res); })
+      .catch(async () => finish(await matchShell(req)));
+    setTimeout(async () => {
+      if (!done) {
+        const hit = await matchShell(req);
+        if (hit) finish(hit);
+      }
+    }, ms);
+  });
+}
+
+// Stale-while-revalidate: cache instantly, refresh in the background.
+async function swr(req) {
+  const hit = await caches.match(req);
+  const net = fetch(req).then((res) => { put(req, res); return res; })
+    .catch(() => hit);
+  return hit || net;
+}
+
+// Cache-first for tiles/photos (immutable enough; versioned CACHE bounds age).
+async function cacheFirst(req) {
+  const hit = await caches.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  put(req, res);
+  return res;
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Never cache AI calls
   if (url.pathname.startsWith('/api/')) return;
+  if (e.request.method !== 'GET') return;
+  // App shell navigation: network-first, 3s timeout, then cache.
+  if (e.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    e.respondWith(networkFirst(e.request, 3000));
+    return;
+  }
   // OpenFreeMap sends no CORS headers, so MapLibre (WebGL) cannot upload its
   // tiles/fonts and the Positron basemap renders blank. Proxy those requests
   // through the SW and add CORS headers (same-origin response to the page).
   if (url.hostname === 'tiles.openfreemap.org') {
-    e.respondWith(
-      fetch(e.request, { mode: 'cors' })
-        .then((res) => {
-          const headers = new Headers(res.headers);
-          headers.set('Access-Control-Allow-Origin', '*');
-          return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-        })
-        .catch(() => caches.match(e.request))
-    );
+    e.respondWith((async () => {
+      const hit = await caches.match(e.request);
+      if (hit) return hit;
+      try {
+        const res = await fetch(e.request, { mode: 'cors' });
+        const headers = new Headers(res.headers);
+        headers.set('Access-Control-Allow-Origin', '*');
+        const out = new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+        put(e.request, out);
+        return out;
+      } catch (err) {
+        return hit;
+      }
+    })());
     return;
   }
-  // Map tiles: network first, fall back to cache
+  // Map tiles + style/glyphs/sprites: cache-first so pan/zoom works offline.
   if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname.includes('tile.openstreetmap.org')) {
-    e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-          return res;
-        })
-        .catch(() => caches.match(e.request))
-    );
+    e.respondWith(cacheFirst(e.request).catch(() => caches.match(e.request)));
     return;
   }
-  // App shell: network first (so deploys land immediately), cache fallback offline
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request))
-  );
+  // POI photos: cache-first.
+  if (url.hostname.includes('wikimedia.org')) {
+    e.respondWith(cacheFirst(e.request).catch(() => caches.match(e.request)));
+    return;
+  }
+  // Everything else (same-origin JS/CSS/data/icons/img/vendor, CDN libs,
+  // fonts): stale-while-revalidate ? instant from cache, updated behind.
+  e.respondWith(swr(e.request));
 });
