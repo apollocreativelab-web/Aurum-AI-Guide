@@ -365,9 +365,10 @@
     const speaking = lastState === 'speak';
     // Distant voices / steady background: raise the start threshold above
     // the background level (same idea as Hannah's own voice raising it).
-    const base = Math.max(vadFloor * (speaking ? 6 : 3.5), vadBg * (speaking ? 2.2 : 1.8));
-    vadThresholdUsed = base;
-    return base;
+    // Capped so a noisy room can never gate the visitor out completely.
+    const base = Math.max(vadFloor * (speaking ? 4 : 2.5), vadBg * (speaking ? 1.6 : 1.3));
+    vadThresholdUsed = Math.min(base, 0.03);
+    return vadThresholdUsed;
   }
 
   function sendMicPacket(bytes) {
@@ -382,7 +383,7 @@
   function handleMicPacket(bytes, rms) {
     micPackets++;
     const now = Date.now();
-    if (now < vadCalibUntil) {
+    if (now < vadCalibUntil && lastState !== 'speak') {
       vadCalibSum += rms; vadCalibN++;
       if (vadCalibN >= 25) { vadFloor = Math.max(0.0015, vadCalibSum / vadCalibN); vadBg = vadFloor; vadCalibUntil = 0; }
     }
@@ -400,7 +401,13 @@
     }
     const thr = vadThreshold();
     const isSpeech = rms > thr;
-    if (!isSpeech && !vadActive) vadBg = vadBg * 0.98 + rms * 0.02;
+    // Background estimate only while Hannah is silent: her own voice leaking
+    // into the mic must not raise vadBg turn after turn (it crept up until
+    // the visitor's speech was gated out completely).
+    if (!isSpeech && !vadActive && lastState !== 'speak') {
+      vadBg = vadBg * 0.98 + rms * 0.02;
+      vadBg = Math.min(vadBg, Math.max(vadFloor * 3, 0.012));
+    }
     if (isSpeech) {
       if (!vadActive) {
         vadActive = true;
@@ -419,15 +426,19 @@
       if (now - vadLastSpeechAt < 2500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
       vadActive = false;
       if (vadStreamOpen && session && connected) {
-        try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
+        // Server auto-VAD already finalises the turn after silenceDurationMs;
+        // only send audioStreamEnd if the server has not started replying yet.
+        if (lastState !== 'speak' && lastState !== 'think') {
+          try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
+        }
         vadStreamOpen = false;
         turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
       }
       return;
     }
-    // Not speaking: keep a 300ms pre-roll ring, send nothing (except keepalive).
+    // Not speaking: keep a 480ms pre-roll ring, send nothing (except keepalive).
     vadPreRoll.push(bytes);
-    if (vadPreRoll.length > 8) vadPreRoll.shift();
+    if (vadPreRoll.length > 12) vadPreRoll.shift();
     if (now - vadLastSendAt > 20000 && session && connected) {
       sendMicPacket(new Uint8Array(1280)); // 40ms of silence
       vadLastSendAt = now;
