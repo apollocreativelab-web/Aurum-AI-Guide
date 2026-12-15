@@ -262,11 +262,15 @@
     const t = userTextBuf.trim();
     userTextBuf = '';
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('u', t);
+    // GDPR-SENSITIVE: visitor speech transcript (full mode only)
+    if (t) try { window.AurumTelemetry?.log('transcript', { side: 'user' }, { text: t }); } catch (e) {}
   }
   function flushGuide() {
     const t = guideTextBuf.trim();
     guideTextBuf = '';
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('g', t);
+    // GDPR-SENSITIVE: Hannah speech transcript (full mode only)
+    if (t) try { window.AurumTelemetry?.log('transcript', { side: 'guide' }, { text: t }); } catch (e) {}
   }
   function scheduleFlush(which) {
     if (which === 'u') { clearTimeout(userFlushTimer); userFlushTimer = setTimeout(flushUser, 2500); }
@@ -681,6 +685,8 @@
     const functionResponses = [];
     for (const fc of tc.functionCalls) {
       const result = await executeTool(fc.name, fc.args || {});
+      // GDPR-SENSITIVE: tool name, arguments and result (full mode only)
+      try { window.AurumTelemetry?.log('tool', { tool: fc.name }, { args: fc.args || {}, result }); } catch (e) {}
       functionResponses.push({ name: fc.name, id: fc.id, response: { result, scheduling: 'INTERRUPT' } });
     }
     try { session.sendToolResponse({ functionResponses }); } catch (e) {}
@@ -748,10 +754,12 @@
       if (!GoogleGenAI) { connecting = false; return false; }
       let tok = takeToken();
       if (!tok) {
+        const t0 = Date.now();
         const tokRes = await fetch('/api/live-token', { method: 'POST' });
+        tokenMs = Date.now() - t0;
         if (!tokRes.ok) { connecting = false; return false; }
         tok = await tokRes.json();
-      }
+      } else tokenMs = 0;
       const { token, model } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
       const Modality = window.Modality || { AUDIO: 'AUDIO' };
@@ -774,7 +782,8 @@
           onopen: () => {
             connected = true; connecting = false;
             lastMsgAt = Date.now();
-            console.log(`[live] ws open in ${Date.now() - connectStartedAt}ms`);
+            wsOpenMs = Date.now() - connectStartedAt;
+            console.log(`[live] ws open in ${wsOpenMs}ms`);
             if (!prebuffered) setState('listen');
             // Resume mid-answer after a drop: continue, don't restart (item 5).
             if (resumePromptPending) {
@@ -861,6 +870,42 @@
 
   let lastSystemInstruction = null;
 
+  let callStartedAt = 0;
+  let tokenMs = null;
+  let wsOpenMs = null;
+  let backlogMax = 0;
+  let backlogTimer = null;
+
+  function startBacklogSampler() {
+    stopBacklogSampler();
+    backlogMax = 0;
+    backlogTimer = setInterval(() => {
+      try {
+        const n = session?.conn?.bufferedAmount ?? session?._conn?.bufferedAmount ?? null;
+        if (typeof n === 'number' && n > backlogMax) backlogMax = n;
+      } catch (e) {}
+    }, 1000);
+  }
+  function stopBacklogSampler() {
+    if (backlogTimer) { clearInterval(backlogTimer); backlogTimer = null; }
+  }
+
+  function logCallSummary(endReason) {
+    try {
+      window.AurumTelemetry?.log('call', {
+        endReason: endReason || 'hangup',
+        durationMs: callStartedAt ? Date.now() - callStartedAt : null,
+        tokenMs, wsOpenMs,
+        firstAudioMs: firstAudioAt && answerTapAt ? firstAudioAt - answerTapAt : null,
+        underruns, rebuffers, reconnects,
+        leadMs: Math.round(leadSec * 1000),
+        bytesUp, bytesDown,
+        backlogMax,
+        resumed: !!resumeHandle
+      });
+    } catch (e) {}
+  }
+
   async function start(systemInstruction, opts = {}) {
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
@@ -869,12 +914,15 @@
     firstAudioAt = 0; answerTapAt = 0; reconnects = 0; dropTimes = [];
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
+    tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
     unlockAudio();
     const micOk = await startMic();
     if (!micOk) { wantConnected = false; return false; }
     const ok = await connect(systemInstruction);
     if (!ok) { wantConnected = false; stopMic(); return false; }
+    startBacklogSampler();
+    try { window.AurumTelemetry?.log('milestone', { name: 'call-connected' }); } catch (e) {}
     return true;
   }
 
@@ -889,10 +937,12 @@
     firstAudioAt = 0; reconnects = 0; dropTimes = [];
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
+    tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
     unlockAudio();
     const ok = await connect(systemInstruction);
     if (!ok) { prebuffered = false; wantConnected = false; return false; }
+    startBacklogSampler();
     if (promptText) sendClientContent(promptText);
     return true;
   }
@@ -940,6 +990,7 @@
   }
 
   function stop() {
+    const wasActive = !!(callStartedAt && (connected || connecting || prebuffered));
     wantConnected = false;
     prebuffered = false;
     expectAnswer = false;
@@ -951,6 +1002,9 @@
     try { session && session.close(); } catch (e) {}
     session = null; connected = false; connecting = false;
     stopMic();
+    stopBacklogSampler();
+    if (wasActive) logCallSummary('hangup');
+    callStartedAt = 0;
     setState('idle');
   }
 

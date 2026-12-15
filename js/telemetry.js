@@ -1,0 +1,280 @@
+/* Hannah — local field diagnostics (Mac-only testing build).
+   Events queue in IndexedDB on the phone and are exported manually from
+   Settings (copy/download) for analysis. Nothing is uploaded anywhere.
+   Full-logging mode while only Mac tests: sensitive detail (precise GPS,
+   transcripts, chat text, tool calls) is kept in the separate `sensitive`
+   field of each event and marked GDPR-SENSITIVE so it can be removed
+   before public launch (see AGENTS.md). */
+(() => {
+  'use strict';
+  const DB_NAME = 'aurum-telemetry';
+  const STORE = 'events';
+  const MAX_EVENTS = 5000;
+  const FLUSH_MS = 2000;
+
+  let db = null;
+  let queue = [];
+  let flushTimer = null;
+  let installId = null;
+  let sessionId = null;
+  let appVersion = 'unknown';
+  let started = false;
+
+  function uuid() {
+    try { return crypto.randomUUID(); } catch (e) {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = Math.random() * 16 | 0;
+        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+      });
+    }
+  }
+
+  function openDb() {
+    return new Promise((resolve) => {
+      if (!window.indexedDB) return resolve(null);
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains(STORE)) {
+          const s = d.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+          s.createIndex('t', 't', { unique: false });
+          s.createIndex('type', 'type', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  function idbAdd(ev) {
+    return new Promise((resolve) => {
+      if (!db) return resolve();
+      try {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).add(ev);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+
+  function idbAll() {
+    return new Promise((resolve) => {
+      if (!db) return resolve([]);
+      try {
+        const out = [];
+        const tx = db.transaction(STORE, 'readonly');
+        const cur = tx.objectStore(STORE).openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result;
+          if (c) { out.push(c.value); c.continue(); } else resolve(out);
+        };
+        cur.onerror = () => resolve(out);
+      } catch (e) { resolve([]); }
+    });
+  }
+
+  function idbClear() {
+    return new Promise((resolve) => {
+      if (!db) return resolve();
+      try {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+
+  function idbCount() {
+    return new Promise((resolve) => {
+      if (!db) return resolve(0);
+      try {
+        const req = db.transaction(STORE, 'readonly').objectStore(STORE).count();
+        req.onsuccess = () => resolve(req.result || 0);
+        req.onerror = () => resolve(0);
+      } catch (e) { resolve(0); }
+    });
+  }
+
+  async function trimQueue() {
+    // Cap ~5000 events: drop low-value probes first, never errors/calls.
+    try {
+      const n = await idbCount();
+      if (n <= MAX_EVENTS) return;
+      const all = await idbAll();
+      const drop = new Set();
+      const lowValue = all.filter((e) => e.type === 'probe' || e.type === 'request-ok');
+      for (const e of lowValue) {
+        if (all.length - drop.size <= MAX_EVENTS) break;
+        drop.add(e.id);
+      }
+      if (!drop.size) return;
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      for (const id of drop) store.delete(id);
+    } catch (e) {}
+  }
+
+  function flush() {
+    if (!queue.length) return;
+    const batch = queue;
+    queue = [];
+    for (const ev of batch) idbAdd(ev);
+    trimQueue().catch(() => {});
+  }
+
+  function scheduleFlush() {
+    if (flushTimer) return;
+    flushTimer = setTimeout(() => { flushTimer = null; flush(); }, FLUSH_MS);
+  }
+
+  function coarsePos() {
+    try {
+      const M = window.AurumMap;
+      if (!M?.gpsFixed || !M.me) return null;
+      // GDPR-SENSITIVE: coarse location (~100m) attached to failures/probes/calls
+      return { lat: Math.round(M.me.lat * 1000) / 1000, lng: Math.round(M.me.lng * 1000) / 1000 };
+    } catch (e) { return null; }
+  }
+
+  function precisePos() {
+    try {
+      const M = window.AurumMap;
+      if (!M?.gpsFixed || !M.me) return null;
+      // GDPR-SENSITIVE: precise GPS fix (full mode only)
+      return {
+        lat: M.me.lat, lng: M.me.lng,
+        accuracyM: M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : null,
+        headingDeg: M.gpsHeading != null ? Math.round(M.gpsHeading) : null
+      };
+    } catch (e) { return null; }
+  }
+
+  function netInfo() {
+    const c = navigator.connection;
+    return {
+      online: navigator.onLine,
+      effectiveType: c?.effectiveType || null,
+      downlink: c?.downlink ?? null,
+      rtt: c?.rtt ?? null
+    };
+  }
+
+  function log(type, fields = {}, sensitive = null) {
+    if (!started) return;
+    const ev = {
+      t: new Date().toISOString(),
+      type,
+      installId,
+      sessionId,
+      appVersion,
+      ...fields,
+      net: netInfo()
+    };
+    const pos = coarsePos();
+    if (pos && (type === 'probe' || type === 'call' || fields.outcome === 'fail' || fields.outcome === 'timeout' || fields.outcome === 'network-error')) {
+      ev.lat = pos.lat; ev.lng = pos.lng;
+    }
+    if (sensitive && Object.keys(sensitive).length) {
+      // GDPR-SENSITIVE: full-mode detail kept separate so it can be wiped alone
+      ev.sensitive = sensitive;
+    }
+    queue.push(ev);
+    scheduleFlush();
+  }
+
+  function browserOs() {
+    const ua = navigator.userAgent || '';
+    let browser = 'other';
+    if (/Edg\//.test(ua)) browser = 'Edge';
+    else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+    else if (/Chrome\//.test(ua) && !/Chromium/.test(ua)) browser = 'Chrome';
+    else if (/Firefox\//.test(ua)) browser = 'Firefox';
+    else if (/Safari\//.test(ua)) browser = 'Safari';
+    let os = 'other';
+    if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS';
+    else if (/Android/.test(ua)) os = 'Android';
+    else if (/Windows/.test(ua)) os = 'Windows';
+    else if (/Macintosh|Mac OS/.test(ua)) os = 'macOS';
+    else if (/Linux/.test(ua)) os = 'Linux';
+    return { browser, os };
+  }
+
+  function deviceDetail() {
+    // GDPR-SENSITIVE: full device detail (full mode only)
+    return {
+      ua: navigator.userAgent || '',
+      screen: `${screen.width}x${screen.height}`,
+      dpr: window.devicePixelRatio || null,
+      lang: navigator.language || null,
+      standalone: window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true
+    };
+  }
+
+  async function init() {
+    if (started) return;
+    started = true;
+    try {
+      installId = localStorage.getItem('aurum-install-id');
+      if (!installId) {
+        installId = uuid();
+        localStorage.setItem('aurum-install-id', installId);
+      }
+    } catch (e) { installId = 'unknown'; }
+    sessionId = uuid();
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      // appVersion is read from the active SW cache name when available
+      const cacheName = reg?.active?.scriptURL ? null : null;
+      appVersion = cacheName || 'unknown';
+    } catch (e) {}
+    db = await openDb();
+    const { browser, os } = browserOs();
+    log('session', { browser, os, standalone: deviceDetail().standalone }, deviceDetail());
+    // Precise GPS track every 5s while open (full mode).
+    setInterval(() => {
+      const p = precisePos();
+      if (p) log('gps', {}, { position: p });
+    }, 5000);
+    // Errors
+    window.addEventListener('error', (e) => {
+      log('error', { message: String(e.message || 'error').slice(0, 300), file: (e.filename || '').split('/').pop(), line: e.lineno || null });
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      log('error', { message: String(e.reason?.message || e.reason || 'rejection').slice(0, 300) });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    });
+    window.addEventListener('pagehide', flush);
+  }
+
+  function setVersion(v) { if (v) appVersion = v; }
+
+  async function exportText() {
+    flush();
+    // brief pause so the last batch lands in IndexedDB
+    await new Promise((r) => setTimeout(r, 300));
+    const all = await idbAll();
+    all.sort((a, b) => String(a.t).localeCompare(String(b.t)));
+    return all.map((e) => JSON.stringify(e)).join('\n');
+  }
+
+  async function clearAll() {
+    queue = [];
+    await idbClear();
+  }
+
+  async function count() {
+    flush();
+    await new Promise((r) => setTimeout(r, 300));
+    return idbCount();
+  }
+
+  window.AurumTelemetry = {
+    init, log, setVersion, exportText, clearAll, count,
+    get installId() { return installId; },
+    get sessionId() { return sessionId; }
+  };
+})();

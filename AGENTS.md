@@ -38,6 +38,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/data.js` — `window.AURUM_DATA`: 185 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos), 6 venues, START, 20 PRE walks, EX/GX, LANGS, STYLES, LAYERS.
 - `js/facts.json` — sourced Bath "nuggets" (id,lat,lng,title,fact,themes,kind,era,stop?,source,sourceUrl?,confidence,visible). Built by `scripts/facts/`; loaded lazily by `js/facts.js`, cached by SW for offline. Never put all facts in a prompt — retrieve via `AurumFacts.nearby/search` (max ~8–15).
 - `js/facts.js` — facts layer: lazy load, ~150 m grid index, token search, session told-list. Exposes `window.AurumFacts`.
+- `js/telemetry.js` — local-only field diagnostics (Mac testing): IndexedDB queue (cap 5000, probes dropped first), fetch wrapper in app.js (category/duration/status, 10% success sample), 30s `/api/ping` probes, call summaries from live.js, milestones/errors. Export via Settings → Copy/Download log (JSONL) to paste into the coding agent. Nothing uploaded. See "GDPR-sensitive logging" below.
 - `js/venues.json` — real venues (id,n,kinds[],band,priceNote,cuisine,area,addr,lat,lng,d,goodFor[],stepFree,booking,web,ta,taId,hours,partner,zone,near). Built by `scripts/venues/import.mjs` from `venues-input.csv`; loaded by `js/venues.js` (`window.AurumVenues`, hours parsing/open-now). Demo venues from data.js V only with `?demo=1` (`sample:true`). Monthly refresh: `scripts/venues/check.mjs`.
 - `scripts/facts/` — laptop pipeline (not in app): `collect.mjs` (OSM/Wikidata/NHLE/Wikipedia), `ingest.mjs` (Mac-provided `facts-input.csv/.json` in repo root — PRIMARY source), `merge.mjs`, `write.mjs` (Gemini from source only; provided facts pass through), `check.mjs`, `build.mjs` (→ `js/facts.json` + coverage), `review.mjs` (→ `out/review.html`). Needs `GEMINI_API_KEY` in shell env for write/check.
 - `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation. Exposes `window.AurumMap`.
@@ -55,6 +56,13 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `sw.js` — PWA cache `aurum-vNN` (bump every deploy); shell network-first, tiles network-first, never cache `/api/*`.
 - `manifest.webmanifest`, `icons/`, `img/guide*.jpg`, `img/logo.png` — branding (user-provided logo + guide photo).
 - `poi-coordinates-needed.md/.csv` — POI coordinate checklist (done; user-verified coords already in data.js).
+
+## GDPR-sensitive logging (remove before launch)
+Local diagnostics (`js/telemetry.js`) run in FULL mode while only Mac tests. Every sensitive capture is marked `// GDPR-SENSITIVE:` and kept in the event's separate `sensitive` field. `grep -rn "GDPR-SENSITIVE" js/` lists them all:
+- `js/telemetry.js` — coarse location (~100m) on failures/probes/calls; precise GPS every 5s; full device detail (UA, screen, standalone).
+- `js/live.js` — visitor + Hannah transcripts; tool name/args/result.
+- `js/app.js` — typed chat message + reply; photo question text (never the photo).
+Before public launch: delete every marked block (grep must return nothing), keep only timings/statuses/probes/milestones, add the privacy notice + opt-out toggle (brief section 6), and re-test. When Mac says "check the field logs": ask him to paste the Settings export, summarise failures/calls/probes first, then propose fixes ranked by sessions affected.
 
 ## Conventions
 - Plain JS, no framework/build. Internal identifiers keep `Aurum*` names (user-facing = "Hannah").

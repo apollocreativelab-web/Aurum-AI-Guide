@@ -168,6 +168,7 @@
 
   function arrive(i) {
     const s = byId[M.trail.stops[i]];
+    try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n }); } catch (e) {}
     M.pendingBreak = !!(M.trail.venue && i === M.trail.brAfter);
     renderTrail();
     if (window.AurumCall?.isActive?.()) { window.AurumCall.arrivalInCall(s); return; }
@@ -533,6 +534,8 @@
   async function ask(q) {
     q = q.trim(); if (!q || busy) return; busy = true;
     pushMsg('u', q);
+    // GDPR-SENSITIVE: typed chat message (full mode only)
+    try { window.AurumTelemetry?.log('chat', { phase: 'sent' }, { message: q }); } catch (e) {}
     const idx = pushMsg('g', '…');
     let text = '';
     try {
@@ -583,7 +586,10 @@
     if (!text) {
       const g = await guideRequest(q);
       text = g || offline(q);
+      try { window.AurumTelemetry?.log('milestone', { name: 'offline-fallback' }); } catch (e) {}
     }
+    // GDPR-SENSITIVE: Hannah typed reply (full mode only)
+    try { window.AurumTelemetry?.log('chat', { phase: 'answered' }, { reply: text }); } catch (e) {}
     setMsg(idx, text);
     busy = false;
   }
@@ -631,6 +637,8 @@
     let blob;
     try { blob = await shrink(file); } catch (e) { pushMsg('g', "Sorry, I couldn't open that picture. Could you try another one?"); return; }
     const q = $('gin').value.trim(); $('gin').value = '';
+    // GDPR-SENSITIVE: photo question text only, never the photo (full mode only)
+    try { window.AurumTelemetry?.log('photo', {}, { question: q || 'What is this?' }); } catch (e) {}
     busy = true;
     pushMsg('u', q || 'What is this?', URL.createObjectURL(blob));
     const idx = pushMsg('g', 'Let me have a look…');
@@ -707,11 +715,50 @@
 
   // ---- Slow-4G: signal ping, diagnostics, prefetch (session 08 items 0, 7, 8) ----
   // Tiny no-store ping every 30s while a walk runs (never during a call).
-  // Position fields are GDPR-sensitive: kept in-memory/console only, never
-  // uploaded. Diagnostics batch in memory; uploads are deferred (no endpoint
-  // yet) — see HANDOVER. Prefetch pauses during calls so voice gets the link.
+  // Probes are logged locally via AurumTelemetry (js/telemetry.js); nothing
+  // is uploaded. Prefetch pauses during calls so voice gets the link.
   const net = { lastRttMs: null, good: false, samples: [] };
   window.AurumNet = net;
+
+  // Wrap fetch once for telemetry: category, duration, status, outcome.
+  // Bodies are never recorded. Successes are sampled (10%) to save space;
+  // all failures/timeouts are kept. The ping probe logs as type=probe.
+  const _fetch = window.fetch.bind(window);
+  function fetchCategory(url) {
+    const u = String(url);
+    if (u.includes('/api/chat')) return 'api-chat';
+    if (u.includes('/api/live-token')) return 'api-live-token';
+    if (u.includes('/api/photo')) return 'api-photo';
+    if (u.includes('/api/translate')) return 'api-translate';
+    if (u.includes('/api/ping')) return 'probe';
+    if (u.includes('routing.openstreetmap.de')) return 'routing';
+    if (u.includes('basemaps.cartocdn.com') || u.includes('tile.openstreetmap.org')) return 'tiles';
+    if (u.includes('cdn.jsdelivr.net') || u.includes('esm.run')) return 'sdk';
+    if (u.startsWith('/api/')) return 'api';
+    return 'static';
+  }
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    const cat = fetchCategory(url);
+    const t0 = Date.now();
+    try {
+      const r = await _fetch(input, init);
+      const ms = Date.now() - t0;
+      const outcome = r.ok ? 'ok' : 'fail';
+      if (cat === 'probe') {
+        window.AurumTelemetry?.log('probe', { category: cat, durationMs: ms, status: r.status, outcome });
+      } else if (!r.ok || Math.random() < 0.1) {
+        window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, status: r.status, outcome });
+      }
+      return r;
+    } catch (e) {
+      const ms = Date.now() - t0;
+      const outcome = e?.name === 'AbortError' ? 'timeout' : 'network-error';
+      if (cat === 'probe') window.AurumTelemetry?.log('probe', { category: cat, durationMs: ms, outcome });
+      else window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, outcome });
+      throw e;
+    }
+  };
 
   async function pingSignal() {
     if (window.AurumCall?.isActive?.()) return; // call gets all the bandwidth
@@ -842,12 +889,55 @@
   // Keep the navigation pill's compass arrow live while walking.
   setInterval(() => { if (M.trail && M.walk?.run) status(); }, 1000);
 
+  // ---- Field diagnostics export (Settings) ----
+  // Local-only: copy/download the IndexedDB log as JSONL to paste into the
+  // coding agent for analysis. Nothing is uploaded.
+  async function refreshDiagCount() {
+    const el = $('diagCount');
+    if (!el) return;
+    try {
+      const n = await window.AurumTelemetry?.count?.();
+      el.textContent = n != null ? `${n} events stored on this phone` : '';
+    } catch (e) {}
+  }
+  $('diagCopy')?.addEventListener('click', async () => {
+    try {
+      const text = await window.AurumTelemetry?.exportText?.();
+      if (!text) { banner('No diagnostics yet', 'Use the app first, then copy the log'); return; }
+      await navigator.clipboard.writeText(text);
+      banner('Diagnostics copied', 'Paste it into the coding agent chat');
+    } catch (e) {
+      banner('Copy failed', 'Try Download instead');
+    }
+  });
+  $('diagDownload')?.addEventListener('click', async () => {
+    try {
+      const text = await window.AurumTelemetry?.exportText?.();
+      if (!text) { banner('No diagnostics yet', 'Use the app first, then download the log'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = `hannah-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jsonl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) {}
+  });
+  $('diagClear')?.addEventListener('click', async () => {
+    try {
+      await window.AurumTelemetry?.clearAll?.();
+      banner('Diagnostics cleared', 'Stored log deleted from this phone');
+      refreshDiagCount();
+    } catch (e) {}
+  });
+  $('openSetMenu')?.addEventListener('click', () => setTimeout(refreshDiagCount, 300));
+
   // ---- Start ----
   applyPrefs();
   renderMsgs();
   updateLocLabel();
   M.startGps(); // continuous GPS so chat/voice always know the latest position
   layout();
+  window.AurumTelemetry?.init?.().catch(() => {});
+  try { window.AurumTelemetry?.log('milestone', { name: 'app-opened' }); } catch (e) {}
   // No walk selected by default — pick one from the hamburger menu (top left).
   // Full-screen map, no sheet; the pill appears only once a walk is chosen.
   M.drawPins();
