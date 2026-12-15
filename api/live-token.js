@@ -115,7 +115,7 @@ export default async function handler(req, res) {
   const body = {
     uses: 1,
     expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
-    newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
+    newSessionExpireTime: new Date(now + 10 * 60 * 1000).toISOString(),
     bidiGenerateContentSetup: {
       model: 'models/' + LIVE_MODEL,
       sessionResumption: {},

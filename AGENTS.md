@@ -47,7 +47,8 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
 - `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s185, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
 - `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
-- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, set_theme.
+- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry, 10-min new-session window for prefetch). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, find_food, set_theme.
+- `api/ping.js` — tiny no-store probe for signal RTT (session 08 item 0); client pings every 30s during walks, never during calls. Functions run in `lhr1` (vercel.json regions).
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
 - `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
@@ -94,6 +95,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
 - PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + FOSSGIS/OSRM public servers (self-host at scale).
+- No pre-recorded story audio for now — Hannah's stories are spoken live (Mac, 15 Dec). On slow 4G the fixes are connect-while-rings buffering + story-card text fallback, never a second voice.
 - Real venues (cafés/lunch/dinner, 3 price bands) from `venues-input.csv` → `js/venues.json` via `scripts/venues/import.mjs`; the 6 made-up venues survive only behind `?demo=1` (`sample:true`). Venue rules (Mac, 15 Dec):
   1. No copied reviews or scores: never put Tripadvisor/Google review text, star/bubble ratings, rankings or review counts in the CSV, venues.json, code, or Hannah's prompt. Tripadvisor's Content API only allows LIVE display with branding; only `location_id` may be stored. Hannah must not read Tripadvisor reviews/ratings aloud unless Mac signs an agreement allowing it.
   2. Linking is fine: venue cards may link “Reviews on Tripadvisor ↗” to the venue's page.

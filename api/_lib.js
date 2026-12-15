@@ -150,6 +150,60 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
   throw lastErr || new Error('Gemini failed');
 }
 
+// Streaming variant for chat replies (session 08 item 9): yields text deltas
+// as Gemini produces them so the first words show in ~1s on slow 4G instead
+// of waiting for the whole answer. Lite-first, same fallback chain.
+export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000 } = {}) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY not set');
+  const body = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
+  };
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  let lastErr = null;
+  for (const m of models) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse&key=${key}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!r.ok || !r.body) throw new Error('Gemini ' + r.status);
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let yielded = false;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            const text = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+            if (text) { yielded = true; yield text; }
+          } catch (e) { /* partial line; keep buffering */ }
+        }
+      }
+      if (yielded) return;
+      lastErr = new Error('Gemini empty stream');
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = e;
+      console.log(`[gemini-stream] ${m} -> error: ${e.message}`);
+    }
+  }
+  throw lastErr || new Error('Gemini stream failed');
+}
+
 // Map AI-invented stop ids (e.g. bath_abbey) back to real catalog ids (abbey).
 const ID_ALIASES = {
   parade_gardens: 'parade', bath_abbey: 'abbey', pulteney_bridge: 'pulteney',

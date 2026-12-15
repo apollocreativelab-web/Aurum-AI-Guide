@@ -83,9 +83,14 @@
     const langName = { en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', nl: 'Dutch', pl: 'Polish', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }[lg] || 'English';
     const ctx = window.AurumUI?.context ? window.AurumUI.context() : '';
     const hist = (window.AurumUI?.recentHistory ? window.AurumUI.recentHistory(20) : [])
-      .map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n');
-    const stories = (window.AURUM_DATA?.S || []).slice(0, 40)
-      .map((s) => `${s.n}: ${s.s}`).join('\n');
+      .map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${m.t}`).join('\n').slice(-1500);
+    // Nearest 25 landmarks only (session 08 item 2d): smaller setup = faster
+    // first audio on slow 4G. Full stories stay available via tools/cards.
+    const M = window.AurumMap;
+    const stories = M?.S
+      ? [...M.S].sort((a, b) => M.dist(M.me, a) - M.dist(M.me, b)).slice(0, 25)
+          .map((s) => `${s.n}: ${s.s}`).join('\n')
+      : '';
     return [
       `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide (for example: "Hello, I'm Hannah, your guide to Bath"). Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
       'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
@@ -440,14 +445,38 @@
     }
   }
 
+  // ---- Connect while it rings (session 08 item 2b) ----
+  // Open the Live session and buffer the opening audio before Answer, so
+  // first audio is instant. No mic until answered. Decline/no-answer closes.
+  let ringPreconnect = null; // { stop, spoken, promise }
+  let ringStoryCardShown = false;
+
+  async function preconnectRing(s) {
+    if (!window.AurumLive?.available || !window.AurumLive?.preconnect) return null;
+    const story = await storyFor(s);
+    const en = lang() === 'en';
+    const spoken = en ? `${s.n}. ${story} Ask me anything about it.` : story;
+    const prompt = `Tell the visitor about ${s.n}: ${spoken}`;
+    const extra = `The visitor has arrived at ${s.n} and their phone is ringing. Tell its story now, then invite questions.`;
+    const promise = window.AurumLive.preconnect(liveSystemInstruction(extra), prompt, {
+      onState: (st) => { if (callActive) onLiveState(st); }
+    }).catch(() => false);
+    return { stop: s, spoken, promise };
+  }
+
   function incomingCall(s) {
     if (callActive) { arrivalInCall(s); return; }
     callStop = s; resetCall();
     showCall(true); startRing();
+    ringStoryCardShown = false;
+    ringPreconnect = null;
+    preconnectRing(s).then((pc) => { if (pc && callStop === s) ringPreconnect = pc; }).catch(() => {});
     clearTimeout(ringTO);
     ringTO = setTimeout(() => {
       if ($('hannahPill')?.dataset.mode !== 'ring') return;
       stopRing(); hideCallBars();
+      try { window.AurumLive?.discardPrebuffer?.(); } catch (e) {}
+      ringPreconnect = null;
       window.AurumUI?.banner('Missed call from Hannah', 'Tap to read about ' + s.n);
       window.AurumUI?.openStop(s, true);
     }, 25000);
@@ -460,19 +489,45 @@
     callActive = true;
     showCall(false); startTimer();
     tState('think');
+    const pc = ringPreconnect;
+    ringPreconnect = null;
+    if (pc && window.AurumLive?.prebuffered) {
+      // Buffered opening plays at once; mic starts now (item 2b).
+      window.AurumUI?.pushMsg('g', pc.spoken);
+      await window.AurumLive.answerPrebuffered();
+      liveActive = true;
+      window.AurumVoice.stopListening();
+      logCallDiag('ring-answer');
+      return;
+    }
+    if (pc) { try { window.AurumLive?.discardPrebuffer?.(); } catch (e) {} }
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
     window.AurumUI?.pushMsg('g', spoken);
+    // Slow first audio: show the story card text at once (item 6). No other
+    // voice — Hannah picks up from the story when she joins.
+    if (s && !ringStoryCardShown) {
+      ringStoryCardShown = true;
+      setTimeout(() => {
+        if (callActive && window.AurumLive?.firstAudioMs == null) {
+          window.AurumUI?.openStop(s, true);
+          tState('think');
+        }
+      }, 3000);
+    }
     await liveOnlySay(
       s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
       s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide. Hannah is your name, not the visitor\'s.'
     );
+    logCallDiag('answer');
   }
 
   function declineCall() {
     const s = callStop;
     stopRing(); clearTimeout(ringTO); callStop = null;
+    try { window.AurumLive?.discardPrebuffer?.(); } catch (e) {}
+    ringPreconnect = null;
     hideCallBars();
     if (s) window.AurumUI?.openStop(s, true);
   }
@@ -507,8 +562,38 @@
 
   function minimise() { /* pill is already minimal ? nothing to minimise */ }
 
+  // ---- Weak-signal notice (session 08 item 10) ----
+  // Said once per walk when the network clearly can't carry voice. Text
+  // chat stays available (nothing spoken by another voice).
+  let weakSignalTold = false;
+  function onSignalDrop(count) {
+    if (weakSignalTold || !callActive) return;
+    const conn = navigator.connection;
+    const weak = count >= 3 || (conn && conn.downlink != null && conn.downlink < 0.6);
+    if (!weak) return;
+    weakSignalTold = true;
+    if (window.AurumLive?.connected) {
+      window.AurumLive.sendClientContent('Briefly tell the visitor, in one short sentence, that the signal is weak here and you may pause now and then. Then carry on.');
+    }
+    window.AurumUI?.banner('Signal is weak here', 'You may pause now and then — tap Hannah\'s picture to type instead');
+  }
+
+  function logCallDiag(kind) {
+    try {
+      const L = window.AurumLive;
+      const c = navigator.connection;
+      console.log('[diag] call', kind, JSON.stringify({
+        firstAudioMs: L?.firstAudioMs, underruns: L?.underruns, rebuffers: L?.rebuffers,
+        reconnects: L?.reconnects, leadMs: L?.leadMs, bufferedSec: L?.bufferedSec,
+        bytesUp: L?.bytesUp, bytesDown: L?.bytesDown,
+        effectiveType: c?.effectiveType || null, rtt: c?.rtt ?? null, downlink: c?.downlink ?? null
+      }));
+    } catch (e) {}
+  }
+
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
+    ringPreconnect = null;
     clearInterval(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
@@ -696,7 +781,7 @@
 
   window.AurumCall = {
     startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
-    onPartial, onFinal, onBargeIn, onMicDenied,
+    onPartial, onFinal, onBargeIn, onMicDenied, onSignalDrop,
     isActive: () => callActive,
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }

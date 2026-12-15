@@ -1,6 +1,6 @@
 // POST /api/chat  { mode: 'chat'|'voice'|'build', message, lang, context, history }
 // Returns { text, set_walk? } — set_walk redraws the walk on the map.
-import { catalog, venues, venuesForKind, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
+import { catalog, venues, venuesForKind, langName, sendJson, readJson, geminiText, geminiStream, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -86,6 +86,36 @@ If the visitor asks to be taken/guided to ONE specific place (e.g. "take me to t
 \`\`\`
 and say briefly that you'll guide them straight there from where they are, mentioning anything interesting on the way.
 ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of 4 (theme="${intake.theme || ''}", length="${intake.length || ''}", mobility="${intake.mobility || ''}", children="${intake.children || ''}"). Ask about the NEXT missing item only.\n` : ''}${hist ? 'Conversation so far:\n' + hist + '\n\n' : ''}Visitor: ${message}`;
+
+    // Streaming chat (session 08 item 9): ?stream=1 sends SSE deltas so the
+    // first words appear in ~1s on slow 4G. Walk/guide JSON is still parsed
+    // from the full text at the end and sent as the final event.
+    const wantStream = new URL(req.url, 'http://x').searchParams.get('stream') === '1' && mode === 'chat';
+    if (wantStream) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Connection', 'keep-alive');
+      let full = '';
+      try {
+        for await (const delta of geminiStream(prompt, { maxTokens: 900 })) {
+          full += delta;
+          res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+        }
+      } catch (e) {
+        res.write(`data: ${JSON.stringify({ error: String(e.message || e) })}\n\n`);
+        res.end();
+        return;
+      }
+      const walkS = extractWalk(full);
+      const textS = stripWalkBlock(full) || full;
+      const gmS = full.match(/"guide_to"\s*:\s*"(s\d{1,3}|[a-z_]+)"/i);
+      let guideToS = null;
+      if (gmS) { const n = normalizeStops([gmS[1]]); if (n.length) guideToS = n[0]; }
+      res.write(`data: ${JSON.stringify({ done: true, text: textS, set_walk: walkS ? { title: walkS.title, stops: walkS.stops, br: walkS.br || 'none' } : null, guide_to: guideToS })}\n\n`);
+      res.end();
+      return;
+    }
 
     const raw = await geminiText(prompt, { maxTokens: mode === 'voice' ? 450 : 900, fast: true });
     let walk = extractWalk(raw);

@@ -537,11 +537,41 @@
     let text = '';
     try {
       const ctx = await freshContext();
-      const r = await fetch('/api/chat', {
+      // Streamed chat (session 08 item 9): first words in ~1s on slow 4G.
+      // Falls back to the plain JSON reply if streaming is unavailable.
+      const r = await fetch('/api/chat?stream=1', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) })
       });
-      if (r.ok) {
+      if (r.ok && r.body && (r.headers.get('content-type') || '').includes('text/event-stream')) {
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '', streamed = '', final = null;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            try {
+              const j = JSON.parse(line.slice(5).trim());
+              if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
+              if (j.done) final = j;
+              if (j.error) throw new Error(j.error);
+            } catch (e) { if (j?.error) throw e; }
+          }
+        }
+        if (final) {
+          text = final.text || streamed;
+          if (final.guide_to && noWalkRunning()) {
+            const g = await guideRequest('take me to ' + final.guide_to);
+            if (g) text = g;
+          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title, stops: final.set_walk.stops, br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
+        } else if (streamed) text = streamed;
+      } else if (r.ok) {
         const j = await r.json();
         text = j.text || '';
         if (j.guide_to && noWalkRunning()) {
@@ -565,17 +595,24 @@
     ask(b.textContent);
   });
 
-  // ---- Photo ----
+  // ---- Photo (session 08 item 9) ----
+  // Shrink to <=1024px JPEG q0.7 (<=150KB target); 768px when the link is slow.
   function shrink(file) {
     return new Promise((res, rej) => {
       const u = URL.createObjectURL(file); const im = new Image();
       im.onload = () => {
-        const m = 1024, sc = Math.min(1, m / Math.max(im.width, im.height));
+        const slow = (window.AurumNet?.lastRttMs ?? 0) > 600;
+        const m = slow ? 768 : 1024, sc = Math.min(1, m / Math.max(im.width, im.height));
         const c = document.createElement('canvas');
         c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         URL.revokeObjectURL(u);
-        c.toBlob((b) => (b ? res(b) : rej(new Error('no image'))), 'image/jpeg', 0.82);
+        const tryQ = (q) => c.toBlob((b) => {
+          if (!b) return rej(new Error('no image'));
+          if (b.size > 150 * 1024 && q > 0.5) return tryQ(Math.max(0.5, q - 0.15));
+          res(b);
+        }, 'image/jpeg', q);
+        tryQ(0.7);
       };
       im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); };
       im.src = u;
@@ -668,11 +705,84 @@
   layout();
   new ResizeObserver(layout).observe($('mapwrap'));
 
+  // ---- Slow-4G: signal ping, diagnostics, prefetch (session 08 items 0, 7, 8) ----
+  // Tiny no-store ping every 30s while a walk runs (never during a call).
+  // Position fields are GDPR-sensitive: kept in-memory/console only, never
+  // uploaded. Diagnostics batch in memory; uploads are deferred (no endpoint
+  // yet) — see HANDOVER. Prefetch pauses during calls so voice gets the link.
+  const net = { lastRttMs: null, good: false, samples: [] };
+  window.AurumNet = net;
+
+  async function pingSignal() {
+    if (window.AurumCall?.isActive?.()) return; // call gets all the bandwidth
+    try {
+      const t0 = Date.now();
+      const r = await fetch('/api/ping', { cache: 'no-store' });
+      const ms = Date.now() - t0;
+      if (!r.ok) throw new Error('ping ' + r.status);
+      net.lastRttMs = ms;
+      net.good = ms < 150;
+      net.samples.push({ ms, at: Date.now(), lat: M.me.lat, lng: M.me.lng });
+      if (net.samples.length > 120) net.samples.shift();
+      console.log(`[net] ping ${ms}ms ${net.good ? '(good)' : ''}`);
+      if (net.good) prefetchAhead();
+    } catch (e) {
+      net.lastRttMs = null; net.good = false;
+      console.log('[net] ping failed');
+    }
+  }
+  setInterval(pingSignal, 30000);
+
+  // Prefetch along the route on good signal: vector tiles (z15-16, ~150m
+  // either side of each leg), stop photos, and a Live token near the next stop.
+  const TILE_TMPL = 'https://tiles.basemaps.cartocdn.com/v/20261118-01/vectortiles/carto.streets/v2/{z}/{x}/{y}.mvt';
+  const prefetchedTiles = new Set();
+  function tileFor(lat, lng, z) {
+    const n = Math.pow(2, z);
+    const x = Math.floor((lng + 180) / 360 * n);
+    const r = lat * Math.PI / 180;
+    const y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+    return TILE_TMPL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  }
+  function prefetchAhead() {
+    if (window.AurumCall?.isActive?.()) return;
+    const t = M.trail;
+    if (!t) return;
+    const pts = [t.origin, ...t.stops.map((id) => byId[id])].filter(Boolean);
+    const urls = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      for (let f = 0; f <= 4; f++) {
+        const lat = a.lat + (b.lat - a.lat) * f / 4, lng = a.lng + (b.lng - a.lng) * f / 4;
+        for (const z of [15, 16]) urls.push(tileFor(lat, lng, z));
+      }
+    }
+    for (const id of t.stops) { const s = byId[id]; if (s?.img) urls.push(s.img); }
+    let n = 0;
+    for (const u of urls) {
+      if (prefetchedTiles.has(u) || n >= 40) continue;
+      prefetchedTiles.add(u); n++;
+      fetch(u, { cache: 'force-cache' }).catch(() => {});
+    }
+    // Token ahead of the next stop (~200m / ~3 min away).
+    const nx = M.walk.leg < t.stops.length ? byId[t.stops[M.walk.leg]] : null;
+    if (nx && M.dist(M.me, nx) < 200) window.AurumLive?.prefetchToken?.().catch(() => {});
+  }
+
+  // Weak-signal notice hook (item 10): live.js reports drops; call.js speaks
+  // it once. Also surface it as a banner when no call is active.
+  function onSignalDrop(count) {
+    try { window.AurumCall?.onSignalDrop?.(count); } catch (e) {}
+    if (!window.AurumCall?.isActive?.() && count >= 3) {
+      banner('Signal is weak here', 'Hannah may pause now and then — tap her picture to type instead');
+    }
+  }
+
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
-    ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning,
+    ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
     getTheme() { return store.theme || 'surprise'; },
     themeName(id) { return (VISITOR_THEMES.find((t) => t.id === id) || VISITOR_THEMES[0]).n; }
@@ -743,6 +853,8 @@
   M.drawPins();
   renderTrail();
   updateWalkPill();
+  // Warm the Live SDK + a token while the signal is good (item 2a/7).
+  setTimeout(() => { window.AurumLive?.prefetchToken?.().catch(() => {}); }, 4000);
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.
   window.AurumFacts?.load?.().catch(() => {});
   // Real venues likewise (demo samples only with ?demo=1); redraw pins when ready.

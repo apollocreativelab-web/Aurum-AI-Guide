@@ -37,7 +37,7 @@
   async function loadSdk() {
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
-      sdkPromise = import('https://esm.run/@google/genai@1')
+      sdkPromise = import('https://cdn.jsdelivr.net/npm/@google/genai@1.52.0/+esm')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -126,21 +126,62 @@
     return btoa(bin);
   }
 
-  // Adaptive jitter buffer: start at 250ms lead; each underrun (chunk arrived
-  // after its scheduled start) raises the lead by 150ms up to 800ms for the
-  // rest of the call. Reset to 250ms at the start of each new call (start()).
-  let leadSec = 0.25;
+  // ---- Slow-4G playback (session 08 items 4-5) ----
+  // Learned lead persists across calls (localStorage, eases back over ~10 min)
+  // instead of resetting to 250ms every call. Pre-roll per answer is chosen
+  // from how fast audio arrives vs real time. Never change playbackRate.
+  const LEAD_KEY = 'aurum-lead';
+  function loadLead() {
+    try {
+      const j = JSON.parse(localStorage.getItem(LEAD_KEY) || 'null');
+      if (j && j.leadSec >= 0.25 && j.leadSec <= 2.5 && j.at && Date.now() - j.at < 10 * 60 * 1000) return j.leadSec;
+    } catch (e) {}
+    return 0.25;
+  }
+  function saveLead() {
+    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ leadSec, at: Date.now() })); } catch (e) {}
+  }
+  let leadSec = loadLead();
   let underruns = 0;
-  function playPcm(b64) {
+  let rebuffers = 0;
+  let bytesDown = 0, bytesUp = 0;
+  let lastMsgAt = 0;          // last server message (stall detection)
+  let expectAnswer = false;   // an answer is expected (prompt sent, turn not complete)
+  let answerStartAt = 0;      // when the current answer's audio started arriving
+  let answerAudioSec = 0;     // audio seconds received for the current answer
+  let answerPlayedSec = 0;    // audio seconds actually played (for resume wording)
+  let guideWords = '';        // output transcript of the current answer
+  let stallTimer = null;
+  let firstAudioAt = 0;       // first audio of this call (diagnostics)
+  let answerTapAt = 0;        // Answer tap time (diagnostics, set by call.js)
+  let prebuffered = false;    // opening audio buffered while ringing (item 2b)
+  let pendingChunks = [];     // chunks held until the pre-roll lead is buffered
+  let pendingSec = 0;
+  let playing = false;        // playback has started for the current answer
+  let fadeTimer = null;
+
+  function fadeOutQuick() {
+    if (!outGain || !audioCtx) return;
+    try {
+      const t = audioCtx.currentTime;
+      outGain.gain.cancelScheduledValues(t);
+      outGain.gain.setValueAtTime(outGain.gain.value, t);
+      outGain.gain.linearRampToValueAtTime(0.0001, t + 0.015);
+    } catch (e) {}
+  }
+  function fadeInQuick() {
+    if (!outGain || !audioCtx) return;
+    try {
+      const t = audioCtx.currentTime;
+      outGain.gain.cancelScheduledValues(t);
+      outGain.gain.setValueAtTime(0.0001, t);
+      outGain.gain.linearRampToValueAtTime(1, t + 0.03);
+    } catch (e) {}
+  }
+
+  function scheduleChunk(f32) {
     const ctx = ensureCtx();
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const bytes = b64ToBytes(b64);
-    const n = Math.floor(bytes.length / 2);
-    if (!n) return;
-    const view = new DataView(bytes.buffer, bytes.byteOffset, n * 2);
-    const f32 = new Float32Array(n);
-    for (let i = 0; i < n; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
-    const buf = ctx.createBuffer(1, n, 24000);
+    const buf = ctx.createBuffer(1, f32.length, 24000);
     buf.copyToChannel(f32, 0);
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -150,20 +191,71 @@
       // Underrun: previous audio already finished before this chunk arrived.
       underruns++;
       if (leadSec < 0.8) leadSec = Math.min(0.8, leadSec + 0.15);
+      saveLead();
       console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
     }
     if (playTime < now + leadSec) playTime = now + leadSec;
     src.start(playTime);
     playTime += buf.duration;
+    answerPlayedSec += buf.duration;
     sources.push(src);
     src.onended = () => { sources = sources.filter((s) => s !== src); };
     setState('speak');
   }
 
+  function flushPending() {
+    const chunks = pendingChunks;
+    pendingChunks = []; pendingSec = 0;
+    for (const f32 of chunks) scheduleChunk(f32);
+    if (chunks.length) { playing = true; fadeInQuick(); }
+  }
+
+  function playPcm(b64) {
+    const ctx = ensureCtx();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const bytes = b64ToBytes(b64);
+    bytesDown += bytes.length;
+    const n = Math.floor(bytes.length / 2);
+    if (!n) return;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, n * 2);
+    const f32 = new Float32Array(n);
+    for (let i = 0; i < n; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
+    if (!firstAudioAt) firstAudioAt = Date.now();
+    if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; }
+    answerAudioSec += n / 24000;
+    // Pre-roll: hold chunks until the lead is buffered, then start. While
+    // ringing (prebuffered) hold everything until Answer flushes.
+    if (!playing) {
+      pendingChunks.push(f32);
+      pendingSec += n / 24000;
+      const elapsed = (Date.now() - answerStartAt) / 1000;
+      const rate = elapsed > 0.2 ? answerAudioSec / elapsed : 99;
+      const want = prebuffered ? Infinity : rate >= 1.3 ? 0.25 : rate >= 1.0 ? 0.6 : 2.5;
+      if (pendingSec >= Math.min(want, Math.max(leadSec, 0.25)) || pendingSec >= 2.5) flushPending();
+      return;
+    }
+    scheduleChunk(f32);
+  }
+
   function stopPlayback() {
+    clearTimeout(fadeTimer);
     for (const s of sources) { try { s.stop(); } catch (e) {} }
     sources = [];
+    pendingChunks = []; pendingSec = 0;
+    playing = false;
     playTime = 0;
+    try { if (outGain) outGain.gain.value = 1; } catch (e) {}
+  }
+
+  // Underrun recovery: fade out, wait until 400ms is buffered, fade back in.
+  function rebuffer() {
+    if (!playing) return;
+    rebuffers++;
+    fadeOutQuick();
+    playing = false;
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => { if (pendingSec >= 0.4) flushPending(); }, 450);
+    console.log(`[live] rebuffer #${rebuffers} (underruns ${underruns})`);
   }
 
   function flushUser() {
@@ -181,6 +273,75 @@
     else { clearTimeout(guideFlushTimer); guideFlushTimer = setTimeout(flushGuide, 2500); }
   }
 
+  // ---- Mic with client VAD gating (session 08 item 3) ----
+  // Worklet sends 40ms packets with an RMS level. Main thread gates: send
+  // only while speech is detected (adaptive noise floor from the first
+  // second, 600ms hangover, 300ms pre-roll ring). Hybrid VAD: server auto-VAD
+  // stays on; audioStreamEnd finalises the turn when gating stops.
+  // Keepalive: the Live API closes sessions after 120s with no client
+  // messages, so while gated off we send a silent packet every 20s.
+  let vadFloor = 0.004;
+  let vadCalibUntil = 0;
+  let vadCalibSum = 0, vadCalibN = 0;
+  let vadActive = false;
+  let vadLastSpeechAt = 0;
+  let vadStreamOpen = false;
+  let vadPreRoll = [];
+  let vadLastSendAt = 0;
+  let micPackets = 0, micSent = 0;
+
+  function vadThreshold() {
+    const speaking = lastState === 'speak';
+    return vadFloor * (speaking ? 6 : 3.5);
+  }
+
+  function sendMicPacket(bytes) {
+    if (!session || !connected) return;
+    bytesUp += bytes.length;
+    micSent++;
+    try {
+      session.sendRealtimeInput({ audio: { data: bytesToB64(bytes), mimeType: 'audio/pcm;rate=16000' } });
+    } catch (err) {}
+  }
+
+  function handleMicPacket(bytes, rms) {
+    micPackets++;
+    const now = Date.now();
+    if (now < vadCalibUntil) {
+      vadCalibSum += rms; vadCalibN++;
+      if (vadCalibN >= 25) { vadFloor = Math.max(0.0015, vadCalibSum / vadCalibN); vadCalibUntil = 0; }
+    }
+    const isSpeech = rms > vadThreshold();
+    if (isSpeech) {
+      if (!vadActive) {
+        vadActive = true;
+        for (const p of vadPreRoll) sendMicPacket(p);
+        vadPreRoll = [];
+        vadStreamOpen = true;
+      }
+      vadLastSpeechAt = now;
+      sendMicPacket(bytes);
+      vadLastSendAt = now;
+      return;
+    }
+    if (vadActive) {
+      if (now - vadLastSpeechAt < 600) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+      vadActive = false;
+      if (vadStreamOpen && session && connected) {
+        try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
+        vadStreamOpen = false;
+      }
+      return;
+    }
+    // Not speaking: keep a 300ms pre-roll ring, send nothing (except keepalive).
+    vadPreRoll.push(bytes);
+    if (vadPreRoll.length > 8) vadPreRoll.shift();
+    if (now - vadLastSendAt > 20000 && session && connected) {
+      sendMicPacket(new Uint8Array(1280)); // 40ms of silence
+      vadLastSendAt = now;
+    }
+  }
+
   async function startMic() {
     if (micStream) return true;
     try {
@@ -192,18 +353,35 @@
     try {
       const code = `
         class PcmCapture extends AudioWorkletProcessor {
+          constructor() { super(); this.buf = []; this.have = 0; }
           process(inputs) {
             const ch = inputs[0] && inputs[0][0];
             if (!ch || !ch.length) return true;
             const ratio = sampleRate / 16000;
             const outLen = Math.floor(ch.length / ratio);
             const out = new Int16Array(outLen);
+            let sum = 0;
             for (let i = 0; i < outLen; i++) {
               const idx = Math.floor(i * ratio);
               const v = Math.max(-1, Math.min(1, ch[idx] || 0));
               out[i] = v < 0 ? v * 32768 : v * 32767;
+              sum += v * v;
             }
-            this.port.postMessage(out.buffer, [out.buffer]);
+            const rms = Math.sqrt(sum / Math.max(1, outLen));
+            this.buf.push(out.buffer); this.have += outLen;
+            // 40ms packets (640 samples at 16kHz)
+            while (this.have >= 640) {
+              let need = 640; const parts = [];
+              while (need > 0) {
+                const head = new Int16Array(this.buf[0]);
+                if (head.length <= need) { parts.push(head); need -= head.length; this.buf.shift(); }
+                else { parts.push(head.subarray(0, need)); this.buf[0] = head.subarray(need).buffer; need = 0; }
+              }
+              const merged = new Int16Array(640); let off = 0;
+              for (const p of parts) { merged.set(p, off); off += p.length; }
+              this.have -= 640;
+              this.port.postMessage({ buf: merged.buffer, rms }, [merged.buffer]);
+            }
             return true;
           }
         }
@@ -214,12 +392,11 @@
       micSource = ctx.createMediaStreamSource(micStream);
       workletNode = new AudioWorkletNode(ctx, 'pcm-capture');
       micSource.connect(workletNode);
+      vadCalibUntil = Date.now() + 1000; vadCalibSum = 0; vadCalibN = 0;
+      vadActive = false; vadStreamOpen = false; vadPreRoll = []; vadLastSendAt = Date.now();
       workletNode.port.onmessage = (e) => {
         if (!session || !connected) return;
-        const bytes = new Uint8Array(e.data);
-        try {
-          session.sendRealtimeInput({ audio: { data: bytesToB64(bytes), mimeType: 'audio/pcm;rate=16000' } });
-        } catch (err) {}
+        handleMicPacket(new Uint8Array(e.data.buf), e.data.rms || 0);
       };
       return true;
     } catch (e) {
@@ -509,16 +686,73 @@
     try { session.sendToolResponse({ functionResponses }); } catch (e) {}
   }
 
+  // ---- Token prefetch (session 08 item 2a) ----
+  // Tokens are single-use with a 10-min new-session window (live-token.js).
+  // Prefetch one ahead of time so connect() skips the token round trip.
+  let prefetchedToken = null; // { token, model, at }
+  async function prefetchToken() {
+    if (prefetchedToken && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return prefetchedToken;
+    try {
+      const t0 = Date.now();
+      const r = await fetch('/api/live-token', { method: 'POST' });
+      if (!r.ok) return null;
+      const j = await r.json();
+      if (!j.token) return null;
+      prefetchedToken = { token: j.token, model: j.model, at: Date.now() };
+      console.log(`[live] token prefetched in ${Date.now() - t0}ms`);
+      return prefetchedToken;
+    } catch (e) { return null; }
+  }
+  function takeToken() {
+    if (prefetchedToken && Date.now() - prefetchedToken.at < 9 * 60 * 1000) {
+      const t = prefetchedToken;
+      prefetchedToken = null;
+      return t;
+    }
+    prefetchedToken = null;
+    return null;
+  }
+
+  let connectStartedAt = 0;
+  let reconnects = 0;
+  let dropTimes = []; // recent drop timestamps (weak-signal notice, item 10)
+
+  function noteDrop() {
+    const now = Date.now();
+    dropTimes = dropTimes.filter((t) => now - t < 2 * 60 * 1000);
+    dropTimes.push(now);
+    try { window.AurumUI?.onSignalDrop?.(dropTimes.length); } catch (e) {}
+  }
+
+  function armStallWatch() {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      if (!wantConnected || !connected) return;
+      if (expectAnswer && Date.now() - lastMsgAt > 6000) {
+        console.log('[live] stall: no server message for 6s while answer expected — reconnecting');
+        noteDrop();
+        try { session && session.close(); } catch (e) {}
+        connected = false; connecting = false;
+        scheduleReconnect(true);
+      }
+    }, 6500);
+  }
+
   async function connect(systemInstruction) {
     if (connected || connecting) return connected;
     connecting = true;
+    connectStartedAt = Date.now();
     setState('think');
     try {
       const GoogleGenAI = await loadSdk();
       if (!GoogleGenAI) { connecting = false; return false; }
-      const tokRes = await fetch('/api/live-token', { method: 'POST' });
-      if (!tokRes.ok) { connecting = false; return false; }
-      const { token, model } = await tokRes.json();
+      let tok = takeToken();
+      if (!tok) {
+        const tokRes = await fetch('/api/live-token', { method: 'POST' });
+        if (!tokRes.ok) { connecting = false; return false; }
+        tok = await tokRes.json();
+      }
+      const { token, model } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
       const Modality = window.Modality || { AUDIO: 'AUDIO' };
       session = await ai.live.connect({
@@ -537,9 +771,23 @@
           }
         },
         callbacks: {
-          onopen: () => { connected = true; connecting = false; setState('listen'); },
+          onopen: () => {
+            connected = true; connecting = false;
+            lastMsgAt = Date.now();
+            console.log(`[live] ws open in ${Date.now() - connectStartedAt}ms`);
+            if (!prebuffered) setState('listen');
+            // Resume mid-answer after a drop: continue, don't restart (item 5).
+            if (resumePromptPending) {
+              resumePromptPending = false;
+              const words = guideWords.trim().split(/\s+/).filter(Boolean).slice(-12).join(' ');
+              if (words) {
+                sendClientContent(`You were cut off after: "${words}". Carry on from there in a sentence or two — do not restart.`);
+              }
+            }
+          },
           onmessage: (msg) => {
             try {
+              lastMsgAt = Date.now();
               if (msg.toolCall) { handleToolCall(msg.toolCall); return; }
               const sc = msg.serverContent;
               if (sc) {
@@ -548,14 +796,20 @@
                   userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
                   try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
                 }
-                if (sc.outputTranscription?.text) { guideTextBuf += sc.outputTranscription.text; scheduleFlush('g'); }
+                if (sc.outputTranscription?.text) {
+                  guideTextBuf += sc.outputTranscription.text; scheduleFlush('g');
+                  guideWords += sc.outputTranscription.text;
+                }
                 const parts = sc.modelTurn?.parts || [];
                 for (const p of parts) {
                   if (p.inlineData?.data) playPcm(p.inlineData.data);
                 }
                 if (sc.turnComplete) {
+                  expectAnswer = false;
+                  answerStartAt = 0; answerAudioSec = 0;
+                  if (pendingSec > 0 && !playing) flushPending();
                   flushUser(); flushGuide();
-                  if (connected) setState('listen');
+                  if (connected && !prebuffered) setState('listen');
                   try { onTurnCb && onTurnCb(); } catch (e) {}
                 }
               }
@@ -565,10 +819,10 @@
               if (msg.goAway) scheduleReconnect();
             } catch (e) {}
           },
-          onerror: () => { connected = false; connecting = false; if (wantConnected) scheduleReconnect(); },
+          onerror: () => { connected = false; connecting = false; if (wantConnected) { noteDrop(); scheduleReconnect(); } },
           onclose: () => {
             connected = false; connecting = false;
-            if (wantConnected) scheduleReconnect();
+            if (wantConnected) { noteDrop(); scheduleReconnect(); }
           }
         }
       });
@@ -579,13 +833,31 @@
     }
   }
 
-  function scheduleReconnect() {
+  let resumePromptPending = false;
+  let reconnectDelay = 1500;
+
+  function scheduleReconnect(immediate) {
     if (!wantConnected || reconnectTimer) return;
+    reconnects++;
+    if (expectAnswer && guideWords.trim()) resumePromptPending = true;
+    const delay = immediate ? 300 : reconnectDelay;
+    reconnectDelay = Math.min(8000, Math.round(reconnectDelay * 1.6));
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
+      reconnectDelay = 1500;
       if (wantConnected && !connected && !connecting) connect(lastSystemInstruction);
-    }, 1500);
+    }, delay);
   }
+
+  // Reconnect straight away when the network comes back (item 5).
+  window.addEventListener('online', () => {
+    if (wantConnected && !connected) { clearTimeout(reconnectTimer); reconnectTimer = null; scheduleReconnect(true); }
+  });
+  try {
+    navigator.connection?.addEventListener?.('change', () => {
+      if (wantConnected && !connected && navigator.onLine) { clearTimeout(reconnectTimer); reconnectTimer = null; scheduleReconnect(true); }
+    });
+  } catch (e) {}
 
   let lastSystemInstruction = null;
 
@@ -593,7 +865,10 @@
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
-    leadSec = 0.25; underruns = 0; // fresh jitter budget per call
+    underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
+    firstAudioAt = 0; answerTapAt = 0; reconnects = 0; dropTimes = [];
+    guideWords = ''; expectAnswer = false; answerStartAt = 0;
+    prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
     wantConnected = true;
     unlockAudio();
     const micOk = await startMic();
@@ -601,6 +876,42 @@
     const ok = await connect(systemInstruction);
     if (!ok) { wantConnected = false; stopMic(); return false; }
     return true;
+  }
+
+  // Connect-while-rings (item 2b): open the session and buffer the opening
+  // audio before the visitor answers. No mic yet. Returns true if the
+  // session is up (audio may still be arriving into the buffer).
+  async function preconnect(systemInstruction, promptText, opts = {}) {
+    lastSystemInstruction = systemInstruction;
+    onStateCb = opts.onState || null;
+    onTurnCb = opts.onTurn || null;
+    underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
+    firstAudioAt = 0; reconnects = 0; dropTimes = [];
+    guideWords = ''; expectAnswer = false; answerStartAt = 0;
+    prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
+    wantConnected = true;
+    unlockAudio();
+    const ok = await connect(systemInstruction);
+    if (!ok) { prebuffered = false; wantConnected = false; return false; }
+    if (promptText) sendClientContent(promptText);
+    return true;
+  }
+
+  // Visitor answered: play the buffered opening at once, then start the mic.
+  async function answerPrebuffered() {
+    prebuffered = false;
+    answerTapAt = Date.now();
+    unlockAudio();
+    const micOk = await startMic();
+    if (pendingSec > 0) flushPending();
+    else playing = true; // nothing buffered yet; play live as it arrives
+    if (!micOk) console.log('[live] prebuffered answer: mic failed, audio still plays');
+    return true;
+  }
+
+  function discardPrebuffer() {
+    prebuffered = false;
+    stop();
   }
 
   function sendText(text) {
@@ -613,6 +924,11 @@
 
   function sendClientContent(text) {
     if (!session || !connected) return false;
+    expectAnswer = true;
+    answerStartAt = 0; answerAudioSec = 0; answerPlayedSec = 0;
+    guideWords = '';
+    lastMsgAt = Date.now();
+    armStallWatch();
     try {
       if (typeof session.sendClientContent === 'function') {
         session.sendClientContent({ turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true });
@@ -625,7 +941,10 @@
 
   function stop() {
     wantConnected = false;
+    prebuffered = false;
+    expectAnswer = false;
     clearTimeout(reconnectTimer); reconnectTimer = null;
+    clearTimeout(stallTimer); stallTimer = null;
     clearTimeout(userFlushTimer); clearTimeout(guideFlushTimer);
     flushUser(); flushGuide();
     stopPlayback();
@@ -648,7 +967,19 @@
     get outRoute() { return outRoute; },
     get leadMs() { return Math.round(leadSec * 1000); },
     get underruns() { return underruns; },
+    get rebuffers() { return rebuffers; },
+    get reconnects() { return reconnects; },
+    get prebuffered() { return prebuffered; },
+    get bufferedSec() { return pendingSec; },
+    get firstAudioMs() { return firstAudioAt && answerTapAt ? firstAudioAt - answerTapAt : null; },
+    get bytesUp() { return bytesUp; },
+    get bytesDown() { return bytesDown; },
+    get micSent() { return micSent; },
+    get micPackets() { return micPackets; },
+    get vadFloor() { return vadFloor; },
     start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
+    prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer,
+    setAnswerTap() { answerTapAt = Date.now(); },
     setState
   };
 })();
