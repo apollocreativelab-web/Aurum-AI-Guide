@@ -112,6 +112,9 @@ Mac's 21:56 log (v114): calls connected and turns were healthy (6.8 s audio in 7
 ## v117 (15 Dec) — stop cutting the visitor off mid-sentence
 Mac's 22:03 log (v115): the 180 s call worked (10 turns, no false switch-to-text, `reconnects: 0`), but sentences were cut after 1–2 words ("Is any", "Are any of these", "My") and Hannah replied "please finish your thought". Cause: client VAD hangover 600 ms + server `silenceDurationMs: 500` ended the turn on a normal mid-sentence pause. Fixed: hangover 600 → 1500 ms, `silenceDurationMs` 500 → 1000, `prefixPaddingMs` 200 → 300. CACHE `aurum-v117`. Verified live. Also noted: `find_food` from Combe Down returns central venues with "about 52 min walk" — the >12 min far note is in the tool result, but Hannah still listed them; consider a stronger prompt line if it persists.
 
+## v118 (15 Dec) — far-away food
+`find_food` now returns `far: true` and `nearestMin` when the nearest venue is >12 min away, with a strong note: do NOT list them, say the list only covers central Bath, offer `open_in_maps` for food nearby. `FOOD RULES` prompt updated to match. CACHE `aurum-v118`. Verified live.
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
