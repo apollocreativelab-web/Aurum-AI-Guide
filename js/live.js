@@ -27,6 +27,7 @@
   let lastState = 'idle';
   let onStateCb = null;
   let onTurnCb = null; // (userText, guideText) completed turn -> memory
+  let onFragmentCb = null; // short stray utterance (strangers / background voices)
   let sdkPromise = null;
 
   function setState(s) {
@@ -311,6 +312,12 @@
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('u', t);
     // GDPR-SENSITIVE: visitor speech transcript (full mode only)
     if (t) try { window.AurumTelemetry?.log('transcript', { side: 'user' }, { text: t }); } catch (e) {}
+    // Fragment: one or two words that don't fit the conversation (stray
+    // background voice). Counted so call.js can suggest hold-to-talk.
+    const words = t.split(/\s+/).filter(Boolean);
+    if (t && words.length <= 2 && !/[?？]/.test(t)) {
+      try { onFragmentCb && onFragmentCb(t); } catch (e) {}
+    }
   }
   function flushGuide() {
     const t = guideTextBuf.trim();
@@ -340,10 +347,18 @@
   let vadPreRoll = [];
   let vadLastSendAt = 0;
   let micPackets = 0, micSent = 0;
+  let vadBg = 0;            // steady background level (slow EMA of non-speech RMS)
+  let vadThresholdUsed = 0; // last threshold used (logged per call)
+  let pttHeld = false;      // hold-to-talk: mic sends only while held
+  let pttMode = false;      // noisy-place setting (store.ptt)
 
   function vadThreshold() {
     const speaking = lastState === 'speak';
-    return vadFloor * (speaking ? 6 : 3.5);
+    // Distant voices / steady background: raise the start threshold above
+    // the background level (same idea as Hannah's own voice raising it).
+    const base = Math.max(vadFloor * (speaking ? 6 : 3.5), vadBg * (speaking ? 2.2 : 1.8));
+    vadThresholdUsed = base;
+    return base;
   }
 
   function sendMicPacket(bytes) {
@@ -360,9 +375,23 @@
     const now = Date.now();
     if (now < vadCalibUntil) {
       vadCalibSum += rms; vadCalibN++;
-      if (vadCalibN >= 25) { vadFloor = Math.max(0.0015, vadCalibSum / vadCalibN); vadCalibUntil = 0; }
+      if (vadCalibN >= 25) { vadFloor = Math.max(0.0015, vadCalibSum / vadCalibN); vadBg = vadFloor; vadCalibUntil = 0; }
     }
-    const isSpeech = rms > vadThreshold();
+    // Hold-to-talk: only send while the mic button is held.
+    if (pttMode) {
+      if (pttHeld) {
+        if (!vadStreamOpen) { vadStreamOpen = true; vadActive = true; }
+        sendMicPacket(bytes); vadLastSendAt = now;
+      } else if (vadStreamOpen) {
+        vadStreamOpen = false; vadActive = false;
+        if (session && connected) { try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {} }
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+      }
+      return;
+    }
+    const thr = vadThreshold();
+    const isSpeech = rms > thr;
+    if (!isSpeech && !vadActive) vadBg = vadBg * 0.98 + rms * 0.02;
     if (isSpeech) {
       if (!vadActive) {
         vadActive = true;
@@ -446,6 +475,7 @@
       micSource.connect(workletNode);
       vadCalibUntil = Date.now() + 1000; vadCalibSum = 0; vadCalibN = 0;
       vadActive = false; vadStreamOpen = false; vadPreRoll = []; vadLastSendAt = Date.now();
+      pttMode = !!window.AurumStore?.ptt; pttHeld = false;
       workletNode.port.onmessage = (e) => {
         if (!session || !connected) return;
         handleMicPacket(new Uint8Array(e.data.buf), e.data.rms || 0);
@@ -982,7 +1012,11 @@
         leadMs: Math.round(leadSec * 1000),
         bytesUp, bytesDown,
         backlogMax,
-        resumed: usedResumeHandle
+        resumed: usedResumeHandle,
+        vadFloor: Math.round(vadFloor * 10000) / 10000,
+        vadThreshold: Math.round(vadThresholdUsed * 10000) / 10000,
+        vadBg: Math.round(vadBg * 10000) / 10000,
+        ptt: pttMode
       });
     } catch (e) {}
   }
@@ -1125,6 +1159,7 @@
     start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer,
     setAnswerTap() { answerTapAt = Date.now(); },
+    setPttHeld(v) { pttHeld = !!v; },
     setState
   };
 })();

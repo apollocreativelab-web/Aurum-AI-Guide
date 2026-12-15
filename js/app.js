@@ -38,7 +38,10 @@ window.AurumVersion = '112';
     set theme(v) { store.theme = v; save(); applyPrefs(); },
     // Chatty asides between stops: off | occasional (default) | chatty
     get chatty() { return store.chatty || 'occasional'; },
-    set chatty(v) { store.chatty = v; save(); applyPrefs(); }
+    set chatty(v) { store.chatty = v; save(); applyPrefs(); },
+    // Noisy place: hold to talk (mic sends only while the mic button is held)
+    get ptt() { return store.ptt === true; },
+    set ptt(v) { store.ptt = !!v; save(); applyPrefs(); }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
@@ -768,6 +771,7 @@ window.AurumVersion = '112';
     $('layerOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((store.layers || [1, 2, 3]).includes(+b.dataset.id))));
     $('themeOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.theme || 'surprise')));
     $('chattyOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.chatty || 'occasional')));
+    $('pttOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ptt === true)));
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
@@ -792,6 +796,10 @@ window.AurumVersion = '112';
   if ($('chattyOpt')) {
     $('chattyOpt').innerHTML = '<button data-id="off">Off</button><button data-id="occasional">Occasional</button><button data-id="chatty">Chatty</button>';
     $('chattyOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.chatty = b.dataset.id; save(); applyPrefs(); });
+  }
+  if ($('pttOpt')) {
+    $('pttOpt').innerHTML = '<button data-id="off">No, hands-free</button><button data-id="on">Yes, hold to talk</button>';
+    $('pttOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ptt = b.dataset.id === 'on'; save(); applyPrefs(); });
   }
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('setX')?.addEventListener('click', () => closeModal('settings'));

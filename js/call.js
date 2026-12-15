@@ -98,6 +98,8 @@
       'IMPORTANT: The position in the context below was captured when this call started and goes stale as the visitor walks. Before answering ANY question about where they are, what something is, what is nearby, how far away something is, which way to go, or anything on their left or right, you MUST call get_my_surroundings first and answer from its live result — never from the stale context position.',
       'FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY what the tools return (get_my_surroundings nearbyFacts, search_facts). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor\'s chosen theme, but answer any question asked. Use search_facts for "tell me about X" questions. If the visitor asks for a different theme ("more Roman stuff"), call set_theme.',
       'FOOD RULES: For food and drink, use find_food. Describe venues only from what it returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go". Venues marked Partner are Hannah partners — say so ("a Hannah partner"), never call them "best".',
+      `LANGUAGE RULES: Always speak ${langName}, the guide language chosen in Settings. Do NOT switch language just because you hear other languages around the visitor (tour groups, TV, passers-by). Switch only if the visitor asks you to, or speaks two clear sentences directly to you in another language — and then ASK first: "Would you like me to speak Spanish?" (in ${langName}). Only switch after they say yes.`,
+      'STRANGERS AND FRAGMENTS: You are in a busy public place. Ignore voices that are not talking to you — background conversations, tour guides, announcements, TV, radio, people passing by. If you hear a stray word or two that does not fit the conversation (for example "archivo"), do not answer it and do not change topic or language. At most say "Sorry, was that for me?" and wait. Never reply to a fragment as if it were a question.',
       ctx ? `Context: ${ctx}` : '',
       hist ? `Conversation so far:\n${hist}` : '',
       stories ? `Landmark stories you can draw on:\n${stories}` : '',
@@ -105,12 +107,24 @@
     ].filter(Boolean).join('\n\n');
   }
 
+  let fragmentCount = 0;
+  let pttSuggested = false;
+  function onFragment() {
+    if (!callActive) return;
+    fragmentCount++;
+    if (fragmentCount >= 2 && !pttSuggested && !window.AurumStore?.ptt) {
+      pttSuggested = true;
+      window.AurumUI?.banner('Noisy place?', 'Settings → "Noisy place: hold to talk" — Hannah only listens while you hold the mic', { ms: 7000 });
+    }
+  }
+
   async function startLive(extra) {
     if (!window.AurumLive?.available) return false;
     try {
       const ok = await window.AurumLive.start(liveSystemInstruction(extra), {
         onState: (st) => { if (callActive) onLiveState(st); },
-        onWeakAudio: (info) => switchToText(info)
+        onWeakAudio: (info) => switchToText(info),
+        onFragment: () => onFragment()
       });
       if (ok) {
         liveActive = true;
@@ -570,7 +584,8 @@
     const extra = `The visitor has arrived at ${s.n} and their phone is ringing. Tell its story now, then invite questions.`;
     const promise = window.AurumLive.preconnect(liveSystemInstruction(extra), prompt, {
       onState: (st) => { if (callActive) onLiveState(st); },
-      onWeakAudio: (info) => switchToText(info)
+      onWeakAudio: (info) => switchToText(info),
+      onFragment: () => onFragment()
     }).catch(() => false);
     return { stop: s, spoken, promise };
   }
@@ -737,6 +752,7 @@
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
     ringPreconnect = null;
+    fragmentCount = 0; pttSuggested = false;
     clearInterval(liveRetryTimer); liveRetryTimer = null;
     clearInterval(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
@@ -905,7 +921,20 @@
   }
 
   // ---- Wire up ----
+  // Hold-to-talk (noisy place): mic sends only while the button is held.
+  const pttDown = (e) => {
+    if (!window.AurumStore?.ptt || !liveActive) return;
+    e.preventDefault();
+    window.AurumLive?.setPttHeld?.(true);
+    tState('listen');
+  };
+  const pttUp = () => { if (window.AurumStore?.ptt) window.AurumLive?.setPttHeld?.(false); };
+  $('tMic')?.addEventListener('pointerdown', pttDown);
+  $('tMic')?.addEventListener('pointerup', pttUp);
+  $('tMic')?.addEventListener('pointercancel', pttUp);
+  $('tMic')?.addEventListener('pointerleave', pttUp);
   $('tMic')?.addEventListener('click', () => {
+    if (window.AurumStore?.ptt && liveActive) return; // hold-to-talk handles it
     if (liveActive) { window.AurumLive?.stopPlayback(); tState('listen'); return; }
     const st = $('hannahPill')?.dataset.state;
     if (st === 'listen') { endTurn(); return; }
