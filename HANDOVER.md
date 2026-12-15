@@ -146,6 +146,16 @@ Mac: "first question heard, second not completely, third almost not at all, then
 - Pre-roll ring 320ms ? 480ms.
 - CACHE `aurum-v121`, deployed and verified live. `node --check` clean.
 
+## v122 (15 Dec) ? mic gating still degrading (log 23:28, v121)
+Mac's v121 log: 4 turns, last one cut off ("Can I eat?" ? "My list only covers"); call summary `vadBg: 0.0054`, `vadThreshold: 0.016` (vs 0.0001?0.0015 in earlier calls) ? gate still creeping up. No raw mic levels in the log, so root cause not proven; changes are a belt-and-braces fix + diagnostics.
+- `vadThreshold` lowered hard: `max(0.002, vadBg*1.1)` listening, `max(0.005, vadBg*1.3)` while Hannah speaks; caps 0.008 / 0.02. Only near-silence is gated off; background noise means audio is sent continuously and server VAD decides.
+- `vadBg` capped at 0.004; calibrated `vadFloor` capped at 0.003; VAD state reset in `startMic()`.
+- Removed client `audioStreamEnd` on gate close (server VAD finalises turns after `silenceDurationMs`).
+- Server VAD: `silenceDurationMs` 1500 ? 2500, `startOfSpeechSensitivity: START_SENSITIVITY_HIGH`, `endOfSpeechSensitivity: END_SENSITIVITY_LOW`.
+- Hangover 2.5s ? 3s.
+- Call summary now logs `micRmsAvg`, `micRmsMax`, `micSentPct` ? next log will show whether the gate is closing on the visitor's voice.
+- CACHE `aurum-v122`, deployed and verified live (`sw.js` v122, `js/live.js` has new threshold/sensitivity/micRmsAvg). `node --check` clean.
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
