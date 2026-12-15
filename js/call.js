@@ -109,7 +109,8 @@
     if (!window.AurumLive?.available) return false;
     try {
       const ok = await window.AurumLive.start(liveSystemInstruction(extra), {
-        onState: (st) => { if (callActive) onLiveState(st); }
+        onState: (st) => { if (callActive) onLiveState(st); },
+        onWeakAudio: (info) => switchToText(info)
       });
       if (ok) {
         liveActive = true;
@@ -169,6 +170,7 @@
       }
       if (Date.now() >= deadline) {
         clearInterval(liveRetryTimer);
+        wasWeak = true;
         milestone('call-retry-gave-up');
         window.AurumUI?.banner('No signal here. Tap to try again', 'The map and your walk still work — Hannah will join when you have signal');
       }
@@ -218,6 +220,7 @@
   async function talkAbout(s) {
     window.AurumUI?.beginConversation?.(); // capture position once, at conversation start
     callActive = true; callStop = s; resetCall();
+    switchedToText = false;
     window.AurumLive?.setAnswerTap?.();
     showCall(false); startTimer();
     tState('think');
@@ -229,14 +232,18 @@
     await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`);
   }
 
-  // Offline: grey the call icon; tapping it explains instead of hanging.
+  // Offline or weak signal (from pings): grey the call icon; tapping it
+  // explains instead of hanging.
   function refreshCallIcon() {
     const btn = $('pillCall');
     if (!btn) return;
+    const net = window.AurumNet;
     const off = !navigator.onLine;
-    btn.classList.toggle('offline', off);
-    btn.title = off ? 'No signal — wait for network to call Hannah' : '';
-    btn.setAttribute('aria-label', off ? 'No signal — wait for network to call Hannah' : 'Call Hannah');
+    const weak = !off && !!net && (net.pingFailStreak >= 2 || net.pingSlowStreak >= 2);
+    const msg = off ? 'No signal — wait for network to call Hannah' : weak ? 'Signal too weak to call — wait for network' : '';
+    btn.classList.toggle('offline', off || weak);
+    btn.title = msg;
+    btn.setAttribute('aria-label', msg || 'Call Hannah');
   }
   function milestone(name, fields) {
     try { window.AurumTelemetry?.log('milestone', { name, ...(fields || {}) }); } catch (e) {}
@@ -245,15 +252,42 @@
   window.addEventListener('offline', refreshCallIcon);
   refreshCallIcon();
 
-  function startCall() {
+  let wasWeak = false;
+  let switchedToText = false;
+
+  // Pre-call signal check (item 1A): last ping if <30 s old, else ping with
+  // a 2.5 s timeout. Weak = failed or slower than 2 s.
+  async function signalOk() {
+    if (!navigator.onLine) return false;
+    const net = window.AurumNet;
+    if (!net?.checkSignal) return true;
+    const r = await net.checkSignal();
+    return !!r.ok;
+  }
+  function weakChoice(where) {
+    wasWeak = true;
+    milestone('weak-signal-chip', { where: where || 'call' });
+    window.AurumUI?.banner('The signal here is too weak for a call', 'Type to Hannah instead?', {
+      ms: 12000,
+      buttons: [
+        { label: 'Type', onClick: () => window.AurumUI?.openChat?.() },
+        { label: 'Try again', onClick: () => { if (where === 'intake') startIntake(); else startCall(); } }
+      ]
+    });
+  }
+
+  async function startCall() {
+    if (callActive) { showCall(false); return; }
     if (!navigator.onLine) {
       milestone('no-signal-shown', { where: 'call' });
       window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
       return;
     }
-    if (callActive) { showCall(false); return; }
+    if (!(await signalOk())) { weakChoice('call'); return; }
+    if (callActive) return;
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
+    switchedToText = false;
     window.AurumLive?.setAnswerTap?.();
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
@@ -264,6 +298,30 @@
       window.AurumUI?.pushMsg('g', greet);
       await liveOnlySay('Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide — say something like: "Hello, I\'m Hannah, your guide to Bath. What would you like to know?" Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
     }, 1500);
+  }
+
+  // Weak audio mid-call (item 1B): end Live cleanly, open chat with the
+  // transcript so far, and send the visitor's last question to /api/chat as
+  // text. One voice only — no browser speech voice.
+  function switchToText(info) {
+    if (!callActive || switchedToText) return;
+    switchedToText = true;
+    wasWeak = true;
+    milestone('switched-to-text', info || {});
+    window.AurumUI?.banner("The signal's too weak for my voice here, so I'll write instead.", '', { ms: 6000 });
+    const hist = window.AurumUI?.recentHistory ? window.AurumUI.recentHistory(20) : [];
+    let lastQ = '';
+    for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].r === 'u') { lastQ = hist[i].t; break; } }
+    closeTalk();
+    window.AurumUI?.openChat?.();
+    if (lastQ) window.AurumUI?.ask?.(lastQ, { noPush: true });
+  }
+
+  // Two fast pings in a row after a weak spell: offer to call again.
+  function signalBack() {
+    if (callActive || !wasWeak) return;
+    wasWeak = false;
+    window.AurumUI?.banner("Signal's back. Call Hannah?", 'Tap to call', { ms: 8000, onTap: () => startCall() });
   }
 
   // ---- Start-page intake: a short, natural chat that plans your walk ----
@@ -345,10 +403,18 @@
     ]
   };
 
-  function startIntake() {
+  async function startIntake() {
     if (callActive) { showCall(false); return; }
+    if (!navigator.onLine) {
+      milestone('no-signal-shown', { where: 'intake' });
+      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
+      return;
+    }
+    if (!(await signalOk())) { weakChoice('intake'); return; }
+    if (callActive) return;
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
+    switchedToText = false;
     window.AurumLive?.setAnswerTap?.();
     intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
     showCall(false); tState('think');
@@ -503,12 +569,13 @@
     const prompt = `Tell the visitor about ${s.n}: ${spoken}`;
     const extra = `The visitor has arrived at ${s.n} and their phone is ringing. Tell its story now, then invite questions.`;
     const promise = window.AurumLive.preconnect(liveSystemInstruction(extra), prompt, {
-      onState: (st) => { if (callActive) onLiveState(st); }
+      onState: (st) => { if (callActive) onLiveState(st); },
+      onWeakAudio: (info) => switchToText(info)
     }).catch(() => false);
     return { stop: s, spoken, promise };
   }
 
-  function incomingCall(s) {
+  async function incomingCall(s) {
     if (callActive) { arrivalInCall(s); return; }
     callStop = s; resetCall();
     // No signal: don't leave the visitor waiting on a ringing pill. Show
@@ -519,6 +586,16 @@
       window.AurumUI?.banner('Hannah will join when you have signal', 'Read the story here — your walk carries on');
       return;
     }
+    // Weak signal (item 1A): same offline arrival path — story card now.
+    if (!(await signalOk())) {
+      if (callStop !== s) return;
+      wasWeak = true;
+      milestone('offline-arrival-card', { stop: s.n, weak: true });
+      window.AurumUI?.openStop(s, true);
+      window.AurumUI?.banner('Hannah will join when you have signal', 'Read the story here — your walk carries on');
+      return;
+    }
+    if (callStop !== s) return;
     showCall(true); startRing();
     ringStoryCardShown = false;
     ringPreconnect = null;
@@ -539,6 +616,7 @@
     stopRing(); clearTimeout(ringTO);
     window.AurumUI?.beginConversation?.(); // capture position once, at answer
     callActive = true;
+    switchedToText = false;
     window.AurumLive?.setAnswerTap?.();
     showCall(false); startTimer();
     tState('think');
@@ -659,6 +737,7 @@
   function closeTalk() {
     callActive = false; callStop = null; intake = null;
     ringPreconnect = null;
+    clearInterval(liveRetryTimer); liveRetryTimer = null;
     clearInterval(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
@@ -852,7 +931,7 @@
 
   window.AurumCall = {
     startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
-    onPartial, onFinal, onBargeIn, onMicDenied, onSignalDrop,
+    onPartial, onFinal, onBargeIn, onMicDenied, onSignalDrop, refreshCallIcon, signalBack,
     isActive: () => callActive,
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }

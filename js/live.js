@@ -160,6 +160,40 @@
   let turnFirstAudioAt = 0;   // first reply audio after turnStartAt
   let turnToolMs = 0;         // tool execution time in this turn
   let usedResumeHandle = false;
+  // Weak-signal rate watch (item 1B): audio seconds received vs seconds passed
+  // over a sliding 8 s window while an answer is active. Under 0.6x for 6 s
+  // -> onWeakAudio callback (call.js switches to text).
+  let rateWin = [];
+  let weakSince = 0;
+  let weakFired = false;
+  let rateTimer = null;
+  let onWeakAudioCb = null;
+  function startRateWatch() {
+    stopRateWatch();
+    rateWin = []; weakSince = 0; weakFired = false;
+    rateTimer = setInterval(() => {
+      if (!connected || weakFired) return;
+      const now = Date.now();
+      rateWin = rateWin.filter((x) => now - x.t <= 8000);
+      const active = expectAnswer || playing || lastState === 'speak';
+      if (!active) { weakSince = 0; return; }
+      const since = answerStartAt || callStartedAt || now;
+      const span = Math.min(8000, now - since);
+      if (span < 4000) return;
+      const sec = rateWin.reduce((a, x) => a + x.sec, 0);
+      const ratio = sec / (span / 1000);
+      if (ratio < 0.6) {
+        if (!weakSince) weakSince = now;
+        if (now - weakSince >= 6000) {
+          weakFired = true;
+          try { onWeakAudioCb && onWeakAudioCb({ ratio: Math.round(ratio * 100) / 100, audioSec: Math.round(sec * 10) / 10, spanSec: Math.round(span / 100) / 10 }); } catch (e) {}
+        }
+      } else weakSince = 0;
+    }, 1000);
+  }
+  function stopRateWatch() {
+    if (rateTimer) { clearInterval(rateTimer); rateTimer = null; }
+  }
   let prebuffered = false;    // opening audio buffered while ringing (item 2b)
   let pendingChunks = [];     // chunks held until the pre-roll lead is buffered
   let pendingSec = 0;
@@ -235,6 +269,7 @@
     if (turnStartAt && !turnFirstAudioAt) turnFirstAudioAt = Date.now();
     if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; }
     answerAudioSec += n / 24000;
+    rateWin.push({ t: Date.now(), sec: n / 24000 });
     // Pre-roll: hold chunks until the lead is buffered, then start. While
     // ringing (prebuffered) hold everything until Answer flushes.
     if (!playing) {
@@ -711,18 +746,37 @@
   // Tokens are single-use with a 10-min new-session window (live-token.js).
   // Prefetch one ahead of time so connect() skips the token round trip.
   let prefetchedToken = null; // { token, model, at }
+  let tokenInFlight = null;   // shared in-flight request (prefetch + connect reuse it)
+  let tokenAbort = null;      // abort controller for the current token request
+  const TOKEN_TIMEOUT_MS = 6000;
+
+  function fetchToken() {
+    if (tokenInFlight) return tokenInFlight;
+    const ctrl = new AbortController();
+    tokenAbort = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), TOKEN_TIMEOUT_MS);
+    tokenInFlight = (async () => {
+      try {
+        const t0 = Date.now();
+        const r = await fetch('/api/live-token', { method: 'POST', signal: ctrl.signal });
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (!j.token) return null;
+        prefetchedToken = { token: j.token, model: j.model, at: Date.now() };
+        console.log(`[live] token fetched in ${Date.now() - t0}ms`);
+        return prefetchedToken;
+      } catch (e) { return null; }
+      finally { clearTimeout(timer); tokenInFlight = null; tokenAbort = null; }
+    })();
+    return tokenInFlight;
+  }
+  function abortToken() {
+    try { tokenAbort && tokenAbort.abort(); } catch (e) {}
+    tokenAbort = null; tokenInFlight = null;
+  }
   async function prefetchToken() {
     if (prefetchedToken && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return prefetchedToken;
-    try {
-      const t0 = Date.now();
-      const r = await fetch('/api/live-token', { method: 'POST' });
-      if (!r.ok) return null;
-      const j = await r.json();
-      if (!j.token) return null;
-      prefetchedToken = { token: j.token, model: j.model, at: Date.now() };
-      console.log(`[live] token prefetched in ${Date.now() - t0}ms`);
-      return prefetchedToken;
-    } catch (e) { return null; }
+    return fetchToken();
   }
   function takeToken() {
     if (prefetchedToken && Date.now() - prefetchedToken.at < 9 * 60 * 1000) {
@@ -770,10 +824,9 @@
       let tok = takeToken();
       if (!tok) {
         const t0 = Date.now();
-        const tokRes = await fetch('/api/live-token', { method: 'POST' });
+        tok = await fetchToken();
         tokenMs = Date.now() - t0;
-        if (!tokRes.ok) { connecting = false; return false; }
-        tok = await tokRes.json();
+        if (!tok) { connecting = false; return false; }
       } else tokenMs = 0;
       const { token, model } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
@@ -938,6 +991,7 @@
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
+    onWeakAudioCb = opts.onWeakAudio || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
@@ -952,6 +1006,7 @@
     const ok = await connect(systemInstruction);
     if (!ok) { wantConnected = false; stopMic(); return false; }
     startBacklogSampler();
+    startRateWatch();
     try { window.AurumTelemetry?.log('milestone', { name: 'call-connected' }); } catch (e) {}
     return true;
   }
@@ -963,6 +1018,7 @@
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
+    onWeakAudioCb = opts.onWeakAudio || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
@@ -975,6 +1031,7 @@
     const ok = await connect(systemInstruction);
     if (!ok) { prebuffered = false; wantConnected = false; return false; }
     startBacklogSampler();
+    startRateWatch();
     if (promptText) sendClientContent(promptText);
     return true;
   }
@@ -1026,6 +1083,7 @@
     wantConnected = false;
     prebuffered = false;
     expectAnswer = false;
+    abortToken();
     clearTimeout(reconnectTimer); reconnectTimer = null;
     clearTimeout(stallTimer); stallTimer = null;
     clearTimeout(userFlushTimer); clearTimeout(guideFlushTimer);
@@ -1035,6 +1093,7 @@
     session = null; connected = false; connecting = false;
     stopMic();
     stopBacklogSampler();
+    stopRateWatch();
     if (wasActive) logCallSummary('hangup');
     callStartedAt = 0;
     setState('idle');

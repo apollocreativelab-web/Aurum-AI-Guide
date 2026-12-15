@@ -101,17 +101,32 @@ window.AurumVersion = '112';
 
   // ---- Banner / status ----
   let bt;
-  function banner(a, b) {
+  let banAction = null;
+  function banner(a, b, opts) {
     $('banT').textContent = a; $('banS').textContent = b;
+    const bb = $('banBtns');
+    banAction = opts?.onTap || null;
+    if (bb) {
+      if (opts?.buttons?.length) {
+        bb.hidden = false;
+        const [x, y] = opts.buttons;
+        $('banA').textContent = x.label; $('banB').textContent = y.label;
+        $('banA').onclick = (e) => { e.stopPropagation(); $('banner').classList.remove('on'); x.onClick?.(); };
+        $('banB').onclick = (e) => { e.stopPropagation(); $('banner').classList.remove('on'); y.onClick?.(); };
+      } else { bb.hidden = true; $('banA').onclick = null; $('banB').onclick = null; }
+    }
     $('banner').classList.add('on');
-    clearTimeout(bt); bt = setTimeout(() => { if (!pendingReload) $('banner').classList.remove('on'); }, 3800);
+    clearTimeout(bt);
+    bt = setTimeout(() => { if (!pendingReload) $('banner').classList.remove('on'); }, opts?.ms || 3800);
   }
   let pendingReload = false;
   $('banner')?.addEventListener('click', () => {
     $('banner').classList.remove('on');
     if (pendingReload) { location.reload(); return; }
+    if (banAction) { const f = banAction; banAction = null; f(); return; }
     // Off-route re-route offer (item 7): banner text set by map.js.
     if ($('banT')?.textContent === 'Shall I re-route from here?') { M.rerouteFromHere(); return; }
+    if ($('banT')?.textContent === "Signal's back. Call Hannah?") { window.AurumCall?.startCall?.(); return; }
     if (M.trail && M.walk.leg > 0) openStop(byId[M.trail.stops[M.walk.leg - 1]], !M.walk.run);
   });
 
@@ -588,9 +603,9 @@ window.AurumVersion = '112';
   }
 
   let busy = false;
-  async function ask(q) {
+  async function ask(q, opts) {
     q = q.trim(); if (!q || busy) return; busy = true;
-    pushMsg('u', q);
+    if (!opts?.noPush) pushMsg('u', q);
     // GDPR-SENSITIVE: typed chat message (full mode only)
     try { window.AurumTelemetry?.log('chat', { phase: 'sent' }, { message: q }); } catch (e) {}
     const idx = pushMsg('g', '…');
@@ -792,7 +807,7 @@ window.AurumVersion = '112';
   // Tiny no-store ping every 30s while a walk runs (never during a call).
   // Probes are logged locally via AurumTelemetry (js/telemetry.js); nothing
   // is uploaded. Prefetch pauses during calls so voice gets the link.
-  const net = { lastRttMs: null, good: false, lastPingFailed: false, samples: [] };
+  const net = { lastRttMs: null, good: false, lastPingFailed: false, samples: [], lastPingAt: 0, pingFailStreak: 0, pingSlowStreak: 0, fastStreak: 0 };
   window.AurumNet = net;
 
   // Wrap fetch once for telemetry: category, duration, status, outcome.
@@ -866,11 +881,11 @@ window.AurumVersion = '112';
     } catch (e) { return null; }
   }
 
-  async function pingSignal() {
-    if (window.AurumCall?.isActive?.()) return; // call gets all the bandwidth
-    if (document.hidden) return; // no pings across screen-offs
+  async function pingSignal(timeoutMs = 5000) {
+    if (window.AurumCall?.isActive?.()) return { ok: false, skipped: true }; // call gets all the bandwidth
+    if (document.hidden) return { ok: false, skipped: true }; // no pings across screen-offs
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const t0 = Date.now();
       const r = await fetch('/api/ping', { cache: 'no-store', signal: ctrl.signal });
@@ -880,17 +895,38 @@ window.AurumVersion = '112';
       net.lastRttMs = ms;
       net.lastPingFailed = false;
       net.good = ms < 150;
+      net.lastPingAt = Date.now();
+      net.pingFailStreak = 0;
+      net.pingSlowStreak = ms > 3000 ? net.pingSlowStreak + 1 : 0;
+      net.fastStreak = ms < 800 ? net.fastStreak + 1 : 0;
       net.samples.push({ ms, at: Date.now(), lat: M.me.lat, lng: M.me.lng });
       if (net.samples.length > 120) net.samples.shift();
       console.log(`[net] ping ${ms}ms ${net.good ? '(good)' : ''}`);
       if (net.good) prefetchAhead();
+      if (net.fastStreak >= 2) { try { window.AurumCall?.signalBack?.(); } catch (e) {} }
+      return { ok: true, ms };
     } catch (e) {
       clearTimeout(timer);
       net.lastRttMs = null; net.good = false; net.lastPingFailed = true;
+      net.lastPingAt = Date.now();
+      net.pingFailStreak++; net.pingSlowStreak = 0; net.fastStreak = 0;
       console.log('[net] ping failed');
+      return { ok: false, ms: null };
+    } finally {
+      try { window.AurumCall?.refreshCallIcon?.(); } catch (e) {}
     }
   }
   setInterval(pingSignal, 30000);
+  // Pre-call signal check: use the last ping if under 30 s old, else ping now
+  // with a 2.5 s timeout. Weak = failed or slower than 2 s.
+  net.checkSignal = async function () {
+    const now = Date.now();
+    if (net.lastPingAt && now - net.lastPingAt < 30000) {
+      return { ok: !net.lastPingFailed && net.lastRttMs != null && net.lastRttMs <= 2000, ms: net.lastRttMs, cached: true };
+    }
+    const r = await pingSignal(2500);
+    return { ok: !!r.ok && r.ms != null && r.ms <= 2000, ms: r.ms };
+  };
 
   // Prefetch along the route on good signal: vector tiles (z15-16, ~150m
   // either side of each leg), stop photos, and a Live token near the next stop.
