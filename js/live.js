@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=114')
+      sdkPromise = import('/vendor/genai.js?v=115')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -168,18 +168,22 @@
   let weakSince = 0;
   let weakFired = false;
   let rateTimer = null;
+  let rateActiveSince = 0;
   let onWeakAudioCb = null;
   function startRateWatch() {
     stopRateWatch();
-    rateWin = []; weakSince = 0; weakFired = false;
+    rateWin = []; weakSince = 0; weakFired = false; rateActiveSince = 0;
     rateTimer = setInterval(() => {
       if (!connected || weakFired) return;
       const now = Date.now();
       rateWin = rateWin.filter((x) => now - x.t <= 8000);
-      const active = expectAnswer || playing || lastState === 'speak';
-      if (!active) { weakSince = 0; return; }
-      const since = answerStartAt || callStartedAt || now;
-      const span = Math.min(8000, now - since);
+      // Only while an answer is actually expected or being spoken. `playing`
+      // stays true after the first answer, so it must not keep this active
+      // (it fired "weak signal" 8s after Hannah finished on a healthy link).
+      const active = expectAnswer || lastState === 'speak';
+      if (!active) { weakSince = 0; rateActiveSince = 0; return; }
+      if (!rateActiveSince) rateActiveSince = now;
+      const span = Math.min(8000, now - rateActiveSince);
       if (span < 4000) return;
       const sec = rateWin.reduce((a, x) => a + x.sec, 0);
       const ratio = sec / (span / 1000);
