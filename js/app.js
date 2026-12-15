@@ -1,4 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
+window.AurumVersion = '112';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -103,12 +104,14 @@
   function banner(a, b) {
     $('banT').textContent = a; $('banS').textContent = b;
     $('banner').classList.add('on');
-    clearTimeout(bt); bt = setTimeout(() => $('banner').classList.remove('on'), 3800);
+    clearTimeout(bt); bt = setTimeout(() => { if (!pendingReload) $('banner').classList.remove('on'); }, 3800);
   }
+  let pendingReload = false;
   $('banner')?.addEventListener('click', () => {
     $('banner').classList.remove('on');
+    if (pendingReload) { location.reload(); return; }
     // Off-route re-route offer (item 7): banner text set by map.js.
-    if ($('banT')?.textContent === 'Shall I re-route you from here?') { M.rerouteFromHere(); return; }
+    if ($('banT')?.textContent === 'Shall I re-route from here?') { M.rerouteFromHere(); return; }
     if (M.trail && M.walk.leg > 0) openStop(byId[M.trail.stops[M.walk.leg - 1]], !M.walk.run);
   });
 
@@ -1055,5 +1058,17 @@
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
+    // New SW took control: reload once quietly if idle, else offer a tap.
+    let reloadedForSw = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadedForSw) return;
+      reloadedForSw = true;
+      const busy = window.AurumCall?.isActive?.() || (M.trail && M.walk?.leg > 0 && M.walk.leg < M.trail.stops.length);
+      if (!busy) { location.reload(); return; }
+      pendingReload = true;
+      banner('Hannah has been updated', 'Tap to refresh');
+    });
   }
+  const verEl = $('appVer');
+  if (verEl) verEl.textContent = 'Version ' + (window.AurumVersion || '?');
 })();

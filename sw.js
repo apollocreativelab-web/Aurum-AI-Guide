@@ -2,24 +2,24 @@
    Weak-signal design (15 Dec): navigation is network-first with a 3s timeout then
    cache; static assets are stale-while-revalidate; tiles/photos cache-first.
    The versioned CACHE name still guarantees fresh code after each deploy. */
-const CACHE = 'aurum-v111';
+const CACHE = 'aurum-v112';
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css',
+  '/styles.css?v=112',
   '/manifest.webmanifest',
-  '/vendor/genai.js',
-  '/js/data.js',
-  '/js/telemetry.js',
-  '/js/facts.js',
+  '/vendor/genai.js?v=112',
+  '/js/data.js?v=112',
+  '/js/telemetry.js?v=112',
+  '/js/facts.js?v=112',
   '/js/facts.json',
-  '/js/venues.js',
+  '/js/venues.js?v=112',
   '/js/venues.json',
-  '/js/app.js',
-  '/js/map.js',
-  '/js/voice.js',
-  '/js/live.js',
-  '/js/call.js',
+  '/js/app.js?v=112',
+  '/js/map.js?v=112',
+  '/js/voice.js?v=112',
+  '/js/live.js?v=112',
+  '/js/call.js?v=112',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
