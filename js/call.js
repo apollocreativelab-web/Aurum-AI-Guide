@@ -529,6 +529,9 @@
     try { window.AurumLive?.discardPrebuffer?.(); } catch (e) {}
     ringPreconnect = null;
     hideCallBars();
+    // Declining must not stall the walk (item 1): keep arrival detection on.
+    const M = window.AurumMap;
+    if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
     if (s) window.AurumUI?.openStop(s, true);
   }
 
@@ -602,6 +605,9 @@
     window.AurumVoice.stopSpeaking();
     hideCallBars();
     tState('idle');
+    // Hanging up must not stall the walk (item 1).
+    const M = window.AurumMap;
+    if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
   }
 
   // ---- Hands-free turn handling (called from voice.js) ----
@@ -773,10 +779,12 @@
   $('talkCta')?.addEventListener('click', startCall);
   $('startCall')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
+    window.AurumUIEnsureGps?.(); // location prompt after the explanation (item 6)
     startIntake();
   });
   $('startSkip')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
+    window.AurumUIEnsureGps?.();
   });
 
   window.AurumCall = {

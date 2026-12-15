@@ -95,6 +95,10 @@ button{cursor:pointer;border:0;background:none}
 .pin-num{display:grid;place-items:center;width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px #0006;font-weight:700;font-size:14px}
 .pin-num span{transform:rotate(45deg)}
 .pin-num.done{background:#8c9399}
+.pin-num.skipped{background:#c9ced4;color:#5b636b;border-style:dashed}
+.prog i.skipped{background:var(--line)}
+ol.stops li.skipped .n{background:var(--line);color:var(--mute)}
+ol.stops li.skipped .t{opacity:.6}
 .pin-dot{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);border:2.5px solid var(--brand);box-shadow:0 1px 6px #0005}
 .pin-dot i{width:8px;height:8px;border-radius:50%;background:var(--brand)}
 /* Popularity layers: Icons = filled gold, Favourites = brand ring, Hidden Bath = small diamond */

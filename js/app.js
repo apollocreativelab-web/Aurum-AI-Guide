@@ -70,7 +70,14 @@
   function openModal(id) { $(id).classList.add('on'); }
   function closeModal(id) {
     $(id).classList.remove('on');
-    if (id === 'story') window.AurumVoice?.stopSpeaking();
+    if (id === 'story') {
+      window.AurumVoice?.stopSpeaking();
+      // Closing a story card after an arrival resumes the walk (item 1).
+      const M2 = window.AurumMap;
+      if (M2?.trail && M2.walk.leg > 0 && M2.walk.leg < M2.trail.stops.length && !M2.walk.run && !M2.demo) {
+        M2.continueWalk();
+      }
+    }
   }
   $('story')?.addEventListener('click', (e) => { if (e.target.id === 'story') closeModal('story'); });
   $('settings')?.addEventListener('click', (e) => { if (e.target.id === 'settings') closeModal('settings'); });
@@ -100,6 +107,8 @@
   }
   $('banner')?.addEventListener('click', () => {
     $('banner').classList.remove('on');
+    // Off-route re-route offer (item 7): banner text set by map.js.
+    if ($('banT')?.textContent === 'Shall I re-route you from here?') { M.rerouteFromHere(); return; }
     if (M.trail && M.walk.leg > 0) openStop(byId[M.trail.stops[M.walk.leg - 1]], !M.walk.run);
   });
 
@@ -149,7 +158,7 @@
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
     if (!started) { st.hidden = true; return; }
     st.hidden = false;
-    const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}"></i>`).join('')}</div>`;
+    const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
     if (fin) { st.innerHTML = `<div class="k">Walk complete</div><div class="n">Well walked!</div>${prog}`; return; }
     const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
     const brg = bearingDeg(M.me, nx);
@@ -161,7 +170,18 @@
       : COMPASS8[Math.round(brg / 45) % 8];
     const eta = Math.max(1, Math.round(walkMin(left)));
     const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
-    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${prog}`;
+    const locOff = !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
+    const locLine = locOff
+      ? `<div class="d">Location is off — allow it for automatic stops</div><button class="btn pri" id="manualArrive" style="margin-top:6px">I'm at ${esc(nx.n)}</button>`
+      : '';
+    const previewLine = t.preview
+      ? `<div class="d">You're not in Bath yet — this preview starts at Bath Spa station. It will start from where you are when you arrive.</div>`
+      : '';
+    const approxLine = t.approx
+      ? `<div class="d">Approximate route — street routing unavailable right now</div>`
+      : '';
+    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
   }
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
@@ -231,8 +251,8 @@
     $('sH').textContent = s.n; showStoryText(s);
     $('sTalk').hidden = false;
     const go = $('sGo');
-    if (walking) { go.hidden = false; go.textContent = M.pendingBreak ? 'Time for a break?' : !M.trail ? 'Add to my walk' : M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk'; }
-    else if (i < 0) { go.hidden = false; go.textContent = 'Add to my walk'; }
+    if (walking) { go.hidden = false; go.textContent = M.pendingBreak ? 'Time for a break?' : !M.trail ? 'Take me there' : M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk'; }
+    else if (i < 0) { go.hidden = false; go.textContent = M.trail ? 'Add to my walk' : 'Take me there'; }
     else go.hidden = true;
     go.dataset.mode = walking ? 'walk' : i < 0 ? 'add' : '';
     openModal('story');
@@ -286,8 +306,17 @@
     const mode = $('sGo').dataset.mode;
     if (mode === 'add') {
       const s = sheetItem;
-      await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops, s.id], brKind: M.trail.venue ? ((M.trail.venue.kinds && M.trail.venue.kinds[0]) || null) : null, brBand: M.trail.venue?.band || '££' });
-      banner(`${s.n} added`, 'Your walk has been re-planned');
+      if (!M.trail) {
+        // No walk: "Take me there" — direct guidance to this place (item 3).
+        closeModal('story');
+        const ok = await M.guideTo(s.id);
+        if (ok) banner(`Heading to ${s.n}`, 'Follow the route on the map');
+        return;
+      }
+      // Mid-walk: insert among remaining stops only, keep progress (item 3).
+      const extra = await M.addToWalk(s.id);
+      closeModal('story');
+      if (extra >= 0) banner(`${s.n} added`, extra > 0 ? `Added — about ${extra} min extra` : 'Already on your walk');
       return;
     }
     if (sheetMode === 'stop' && M.pendingBreak) { M.pendingBreak = false; openVenue(M.trail.venue, true); return; }
@@ -391,7 +420,10 @@
     let h = '';
     t.stops.forEach((id, i) => {
       const s = byId[id];
-      h += `<li data-s="${id}" class="${i < M.walk.leg ? 'done' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
+      const isSkipped = M.skipped?.has(i);
+      const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
+      const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
+      h += `<li data-s="${id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${sub}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
       if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
     });
     $('wiStops').innerHTML = h;
@@ -450,6 +482,8 @@
     const acc = M.gpsAccuracy != null ? ` · GPS ±${Math.round(M.gpsAccuracy)} m` : '';
     if (near[0] && near[0].d <= 500) {
       el.textContent = `📍 You are near: ${near.slice(0, 3).map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ')}${acc}`;
+    } else if (near[0] && near[0].d > 5000) {
+      el.textContent = `📍 You're about ${(near[0].d / 1000).toFixed(0)} km from Bath${acc}`;
     } else {
       el.textContent = `📍 You're outside central Bath — nearest landmark ${near[0].n} is ${Math.round(near[0].d)} m away${acc}`;
     }
@@ -934,7 +968,21 @@
   applyPrefs();
   renderMsgs();
   updateLocLabel();
-  M.startGps(); // continuous GPS so chat/voice always know the latest position
+  // GPS timing (item 6): don't prompt over the start page. Start at once
+  // only for returning visitors who already granted permission; otherwise
+  // wait until "Call your guide" / "Explore the map" is tapped (call.js).
+  let gpsStarted = false;
+  function ensureGps() {
+    if (gpsStarted) return;
+    gpsStarted = true;
+    M.startGps();
+  }
+  window.AurumUIEnsureGps = ensureGps;
+  if (navigator.permissions?.query) {
+    navigator.permissions.query({ name: 'geolocation' }).then((st) => {
+      if (st.state === 'granted') ensureGps();
+    }).catch(() => {});
+  }
   layout();
   window.AurumTelemetry?.init?.().catch(() => {});
   try { window.AurumTelemetry?.log('milestone', { name: 'app-opened' }); } catch (e) {}
@@ -943,6 +991,19 @@
   M.drawPins();
   renderTrail();
   updateWalkPill();
+  // Restore a saved walk (<8 h old) after reload / app kill (item 2).
+  (async () => {
+    try {
+      await window.AurumVenues?.load?.();
+      const restored = await M.restoreWalk();
+      if (restored) {
+        const sp = $('startPage'); if (sp) sp.hidden = true;
+        ensureGps();
+        banner('Welcome back — your walk continues', M.trail?.title || '');
+        M.drawPins();
+      }
+    } catch (e) {}
+  })();
   // Warm the Live SDK + a token while the signal is good (item 2a/7).
   setTimeout(() => { window.AurumLive?.prefetchToken?.().catch(() => {}); }, 4000);
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.

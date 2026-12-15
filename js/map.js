@@ -76,6 +76,11 @@
   let me = { lat: START.lat, lng: START.lng };
   let gpsWatch = null;
   let useGps = false;
+  const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+  const BATH_ABBEY = { lat: 51.38148, lng: -2.35873 };
+  let gpsPerm = 'prompt'; // granted | denied | prompt | unavailable
+  let skipped = new Set(); // stop indices passed without stopping (item 7)
+  let offRouteSince = 0, offRouteShown = false;
 
   // Venues come from js/venues.js (real venues; demo samples only with ?demo=1).
   // Legacy kinds (coffee/wine/food) map onto cafe/dinner/lunch for icons.
@@ -113,8 +118,9 @@
       trail.stops.forEach((id, i) => {
         const s = byId[id];
         const done = i < walk.leg;
+        const cls = skipped.has(i) ? 'pin-num skipped' : done ? 'pin-num done' : 'pin-num';
         const m = L.marker([s.lat, s.lng], {
-          icon: L.divIcon({ className: '', html: `<div class="pin-num${done ? ' done' : ''}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          icon: L.divIcon({ className: '', html: `<div class="${cls}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
           zIndexOffset: 600
         });
         m.on('click', () => window.AurumUI?.openStop(s, false));
@@ -192,18 +198,23 @@
       let start = 0;
       for (let i = 1; i < points.length; i++) {
         const [slng, slat] = snaps[i];
-        let end = -1;
+        // Split at the geometry point nearest the snapped waypoint,
+        // searching forward — exact float equality was brittle (item 8).
+        let end = -1, best = Infinity;
         for (let k = start + 1; k < all.length; k++) {
-          if (Math.abs(all[k].lng - slng) < 1e-9 && Math.abs(all[k].lat - slat) < 1e-9) { end = k; break; }
+          const d = dist(all[k], { lat: slat, lng: slng });
+          if (d < best) { best = d; end = k; }
         }
         if (end < 0) throw new Error('waypoint split failed');
         legs.push(legFromPts(all.slice(start, end + 1)));
         start = end;
       }
+      legs.approx = false;
       return legs;
     } catch (e) {
       const legs = [];
       for (let i = 1; i < points.length; i++) legs.push(straightLeg(points[i - 1], points[i]));
+      legs.approx = true;
       return legs;
     }
   }
@@ -222,9 +233,15 @@
   }
 
   // Walks always start from the visitor's current position (live GPS once
-  // fixed; Bath Spa station only as the pre-GPS fallback).
+  // fixed; Bath Spa station only as the pre-GPS fallback). A visitor more
+  // than 5 km from Bath Abbey gets a preview planned from the station
+  // instead of a 100+ km "walk" from wherever they are (item 5).
   function walkStart() {
-    return gpsFixed ? { lat: me.lat, lng: me.lng } : { lat: START.lat, lng: START.lng };
+    if (gpsFixed && dist(me, BATH_ABBEY) <= 5000) return { lat: me.lat, lng: me.lng };
+    return { lat: START.lat, lng: START.lng };
+  }
+  function isPreview() {
+    return gpsFixed && dist(me, BATH_ABBEY) > 5000;
   }
 
   function nnOrder(ids, from) {
@@ -299,16 +316,9 @@
         if (via <= directLen * 1.15 + 150) { kept.push(candidates[ci].s.id); curLen += tbl[curIdx][idx]; curIdx = idx; }
       }
     } else {
-      // Table unavailable: fall back to per-leg validation (slower, still correct)
-      const directLen = (await osrmLeg(origin, target)).len;
-      let cur = origin, curLen = 0;
-      for (const c of candidates) {
-        if (kept.length >= 4) break;
-        const l1 = await osrmLeg(cur, c.s);
-        const l2 = await osrmLeg(c.s, target);
-        const via = curLen + l1.len + l2.len;
-        if (via <= directLen * 1.15 + 150) { kept.push(c.s.id); cur = c.s; curLen += l1.len; }
-      }
+      // Table unavailable: one direct route only, no on-path stops — the
+      // old per-leg fallback made up to 17 sequential calls (~19 s) (item 8).
+      await osrmLeg(origin, target);
     }
     const stops = [...kept, targetId];
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
@@ -342,6 +352,11 @@
       }).sort((a, b) => (a.openPenalty + a.detour + a.partnerBonus) - (b.openPenalty + b.detour + b.partnerBonus));
       venue = scored[0]?.v || null;
     }
+    // Restoring a saved walk (item 2): re-attach the exact venue by id.
+    if (!venue && t.venueId && window.AurumVenues?.ready?.()) {
+      venue = window.AurumVenues.byId?.(t.venueId) || null;
+      if (venue && t.brAfter != null) brAfter = Math.min(t.brAfter, ids.length - 1);
+    }
     // One multi-waypoint request for the whole walk (was one request per leg,
     // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
     const legs = await osrmRoute([origin, ...ids.map((i) => byId[i])]);
@@ -351,15 +366,19 @@
     const sf = ids.every((i) => byId[i].sf !== false);
     trail = {
       title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, legs, len,
-      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a, origin
+      mins: Math.max(15, Math.round(mins / 5) * 5), sf, a: t.a || byId[ids[0]].a, origin,
+      fixed: !!t.fixed, preview: isPreview(), approx: !!legs.approx
     };
     walk = { leg: 0, d: 0, run: false, last: 0 };
+    skipped = new Set();
+    offRouteSince = 0; offRouteShown = false;
     if (!gpsFixed) { me = { lat: origin.lat, lng: origin.lng }; moveMe(); }
     pendingBreak = false; follow = false;
     drawRoute(); drawPins();
     window.AurumUI?.renderTrail();
     fitTrail();
     if (!quiet) window.AurumUI?.closeModal('story');
+    saveWalk();
     return true;
   }
 
@@ -379,7 +398,7 @@
     const o = trail.origin || START;
     const pts = [[o.lat, o.lng], ...trail.stops.map((i) => [byId[i].lat, byId[i].lng])];
     if (trail.venue) pts.push([trail.venue.lat, trail.venue.lng]);
-    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 320], maxZoom: 17 });
+    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [20, 110], paddingBottomRight: [90, 130], maxZoom: 17 });
   }
 
   function posAt(L, d) {
@@ -391,20 +410,129 @@
     return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f };
   }
 
+  // ---- Walk persistence (item 2): survive reload / app kill ----
+  function saveWalk() {
+    try {
+      if (!trail) { localStorage.removeItem('aurum-walk'); return; }
+      localStorage.setItem('aurum-walk', JSON.stringify({
+        title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
+        brAfter: trail.brAfter, fixed: trail.fixed ? 1 : 0, leg: walk.leg, run: walk.run,
+        skipped: [...skipped], savedAt: Date.now()
+      }));
+    } catch (e) {}
+  }
+  function loadSavedWalk() {
+    try {
+      const w = JSON.parse(localStorage.getItem('aurum-walk') || 'null');
+      if (!w || !Array.isArray(w.stops) || !w.stops.length) return null;
+      if (Date.now() - (w.savedAt || 0) > 8 * 3600 * 1000) return null;
+      return w;
+    } catch (e) { return null; }
+  }
+  async function restoreWalk() {
+    const w = loadSavedWalk();
+    if (!w) return false;
+    const ids = w.stops.filter((i) => byId[i]);
+    if (!ids.length) return false;
+    const ok = await applyTrail({
+      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0,
+      brKind: w.venueId ? 'lunch' : null, venueId: w.venueId, brAfter: w.brAfter
+    }, true);
+    if (!ok || !trail) return false;
+    walk.leg = Math.min(w.leg || 0, trail.stops.length);
+    walk.run = !!w.run && walk.leg < trail.stops.length;
+    skipped = new Set((w.skipped || []).filter((i) => i < trail.stops.length));
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    return true;
+  }
+
+  // Arrival at stop index i (already advanced past it). Real GPS keeps
+  // walk.run true so the next stop rings without pressing Continue (item 1);
+  // the simulated demo walk pauses at each stop as before.
+  function arriveAt(i) {
+    walk.d = 0; walk.last = 0;
+    if (!DEMO) walk.run = true;
+    drawRoute(); drawPins();
+    saveWalk();
+    window.AurumUI?.arrive(i);
+  }
+
+  // Manual arrival ("I'm at …" when location is off, item 4) and the
+  // re-route-from-here action (item 7). Both advance like a GPS arrival.
+  function manualArrive() {
+    if (!trail || walk.leg >= trail.stops.length) return false;
+    const i = walk.leg;
+    walk.leg++;
+    arriveAt(i);
+    return true;
+  }
+  async function rerouteFromHere() {
+    if (!trail) return false;
+    const remaining = trail.stops.slice(walk.leg);
+    if (!remaining.length) return false;
+    const wasRun = walk.run;
+    const ok = await applyTrail({
+      title: trail.title, stops: remaining, fixed: trail.fixed ? 1 : 0,
+      brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
+      brBand: trail.venue?.band || '££'
+    }, true);
+    if (!ok) return false;
+    walk.run = wasRun;
+    window.AurumUI?.status?.();
+    saveWalk();
+    return true;
+  }
+
+  // Insert a place among the REMAINING stops only (item 3): visited stops
+  // stay visited, walk.leg is kept, fixed presets are never reordered and
+  // no fillers are added. Returns extra minutes (or -1 on failure).
+  async function addToWalk(id) {
+    if (!trail || !byId[id]) return -1;
+    if (trail.stops.includes(id)) return 0;
+    const done = trail.stops.slice(0, walk.leg);
+    const rest = trail.stops.slice(walk.leg);
+    const target = byId[id];
+    let bestPos = rest.length, bestExtra = Infinity;
+    let prev = walk.leg > 0 ? byId[trail.stops[walk.leg - 1]] : walkStart();
+    for (let p = 0; p <= rest.length; p++) {
+      const next = p < rest.length ? byId[rest[p]] : null;
+      const extra = dist(prev, target) + (next ? dist(target, next) : 0) - (next ? dist(prev, next) : 0);
+      if (extra < bestExtra) { bestExtra = extra; bestPos = p; }
+      if (next) prev = next;
+    }
+    const newRest = [...rest.slice(0, bestPos), id, ...rest.slice(bestPos)];
+    const wasRun = walk.run;
+    const ok = await applyTrail({
+      title: trail.title, stops: [...done, ...newRest], fixed: 1,
+      brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
+      brBand: trail.venue?.band || '££'
+    }, true);
+    if (!ok) return -1;
+    walk.leg = done.length;
+    walk.run = wasRun;
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    return Math.max(1, Math.round(walkMin(Math.max(0, bestExtra))));
+  }
+
   let lastStatus = 0;
   function step(ts) {
-    if (!walk.run || useGps) return;
+    if (!walk.run || useGps || !DEMO) return;
     const L = trail.legs[walk.leg];
     if (!L) return;
     const dt = walk.last ? Math.min((ts - walk.last) / 1000, 0.1) : 0;
     walk.last = ts;
     walk.d += dt * 55; // simulated pace ~55 m/s demo speed (demo used same)
     if (walk.d >= L.len) {
-      walk.d = 0; walk.leg++; walk.run = false; walk.last = 0;
+      walk.leg++;
       const arrived = byId[trail.stops[walk.leg - 1]];
       me = { lat: arrived.lat, lng: arrived.lng }; moveMe();
-      drawRoute(); drawPins();
-      window.AurumUI?.arrive(walk.leg - 1);
+      arriveAt(walk.leg - 1);
       return;
     }
     me = posAt(L, walk.d); moveMe();
@@ -416,33 +544,72 @@
   let gpsAccuracy = null;
   let gpsFixed = false;
   let gpsHeading = null;
+  function arrivalRadius() {
+    const acc = gpsAccuracy != null && !isNaN(gpsAccuracy) ? gpsAccuracy : 35;
+    return Math.min(60, Math.max(30, acc * 1.2));
+  }
+  // Distance from a point to the current leg's polyline (item 7 off-route).
+  function distToLeg(p, leg) {
+    if (!leg || !leg.pts || leg.pts.length < 2) return Infinity;
+    let best = Infinity;
+    for (let i = 1; i < leg.pts.length; i++) {
+      const a = leg.pts[i - 1], b = leg.pts[i];
+      const abx = b.lng - a.lng, aby = b.lat - a.lat;
+      const t = (abx || aby) ? Math.min(1, Math.max(0, ((p.lng - a.lng) * abx + (p.lat - a.lat) * aby) / (abx * abx + aby * aby))) : 0;
+      const q = { lat: a.lat + aby * t, lng: a.lng + abx * t };
+      best = Math.min(best, dist(p, q));
+    }
+    return best;
+  }
   function onGpsFix(pos) {
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     gpsAccuracy = pos.coords.accuracy;
     if (pos.coords.heading != null && !isNaN(pos.coords.heading)) gpsHeading = pos.coords.heading;
     gpsFixed = true;
+    gpsPerm = 'granted';
     moveMe();
     if (follow) map.panTo([me.lat, me.lng]);
     window.AurumUI?.updateLocLabel?.();
-    // Arrival: within 35 m of next stop
-    if (trail && walk.run && walk.leg < trail.stops.length) {
-      const nx = byId[trail.stops[walk.leg]];
-      if (dist(me, nx) < 35) {
-        walk.run = false; walk.leg++;
-        drawRoute(); drawPins();
-        window.AurumUI?.arrive(walk.leg - 1);
+    if (!trail || !walk.run || walk.leg >= trail.stops.length) return;
+    const radius = arrivalRadius();
+    // Arrival at ANY later stop (item 7): stops passed without stopping
+    // are marked skipped; arriving at an already-visited stop never rings.
+    let hit = -1;
+    for (let i = walk.leg; i < trail.stops.length; i++) {
+      if (dist(me, byId[trail.stops[i]]) < radius) { hit = i; break; }
+    }
+    if (hit >= 0) {
+      for (let i = walk.leg; i < hit; i++) skipped.add(i);
+      walk.leg = hit + 1;
+      if (skipped.size) { drawPins(); }
+      arriveAt(hit);
+      return;
+    }
+    // Off-route: >120 m from the leg line for >60 s → offer a re-route.
+    const leg = trail.legs[walk.leg];
+    if (leg && distToLeg(me, leg) > 120) {
+      if (!offRouteSince) offRouteSince = Date.now();
+      if (!offRouteShown && Date.now() - offRouteSince > 60000) {
+        offRouteShown = true;
+        window.AurumUI?.banner?.('Shall I re-route you from here?', 'Tap the banner to re-plan from your position');
+        try { window.AurumLive?.sendClientContent?.('The visitor seems to have wandered off the route. Briefly offer to re-route them from where they are now.'); } catch (e) {}
       }
+    } else {
+      offRouteSince = 0;
     }
   }
   function startGps() {
-    if (!navigator.geolocation) return false;
+    if (!navigator.geolocation) { gpsPerm = 'unavailable'; return false; }
+    if (gpsPerm === 'denied') return false;
     useGps = true;
     if (gpsWatch == null) {
       gpsWatch = navigator.geolocation.watchPosition(
         onGpsFix,
         (err) => {
           useGps = false; gpsFixed = false;
+          gpsPerm = err && err.code === 1 ? 'denied' : 'unavailable';
           window.AurumUI?.updateLocLabel?.();
+          window.AurumUI?.status?.();
           if (err && err.code === 1) window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Aurum');
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
@@ -464,28 +631,30 @@
     if (!trail) return;
     if (walk.leg >= trail.stops.length) {
       walk = { leg: 0, d: 0, run: false, last: 0 };
+      skipped = new Set();
       if (!gpsFixed && trail.origin) { me = { lat: trail.origin.lat, lng: trail.origin.lng }; moveMe(); }
       drawRoute(); drawPins(); window.AurumUI?.renderTrail();
     }
     walk.run = !walk.run; walk.last = 0;
     if (walk.run) {
       follow = true;
-      // Prefer real GPS; fall back to simulated walk along the route
-      if (!useGps) {
-        const started = startGps();
-        if (!started) useGps = false;
-      }
-      if (!useGps) requestAnimationFrame(step);
+      // Prefer real GPS. Simulation only in demo mode (item 4) — never
+      // silently when location is denied/unavailable.
+      if (!useGps) startGps();
+      if (!useGps && DEMO) requestAnimationFrame(step);
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
     }
+    saveWalk();
     window.AurumUI?.status();
   }
 
   function continueWalk() {
     if (!trail || walk.leg >= trail.stops.length) return;
     walk.run = true; walk.last = 0; follow = true;
+    if (!useGps) startGps();
+    if (!useGps && DEMO) requestAnimationFrame(step);
+    saveWalk();
     window.AurumUI?.status();
-    if (!useGps) requestAnimationFrame(step);
   }
 
   // Stop the walk entirely and clear it (pill Stop button)
@@ -494,6 +663,9 @@
     trail = null;
     pendingBreak = false;
     follow = false;
+    skipped = new Set();
+    offRouteSince = 0; offRouteShown = false;
+    try { localStorage.removeItem('aurum-walk'); } catch (e) {}
     if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed
     moveMe();
     drawRoute(); drawPins();
@@ -513,10 +685,14 @@
     get gpsAccuracy() { return gpsAccuracy; },
     get gpsHeading() { return gpsHeading; },
     get useGps() { return useGps; },
+    get gpsPerm() { return gpsPerm; },
+    get demo() { return DEMO; },
+    get skipped() { return skipped; },
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
     applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
+    manualArrive, rerouteFromHere, addToWalk, restoreWalk, saveWalk, isPreview,
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {
