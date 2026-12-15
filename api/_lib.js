@@ -45,9 +45,29 @@ export function normalizeStops(stops) {
   }
   return out;
 }
+let cachedVenues = null;
+export function loadVenues() {
+  if (cachedVenues) return cachedVenues;
+  try {
+    cachedVenues = JSON.parse(readFileSync(join(process.cwd(), 'js', 'venues.json'), 'utf8'));
+    if (!Array.isArray(cachedVenues)) cachedVenues = [];
+  } catch (e) {
+    cachedVenues = [];
+  }
+  return cachedVenues;
+}
+// Real venues for prompts: id, name, kinds, band, area, description.
+// NEVER include ratings/reviews (see AGENTS.md venue rules).
 export function venues() {
-  const { V } = loadData();
-  return V.map((v) => `${v.id}: ${v.n} (${v.k}) – ${v.d}`).join('\n');
+  return loadVenues().map((v) => `${v.id}: ${v.n} (${(v.kinds || []).join('/')} ${v.band || ''}${v.partner ? ', Partner' : ''}) – ${v.d}`).join('\n');
+}
+export function venuesForKind(kind, nearLatLng = null, limit = 10) {
+  let list = loadVenues().filter((v) => (v.kinds || []).includes(kind));
+  if (nearLatLng) {
+    const hav = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
+    list = list.map((v) => ({ v, d: hav(nearLatLng, v) })).sort((a, b) => a.d - b.d).slice(0, limit).map((x) => x.v);
+  }
+  return list.slice(0, limit);
 }
 export function stories() {
   const { S } = loadData();

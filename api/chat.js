@@ -1,6 +1,6 @@
 // POST /api/chat  { mode: 'chat'|'voice'|'build', message, lang, context, history }
 // Returns { text, set_walk? } — set_walk redraws the walk on the map.
-import { catalog, venues, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
+import { catalog, venues, venuesForKind, langName, sendJson, readJson, geminiText, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -13,7 +13,19 @@ export default async function handler(req, res) {
 
   try {
     if (mode === 'build') {
-      const prompt = `You plan walks for Hannah, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a drink, coffee or food break, set "br" to wine, coffee or food, else null. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br":"wine"|"coffee"|"food"|null}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
+      // Break venues: give the model the nearest venues of the requested kind
+      // (parsed from the request) with band, and require picking by id.
+      const wantKind = /afternoon tea|coffee|cake|caf/.test(message.toLowerCase()) ? 'cafe'
+        : /dinner|supper|wine|evening/.test(message.toLowerCase()) ? 'dinner'
+        : /lunch|eat|food|brunch/.test(message.toLowerCase()) ? 'lunch' : null;
+      const wantBand = /cheap|budget/.test(message.toLowerCase()) ? '£' : /fancy|posh|expensive|special/.test(message.toLowerCase()) ? '£££' : '££';
+      const nearMatch = String(context || '').match(/LIVE GPS position:\s*([\d.]+),\s*([-\d.]+)/);
+      const nearPos = nearMatch ? { lat: parseFloat(nearMatch[1]), lng: parseFloat(nearMatch[2]) } : null;
+      const breakVenues = wantKind ? venuesForKind(wantKind, nearPos, 10) : [];
+      const breakList = breakVenues.length
+        ? `\nBreak venues (${wantKind}, nearest first — pick ONE by id for "venue", or null):\n${breakVenues.map((v) => `${v.id}: ${v.n} (${v.band}${v.partner ? ', Partner' : ''}) – ${v.d}`).join('\n')}\n`
+        : '';
+      const prompt = `You plan walks for Hannah, a walking-tour guide app for visitors to Bath, UK. Choose stops ONLY from this numbered list (use the s-numbers, e.g. "s3"):\n${catalog()}\n${breakList}\nWalking between neighbouring central stops takes 4–8 minutes; every walk starts at the visitor's CURRENT position (see context below — never assume Bath Spa station unless the context says so). Order the stops sensibly from where the visitor is now. Fit the visitor's time. If they mention a pushchair, wheelchair, walking difficulties or step-free needs, avoid stops marked not step-free inside and keep the walk short. If they want a break, set "br_kind" to cafe/lunch/dinner and "br_band" to £/££/£££ (default ££), and pick "venue" by id from the break venues list above (or null). Never mention ratings or reviews. Write title and intro in ${langName(lang)}.\n${context ? '\nVisitor context (current position etc.): ' + context + '\n' : ''}\nVisitor request: "${message}"\n\nReply with JSON only: {"title":"short walk name, max 4 words","intro":"one friendly sentence","stops":["s1","s3",...],"br_kind":"cafe"|"lunch"|"dinner"|null,"br_band":"£"|"££"|"£££","venue":"venue-id or null"}. The "stops" array MUST contain 3 to 8 s-numbers copied exactly from the list above — never empty, never invent numbers.`;
       let j = null;
       for (let attempt = 0; attempt < 2 && !j; attempt++) {
         const text = await geminiText(prompt, { jsonMode: true, maxTokens: 4096 });
@@ -48,7 +60,9 @@ export default async function handler(req, res) {
         } catch (e) { /* fall through to 502 */ }
       }
       if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
-      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: j.br || 'none' } });
+      const brKind = ['cafe', 'lunch', 'dinner'].includes(j.br_kind) ? j.br_kind : ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[j.br] || null);
+      const brBand = ['£', '££', '£££'].includes(j.br_band) ? j.br_band : '££';
+      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : 'none', br_kind: brKind, br_band: brBand, venue: j.venue || null } });
     }
 
     const voiceRules = mode === 'voice'
@@ -59,7 +73,7 @@ export default async function handler(req, res) {
 
     const prompt = `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY the "Nearby facts" in the context below (sourced nuggets selected for the visitor's position and theme). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor's chosen theme, but answer any question asked.
-For food and drink, recommend ONLY these venues, and mention they are sample venues in this demo:
+For food and drink, use ONLY these real venues. Describe them only from this list (name, kind, price band, description). Never give star ratings, review scores or quotes, or say what other visitors think. Venues marked Partner are Hannah partners — say so ("a Hannah partner"). If hours are given, add "it's worth checking before you go"; if hours are not known, say "hours not known".
 ${venues()}
 Landmarks (use these s-numbers for walks): ${catalog().replace(/\n/g, '; ')}
 If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):

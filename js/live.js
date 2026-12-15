@@ -301,6 +301,22 @@
         }
       },
       {
+        name: 'find_food',
+        behavior: 'BLOCKING',
+        description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with name, price band, walking minutes, description, hours text and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            kind: { type: 'STRING', description: 'cafe, lunch or dinner' },
+            band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
+            near: { type: 'STRING', description: 'here (visitor position), next_stop, or end_of_walk' },
+            open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
+            good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
+          },
+          required: ['kind']
+        }
+      },
+      {
         name: 'set_theme',
         behavior: 'BLOCKING',
         description: 'Set the visitor\'s theme preference (used for facts and walks). Use when they say things like "more Roman stuff", "I love Austen", "surprise me", "Christmas things", "spooky stuff". Valid themes: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen, christmas, halloween, regency-days, festivals.',
@@ -443,6 +459,33 @@
           ok: true,
           results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`),
           note: hits.length ? 'Use ONLY these facts for specifics. If the visitor asks for more detail than this, say you do not have it rather than inventing.' : 'No facts found for that. Say so honestly and offer the nearest facts from get_my_surroundings instead. Never invent.'
+        };
+      }
+      if (name === 'find_food') {
+        const Vv = window.AurumVenues;
+        if (!Vv?.ready?.()) return { ok: false, error: 'Venue list still loading. Say you are not sure and suggest asking again in a moment.' };
+        try { M.refreshPosition?.(); } catch (e) {}
+        const kind = ['cafe', 'lunch', 'dinner'].includes(args.kind) ? args.kind : 'lunch';
+        const band = ['£', '££', '£££'].includes(args.band) ? args.band : null;
+        let anchor = M.me;
+        if (args.near === 'next_stop' && M.trail) {
+          const nx = M.byId[M.trail.stops[M.walk?.leg ?? 0]];
+          if (nx) anchor = nx;
+        } else if (args.near === 'end_of_walk' && M.trail) {
+          const last = M.byId[M.trail.stops[M.trail.stops.length - 1]];
+          if (last) anchor = last;
+        }
+        let pool = Vv.all().filter((v) => (v.kinds || []).includes(kind));
+        if (band) { const b = pool.filter((v) => (v.band || '££') === band); if (b.length) pool = b; }
+        if (args.good_for) pool = pool.filter((v) => (v.goodFor || []).includes(String(args.good_for).toLowerCase()));
+        if (args.open_now) pool = pool.filter((v) => Vv.openNow(v) !== false);
+        const ranked = pool.map((v) => ({ v, d: M.dist(anchor, v) }))
+          .sort((a, b) => (a.v.partner === b.v.partner ? a.d - b.d : a.v.partner ? -1 : 1))
+          .slice(0, 3);
+        return {
+          ok: true,
+          venues: ranked.map(({ v, d }) => `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, ${Math.max(1, Math.round(M.walkMin(d)))} min walk): ${v.d} Hours: ${Vv.hoursText(v)}`),
+          note: ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.'
         };
       }
       if (name === 'set_theme') {

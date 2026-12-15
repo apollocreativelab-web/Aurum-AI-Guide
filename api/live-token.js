@@ -77,6 +77,22 @@ const LIVE_TOOLS = [{
       }
     },
     {
+      name: 'find_food',
+      behavior: 'BLOCKING',
+      description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with name, price band, walking minutes, description, hours text and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          kind: { type: 'STRING', description: 'cafe, lunch or dinner' },
+          band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
+          near: { type: 'STRING', description: 'here (visitor position), next_stop, or end_of_walk' },
+          open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
+          good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
+        },
+        required: ['kind']
+      }
+    },
+    {
       name: 'set_theme',
       behavior: 'BLOCKING',
       description: 'Set the visitor\'s theme preference (used for facts and walks). Use when they say things like "more Roman stuff", "I love Austen", "surprise me", "Christmas things", "spooky stuff". Valid themes: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen, christmas, halloween, regency-days, festivals.',

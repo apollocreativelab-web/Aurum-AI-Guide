@@ -238,20 +238,54 @@
   }
   function openVenue(v, walking) {
     sheetMode = 'venue'; sheetItem = v; setHero('venue');
-    const label = { wine: 'Wine bar', coffee: 'Café', food: 'Restaurant' }[v.k];
-    $('sK').className = 'kick sp'; $('sK').textContent = `Sponsored · ${label}`;
+    const kindLabel = { cafe: 'Café', lunch: 'Lunch', dinner: 'Dinner' }[(v.kinds && v.kinds[0]) || (v.k === 'coffee' ? 'cafe' : v.k === 'wine' ? 'dinner' : 'lunch')] || 'Place';
+    const band = v.band || '';
+    $('sK').className = 'kick sp';
+    $('sK').textContent = `${v.partner ? 'Partner · ' : ''}${kindLabel}${band ? ' · ' + band : ''}${v.area ? ' · ' + v.area : ''}`;
     $('sH').textContent = v.n; $('sTr').hidden = true;
-    $('sB').textContent = v.d + '\n\nThis is a made-up sample venue for the demo. In the live app, paid listings appear here and are always clearly labelled.';
+    const Vv = window.AurumVenues;
+    const hoursLine = Vv?.hoursText ? Vv.hoursText(v) : 'Hours not known — check before you go';
+    const chips = (v.goodFor || []).length ? '\n\n' + v.goodFor.map((g) => '• ' + g).join('\n') : '';
+    const sampleNote = v.sample ? '\n\nSample venue (demo).' : '';
+    $('sB').textContent = `${v.d}${chips}\n\n${hoursLine}${v.addr ? '\n' + v.addr : ''}${sampleNote}`;
     $('sTalk').hidden = true;
     const go = $('sGo'); go.hidden = !walking; go.dataset.mode = walking ? 'walk' : '';
-    go.textContent = M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk';
+    go.textContent = M.trail && M.walk.leg >= M.trail.stops.length ? 'Finish walk' : 'Continue walk';
+    const vb = $('venueBtns');
+    if (vb) {
+      vb.hidden = false;
+      const web = $('vWeb'), ta = $('vTa');
+      if (web) { web.hidden = !v.web; if (v.web) web.href = v.web; }
+      if (ta) { ta.hidden = !v.ta; if (v.ta) ta.href = v.ta; }
+      const brk = $('vBreak');
+      if (brk) brk.hidden = !!walking;
+    }
     openModal('story');
   }
+  $('vGo')?.addEventListener('click', async () => {
+    const v = sheetItem; if (!v) return;
+    closeModal('story');
+    // Guide straight there: nearest POI anchor via guideTo on nearest stop,
+    // then the venue itself is the break point on the route.
+    const nearId = (v.near && v.near[0]) || null;
+    if (nearId && M.byId[nearId]) {
+      const ok = await M.guideTo(nearId);
+      if (ok) { banner(`Heading to ${v.n}`, 'Follow the route on the map'); return; }
+    }
+    banner(v.n, v.addr || 'Follow the map');
+  });
+  $('vBreak')?.addEventListener('click', async () => {
+    const v = sheetItem; if (!v || !M.trail) return;
+    closeModal('story');
+    const kind = (v.kinds && v.kinds[0]) || 'lunch';
+    await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops], brKind: kind, brBand: v.band || '££' }, true);
+    banner(`${v.n} added as your break`, 'Your walk has been re-planned');
+  });
   $('sGo')?.addEventListener('click', async () => {
     const mode = $('sGo').dataset.mode;
     if (mode === 'add') {
       const s = sheetItem;
-      await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops, s.id], br: M.trail.venue ? M.trail.venue.k : null });
+      await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops, s.id], brKind: M.trail.venue ? ((M.trail.venue.kinds && M.trail.venue.kinds[0]) || null) : null, brBand: M.trail.venue?.band || '££' });
       banner(`${s.n} added`, 'Your walk has been re-planned');
       return;
     }
@@ -279,12 +313,17 @@
     else if (/three hours/.test(q)) mins = 180; else if (/an hour|one hour/.test(q)) mins = 60;
     const sf = /pushchair|buggy|pram|wheelchair|step.?free|accessib|mobility|walking stick/.test(q);
     const tags = KW.filter(([r]) => r.test(q)).map(([, t]) => t);
-    const br = /wine|drink|pub|beer|cocktail|cider/.test(q) ? 'wine' : /coffee|cake|tea\b|caf/.test(q) ? 'coffee' : /lunch|eat|food|dinner|brunch|hungry/.test(q) ? 'food' : null;
+    // Break parsing: "cheap lunch", "nice dinner", "afternoon tea", "coffee stop", "end with wine" -> {kind, band}
+    const brBand = /cheap|budget|inexpensive/.test(q) ? '£' : /fancy|posh|expensive|special occasion|fine dining/.test(q) ? '£££' : '££';
+    const brKind = /afternoon tea|coffee|cake|tea\b|caf/.test(q) ? 'cafe'
+      : /dinner|evening meal|supper|wine|pub|beer|cocktail|cider/.test(q) ? 'dinner'
+      : /lunch|eat|food|brunch|hungry|sandwich/.test(q) ? 'lunch' : null;
+    const br = brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : null;
     const pool = S.filter((s) => !(sf && s.sf === false)).map((s) => ({ s, sc: s.t.filter((t) => tags.includes(t)).length }));
     pool.sort((a, b) => b.sc - a.sc || a.s.p - b.s.p);
     const n = Math.max(3, Math.min(8, Math.round((mins - (br ? 30 : 0)) / 17)));
     const T = { history: 'History', georgian: 'Georgian', architecture: 'Architecture', austen: 'Austen', outdoor: 'Green', family: 'Family', science: 'Science', shops: 'Shopping', relax: 'Relaxed', culture: 'Culture', indoor: 'Rainy day' };
-    return { title: tags.length ? `${T[tags[0]]} walk` : 'Bath highlights', intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br };
+    return { title: tags.length ? `${T[tags[0]]} walk` : 'Bath highlights', intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand };
   }
 
   async function build(q, fromMenu) {
@@ -304,7 +343,7 @@
       if (res.ok) {
         const j = await res.json();
         if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
-          r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br };
+          r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
         }
       }
     } catch (e) {}
@@ -352,7 +391,7 @@
     t.stops.forEach((id, i) => {
       const s = byId[id];
       h += `<li data-s="${id}" class="${i < M.walk.leg ? 'done' : ''}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
-      if (t.venue && i === t.brAfter) h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${t.venue.k === 'wine' ? 'W' : t.venue.k === 'coffee' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">Sponsored · sample venue</span></span><span class="m">Break</span></li>`;
+      if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
     });
     $('wiStops').innerHTML = h;
     openModal('walkInfo');
@@ -399,7 +438,7 @@
     const here = M.me;
     const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4)
       .map((x) => `${x.n} (${Math.round(x.d)} m away)`).join(', ');
-    const vs = V.map((v) => ({ n: v.n, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 2)
+    const vs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).map((v) => ({ n: v.n, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 2)
       .map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
     return { ls, vs };
   }
@@ -425,7 +464,7 @@
   function context() {
     const { ls, vs } = nearestPlaces();
     const pos = M.gpsFixed
-      ? `Visitor's LIVE GPS position: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)} (accuracy ±${M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : '?'} m). Nearest landmarks: ${ls}. Nearest sample venues: ${vs}. Use this position to answer where the visitor is and what is nearby — do not assume they are at the walk start.`
+      ? `Visitor's LIVE GPS position: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)} (accuracy ±${M.gpsAccuracy != null ? Math.round(M.gpsAccuracy) : '?'} m). Nearest landmarks: ${ls}. Nearest venues: ${vs}. Use this position to answer where the visitor is and what is nearby — do not assume they are at the walk start. For food/drink use find_food (voice) or the venues in context; never give ratings or review quotes.`
       : `Visitor position unknown (GPS not yet fixed; last known ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}). Nearest landmarks to last known position: ${ls}.`;
     const fc = factsContext();
     const themeLine = `Visitor's chosen theme: ${(VISITOR_THEMES.find((t) => t.id === (store.theme || 'surprise')) || VISITOR_THEMES[0]).n}. Prefer facts matching this theme, but answer any question asked.`;
@@ -508,7 +547,7 @@
         if (j.guide_to && noWalkRunning()) {
           const g = await guideRequest('take me to ' + j.guide_to);
           if (g) text = g;
-        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br }, true);
+        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title, stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
       }
     } catch (e) {}
     if (!text) {
@@ -545,8 +584,8 @@
   function nearHere() {
     const here = M.me;
     const ls = S.map((s) => ({ n: s.n, d: M.dist(here, s) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => `${x.n} (${Math.round(x.d)} m)`).join(', ');
-    const vs = V.map((v) => ({ v, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => `${x.v.n}, ${x.v.k} (${Math.round(x.d)} m)`).join(', ');
-    return `The visitor's position is near: ${ls}. Nearby sample partner venues: ${vs}.`;
+    const vs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).map((v) => ({ v, d: M.dist(here, v) })).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => `${x.v.n} (${(x.v.kinds || []).join('/')} ${x.v.band || ''}, ${Math.round(x.d)} m)`).join(', ');
+    return `The visitor's position is near: ${ls}. Nearby venues: ${vs}.`;
   }
   async function askPhoto(file) {
     if (!file || busy) return;
@@ -706,6 +745,8 @@
   updateWalkPill();
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.
   window.AurumFacts?.load?.().catch(() => {});
+  // Real venues likewise (demo samples only with ?demo=1); redraw pins when ready.
+  window.AurumVenues?.load?.().then(() => M.drawPins()).catch(() => {});
   if (!store.onboarded) {
     banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Hannah');
     store.onboarded = true; save();

@@ -102,7 +102,8 @@ button{cursor:pointer;border:0;background:none}
 .pin-dot.icon i{background:#fff;width:9px;height:9px}
 .pin-dot.hidden-gem{width:16px;height:16px;border-radius:4px;transform:rotate(45deg);border-width:2px}
 .pin-dot.hidden-gem i{width:5px;height:5px;transform:rotate(-45deg)}
-.pin-venue{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px #0006;font-size:15px}
+.pin-venue{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--gold);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px #0006;font-size:15px}
+.pin-band{position:absolute;right:-6px;bottom:-4px;background:var(--brand);color:#fff;font-size:9px;font-weight:700;line-height:1;padding:2px 4px;border-radius:999px;border:1px solid #fff}
 .me-dot{width:20px;height:20px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 0 6px #2f7cf633,0 2px 8px #0006}
 
 /* No bottom sheet — full-screen map; walks live in the menu, chat in its own modal */

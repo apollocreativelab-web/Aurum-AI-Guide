@@ -77,7 +77,10 @@
   let gpsWatch = null;
   let useGps = false;
 
-  const venueIcon = (k) => ({ coffee: '☕', wine: '🍷', food: '🍽' }[k] || '•');
+  // Venues come from js/venues.js (real venues; demo samples only with ?demo=1).
+  // Legacy kinds (coffee/wine/food) map onto cafe/dinner/lunch for icons.
+  const venueKind = (v) => (v.kinds && v.kinds[0]) || (v.k === 'coffee' ? 'cafe' : v.k === 'wine' ? 'dinner' : 'lunch');
+  const venueIcon = (v) => ({ cafe: '☕', lunch: '🍽', dinner: '🍷' }[venueKind(v)] || '•');
 
   function drawPins() {
     pinsLayer.clearLayers();
@@ -93,10 +96,14 @@
       m.on('click', () => window.AurumUI?.openStop(s, false));
       m.addTo(pinsLayer);
     }
-    for (const v of V) {
+    const zoom = map.getZoom();
+    const venues = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
+    for (const v of venues) {
       const big = trail && trail.venue && trail.venue.id === v.id;
+      if (!big && zoom < 16) continue; // real venue pins from zoom 16 (or when asked for food)
+      const band = v.band || '';
       const m = L.marker([v.lat, v.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="pin-venue">${venueIcon(v.k)}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
+        icon: L.divIcon({ className: '', html: `<div class="pin-venue">${venueIcon(v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
         zIndexOffset: big ? 500 : 0
       });
       m.on('click', () => window.AurumUI?.openVenue(v, false));
@@ -315,12 +322,25 @@
     // Fixed routes (direct guidance to one place) keep their exact stops —
     // no extra fillers, the visitor asked for the direct way there.
     if (!t.fixed) ids = fillGaps(ids, origin); // insert guidance POIs on long empty legs
-    const br = ['wine', 'coffee', 'food'].includes(t.br) ? t.br : null;
+    // Break: {kind, band} — legacy br strings map to kinds; band defaults ££.
+    const brKind = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
+    const brBand = t.brBand || '££';
     let venue = null, brAfter = -1;
-    if (br) {
-      brAfter = br === 'wine' ? ids.length - 1 : (t.brAt != null ? Math.min(t.brAt, ids.length - 1) : Math.floor((ids.length - 1) / 2));
+    if (brKind) {
+      brAfter = brKind === 'dinner' ? ids.length - 1 : (t.brAt != null ? Math.min(t.brAt, ids.length - 1) : Math.floor((ids.length - 1) / 2));
       const at = byId[ids[brAfter]];
-      venue = V.filter((v) => v.k === br).sort((a, b) => dist(at, a) - dist(at, b))[0] || null;
+      const allV = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
+      const cands = allV.filter((v) => (v.kinds || []).includes(brKind));
+      const banded = cands.filter((v) => (v.band || '££') === brBand);
+      const pool = banded.length ? banded : cands;
+      // Prefer open at expected arrival (if hours known), then least detour.
+      // Partners may list first within a band, never as "best".
+      const scored = pool.map((v) => {
+        const detour = dist(at, v);
+        const open = window.AurumVenues?.openNow?.(v);
+        return { v, detour, openPenalty: open === false ? 100000 : 0, partnerBonus: v.partner ? -50 : 0 };
+      }).sort((a, b) => (a.openPenalty + a.detour + a.partnerBonus) - (b.openPenalty + b.detour + b.partnerBonus));
+      venue = scored[0]?.v || null;
     }
     // One multi-waypoint request for the whole walk (was one request per leg,
     // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
@@ -485,6 +505,7 @@
   // Expose
   window.AurumMap = {
     map, byId, S, V, START, dist, fmt, km, walkMin, esc,
+    get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },
     get walk() { return walk; },
     get me() { return me; },
