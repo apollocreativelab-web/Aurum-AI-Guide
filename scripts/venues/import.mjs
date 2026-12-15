@@ -51,7 +51,8 @@ try {
   stops = JSON.parse(raw.trim().replace(/^\/\*[\s\S]*?\*\//, '').trim().replace(/^window\.AURUM_DATA\s*=\s*/, '').replace(/;\s*$/, '')).S || [];
 } catch (e) { console.error('[venues] cannot load POIs:', e.message); process.exit(1); }
 
-const inputPath = join(root, 'venues-input.csv');
+const inputArg = process.argv.find((a) => a.endsWith('.csv'));
+const inputPath = inputArg ? join(root, inputArg) : join(root, 'venues-input.csv');
 if (!existsSync(inputPath)) { console.error('[venues] venues-input.csv missing in repo root'); process.exit(1); }
 const rows = parseCsv(readFileSync(inputPath, 'utf8'));
 console.log(`[venues] ${rows.length} rows, includeAll=${includeAll}`);
@@ -80,6 +81,46 @@ async function osmById(osmId) {
   } catch (e) {}
   return null;
 }
+// Match OSM objects by name within ~50 m of a geocode (fills osm_id, and
+// opening_hours where the CSV is blank). One Overpass query for all venues.
+async function osmMatchAll(points) {
+  const byId = new Map();
+  const clauses = points.map((p) => {
+    const s = 0.0006; // ~50 m
+    return `node["name"~"${p.name.replace(/["\\]/g, '')}",i](${p.lat - s},${p.lng - s},${p.lat + s},${p.lng + s});way["name"~"${p.name.replace(/["\\]/g, '')}",i](${p.lat - s},${p.lng - s},${p.lat + s},${p.lng + s});`;
+  }).join('\n');
+  const q = `[out:json][timeout:60];(${clauses});out center tags;`;
+  const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.nchc.org.tw/api/interpreter'];
+  let j = null;
+  for (const ep of endpoints) {
+    for (let attempt = 0; attempt < 3 && !j; attempt++) {
+      try {
+        const r = await fetch(ep, {
+          method: 'POST',
+          headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(q)
+        });
+        if (!r.ok) { console.log(`[venues] Overpass ${ep} HTTP ${r.status}, retrying`); await sleep(3000 * (attempt + 1)); continue; }
+        j = await r.json();
+      } catch (e) { console.log(`[venues] Overpass ${ep} failed:`, e.message); await sleep(3000 * (attempt + 1)); }
+    }
+    if (j) break;
+  }
+  if (!j) { console.log('[venues] OSM match: all Overpass endpoints failed — continuing without osm_id backfill'); return byId; }
+  try {
+    for (const el of j.elements || []) {
+      const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+      if (lat == null) continue;
+      let best = null, bestD = 60;
+      for (const p of points) {
+        const d = hav({ lat, lng }, p);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      if (best) byId.set(best.id, { osmId: `${el.type}/${el.id}`, lat, lng, hours: el.tags?.opening_hours || '' });
+    }
+  } catch (e) { console.log('[venues] OSM match failed:', e.message); }
+  return byId;
+}
 async function nominatim(name, address, postcode) {
   const tries = [
     `${name}, ${address}, Bath, UK`,
@@ -100,6 +141,24 @@ async function nominatim(name, address, postcode) {
   return null;
 }
 
+// Pre-pass: geocode everything first so OSM matching can run in one query.
+const preGeo = new Map();
+for (const r of rows) {
+  let lat = parseFloat(r.lat), lng = parseFloat(r.lng);
+  if (isNaN(lat) || isNaN(lng)) {
+    const byOsm = r.osm_id ? await osmById(r.osm_id) : null;
+    if (byOsm) { lat = byOsm.lat; lng = byOsm.lng; }
+    else {
+      const g = await nominatim(r.name, (r.address || r.area || '').replace(/\s*\(.*?\)\s*/g, ''), r.postcode || '');
+      await sleep(1100);
+      if (g) { lat = g.lat; lng = g.lng; }
+    }
+  }
+  if (!isNaN(lat) && !isNaN(lng)) preGeo.set(r.id, { id: r.id, name: r.name, lat, lng });
+}
+const osmMatches = await osmMatchAll([...preGeo.values()]);
+console.log(`[venues] OSM matched ${osmMatches.size}/${preGeo.size} venues`);
+
 for (let i = 0; i < rows.length; i++) {
   const r = rows[i];
   const line = i + 2;
@@ -117,13 +176,8 @@ for (let i = 0; i < rows.length; i++) {
 
   let lat = parseFloat(r.lat), lng = parseFloat(r.lng);
   if (isNaN(lat) || isNaN(lng)) {
-    const byOsm = r.osm_id ? await osmById(r.osm_id) : null;
-    if (byOsm) { lat = byOsm.lat; lng = byOsm.lng; console.log(`[venues] ${id}: OSM ${r.osm_id} -> ${lat},${lng}`); }
-    else {
-      const g = await nominatim(r.name, r.address || r.area || '', r.postcode || '');
-      await sleep(1100);
-      if (g) { lat = g.lat; lng = g.lng; console.log(`[venues] ${id}: Nominatim -> ${lat},${lng} (${g.display})`); }
-    }
+    const pre = preGeo.get(id);
+    if (pre) { lat = pre.lat; lng = pre.lng; console.log(`[venues] ${id}: geocoded -> ${lat},${lng}`); }
   }
   if (isNaN(lat) || isNaN(lng)) {
     // No address to geocode (Part A incomplete) — skip loudly, never invent coords.
@@ -135,6 +189,15 @@ for (let i = 0; i < rows.length; i++) {
   if (dAbbey > 3000) { errors.push(`line ${line} ${id}: ${Math.round(dAbbey)}m from Abbey (>3km, rejected)`); continue; }
   if (dAbbey > 5000) { errors.push(`line ${line} ${id}: >5km from Abbey`); continue; }
 
+  // OSM match (name within ~50 m): fill osm_id, backfill hours, prefer OSM pin.
+  let osmId = r.osm_id || '';
+  let hours = r.opening_hours || '';
+  const match = osmMatches.get(id);
+  if (match) {
+    if (!osmId) osmId = match.osmId;
+    if (!hours && match.hours) hours = match.hours;
+    if (id === 'bath-priory') { lat = match.lat; lng = match.lng; console.log(`[venues] bath-priory: using OSM hotel pin ${lat},${lng}`); }
+  }
   const near = stops.map((s) => ({ id: s.id, d: hav({ lat, lng }, s) })).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => x.id);
   const zone = dAbbey <= 900 ? 'centre' : 'edge';
   const taId = r.tripadvisor_location_id || (r.tripadvisor_url || '').match(/-d(\d+)-/)?.[1] || '';
@@ -145,7 +208,7 @@ for (let i = 0; i < rows.length; i++) {
     goodFor: String(r.good_for || '').split(';').map((s) => s.trim()).filter(Boolean),
     stepFree: r.step_free || 'unknown', booking: r.booking || 'walk_in',
     web: r.website || '', ta: r.tripadvisor_url || '', taId,
-    hours: r.opening_hours || '', partner: String(r.partner || 'no').toLowerCase() === 'yes',
+    hours, osmId, partner: String(r.partner || 'no').toLowerCase() === 'yes',
     zone, near,
     ...(r.status !== 'verified' ? { unverified: true } : {})
   });
@@ -159,8 +222,11 @@ for (let i = 0; i < venues.length; i++) {
     const d = hav(venues[i], venues[j]);
     if (d < 10) {
       const sameAddr = venues[i].addr && venues[i].addr === venues[j].addr;
+      const sameName = venues[i].n.toLowerCase() === venues[j].n.toLowerCase();
       const msg = `venues ${venues[i].id} and ${venues[j].id} are ${Math.round(d)}m apart (<10m)${sameAddr ? ' SAME ADDRESS' : ''}`;
-      if (sameAddr) errors.push(msg); else warnings.push(msg + ' — adjacent units, check geocode');
+      // Same building, different venues (e.g. bakery + upstairs restaurant) is legitimate.
+      if (sameAddr && sameName) errors.push(msg);
+      else warnings.push(msg + ' — adjacent/same-building units, check geocode');
     }
   }
 }
