@@ -136,6 +136,16 @@ Log summary: 318 events, 143 probes all OK (fast fibre), 4 calls (v119), 6 tile 
 - **Tile 404s**: CARTO vector tiles maxzoom 15; prefetch was requesting z16 (404). Prefetch now z15 only.
 - CACHE `aurum-v120`, deployed and verified live. `node --check` clean.
 
+
+## v121 (15 Dec) ? progressive mic gating (first question heard, then less, then nothing)
+Mac: "first question heard, second not completely, third almost not at all, then she doesn't hear anything ? just waiting with microphone icon on." Cause: client VAD threshold crept up turn after turn. `vadBg` (slow EMA of non-speech RMS) was updated even while Hannah was speaking, so her own voice leaking into the mic raised the background estimate; `vadThreshold = max(vadFloor*3.5, vadBg*1.8)` then rose above the visitor's speech and gated the mic out completely. Also `vadFloor` calibration could run during the prebuffered greeting (calibrating on Hannah's voice), and `audioStreamEnd` was sent unconditionally after the hangover even if the server had already started replying.
+- `vadThreshold` capped at 0.03; multipliers lowered to 4/2.5 (speaking/listening) and 1.6/1.3.
+- `vadBg` only updates while Hannah is silent (`lastState !== 'speak'`) and is capped at `max(vadFloor*3, 0.012)`.
+- `vadFloor` calibration skips while `lastState === 'speak'`.
+- `audioStreamEnd` only sent if `lastState` is not `speak`/`think` (server auto-VAD already finalises the turn).
+- Pre-roll ring 320ms ? 480ms.
+- CACHE `aurum-v121`, deployed and verified live. `node --check` clean.
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
