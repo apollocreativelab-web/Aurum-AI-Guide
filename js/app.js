@@ -975,7 +975,7 @@ window.AurumVersion = '119';
       const a = pts[i], b = pts[i + 1];
       for (let f = 0; f <= 4; f++) {
         const lat = a.lat + (b.lat - a.lat) * f / 4, lng = a.lng + (b.lng - a.lng) * f / 4;
-        for (const z of [15, 16]) urls.push(tileFor(lat, lng, z));
+        for (const z of [15]) urls.push(tileFor(lat, lng, z));
       }
     }
     for (const id of t.stops) { const s = byId[id]; if (s?.img) urls.push(s.img); }

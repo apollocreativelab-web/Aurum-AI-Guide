@@ -181,10 +181,13 @@
       // stays true after the first answer, so it must not keep this active
       // (it fired "weak signal" 8s after Hannah finished on a healthy link).
       const active = expectAnswer || lastState === 'speak';
-      if (!active) { weakSince = 0; rateActiveSince = 0; return; }
-      if (!rateActiveSince) rateActiveSince = now;
-      const span = Math.min(8000, now - rateActiveSince);
-      if (span < 4000) return;
+      if (!active || !answerStartAt) { weakSince = 0; rateActiveSince = 0; return; }
+      // Measure from the first audio chunk of this answer, not from the prompt:
+      // generation latency before audio starts must not look like a weak link
+      // (it fired "weak signal" on a healthy link during the greeting).
+      if (rateActiveSince !== answerStartAt) { rateActiveSince = answerStartAt; weakSince = 0; }
+      const span = Math.min(8000, now - answerStartAt);
+      if (span < 4000 || answerAudioSec < 1.5) return;
       const sec = rateWin.reduce((a, x) => a + x.sec, 0);
       const ratio = sec / (span / 1000);
       if (ratio < 0.6) {
@@ -238,7 +241,7 @@
       // so the two counters agree.
       underruns++; rebuffers++;
       fadeOutQuick();
-      if (leadSec < 0.8) leadSec = Math.min(0.8, leadSec + 0.15);
+      if (leadSec < 1.2) leadSec = Math.min(1.2, leadSec + 0.15);
       saveLead();
       console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
     }
@@ -272,7 +275,7 @@
     for (let i = 0; i < n; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
     if (!firstAudioAt) firstAudioAt = Date.now();
     if (turnStartAt && !turnFirstAudioAt) turnFirstAudioAt = Date.now();
-    if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; }
+    if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; rateWin = []; }
     answerAudioSec += n / 24000;
     rateWin.push({ t: Date.now(), sec: n / 24000 });
     // Pre-roll: hold chunks until the lead is buffered, then start. While
@@ -283,7 +286,9 @@
       const elapsed = (Date.now() - answerStartAt) / 1000;
       const rate = elapsed > 0.2 ? answerAudioSec / elapsed : 99;
       const want = prebuffered ? Infinity : rate >= 1.3 ? 0.25 : rate >= 1.0 ? 0.6 : 2.5;
-      if (pendingSec >= Math.min(want, Math.max(leadSec, 0.25)) || pendingSec >= 2.5) flushPending();
+      // Hold until the larger of the adaptive pre-roll and the learned lead:
+      // Math.min capped slow-rate answers at leadSec (0.8s) and caused underruns.
+      if (pendingSec >= Math.max(want, leadSec) || pendingSec >= 2.5) flushPending();
       return;
     }
     scheduleChunk(f32);
@@ -409,9 +414,9 @@
       return;
     }
     if (vadActive) {
-      // 1.5 s hangover: a natural pause mid-sentence ("Are any of these …
+      // 2.5 s hangover: a natural pause mid-sentence ("Are any of these …
       // places open?") must not end the turn and cut the visitor off.
-      if (now - vadLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+      if (now - vadLastSpeechAt < 2500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
       vadActive = false;
       if (vadStreamOpen && session && connected) {
         try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
@@ -915,7 +920,7 @@
           sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
           contextWindowCompression: { slidingWindow: {} },
           realtimeInputConfig: {
-            automaticActivityDetection: { silenceDurationMs: 1000, prefixPaddingMs: 300 }
+            automaticActivityDetection: { silenceDurationMs: 1500, prefixPaddingMs: 300 }
           }
         },
         callbacks: {

@@ -333,7 +333,11 @@
   function switchToText(info) {
     if (!callActive || switchedToText) return;
     switchedToText = true;
-    wasWeak = true;
+    // Only treat this as a weak-signal spell if the network actually looks
+    // weak; a slow Gemini reply on a healthy link must not later trigger the
+    // "Signal's back" banner.
+    const net = window.AurumNet;
+    if (net?.lastPingFailed || (net?.lastRttMs ?? 0) > 2000) wasWeak = true;
     milestone('switched-to-text', info || {});
     window.AurumUI?.banner("The signal's too weak for my voice here, so I'll write instead.", '', { ms: 6000 });
     const hist = window.AurumUI?.recentHistory ? window.AurumUI.recentHistory(20) : [];
