@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '112';
+window.AurumVersion = '113';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -584,6 +584,11 @@ window.AurumVersion = '112';
   function offline(q) {
     const s = findPlace(q);
     if (s && !GUIDE_RE.test(q)) return s.s;
+    if (/walk|trail|route|plan/i.test(q)) {
+      const w = local(q);
+      M.applyTrail(w);
+      return `I've planned this one offline. I can refine it when you have signal. I've put "${w.title}" on the map: ${w.stops.map((i) => byId[i].n).join(', ')}.`;
+    }
     const F = window.AurumFacts;
     if (F?.ready?.()) {
       const hits = F.search(q, { me: M.me, theme: store.theme || 'surprise', limit: 3 });
@@ -596,11 +601,6 @@ window.AurumVersion = '112';
         for (const h of near) F.markTold(h.id);
         return near.map((h) => `${h.title} (${h.distM} m): ${h.fact}`).join(' ');
       }
-    }
-    if (/walk|trail|route|plan/i.test(q)) {
-      const w = local(q);
-      M.applyTrail(w);
-      return `I've put "${w.title}" on the map: ${w.stops.map((i) => byId[i].n).join(', ')}.`;
     }
     if (/look for|here|next/i.test(q) && M.trail && M.walk.leg > 0) return byId[M.trail.stops[M.walk.leg - 1]].s;
     return "My live answers aren't available right now, but I can tell you the story of any landmark. Try asking about one by name, or ask me to plan a walk.";
