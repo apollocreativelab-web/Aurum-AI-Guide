@@ -153,8 +153,13 @@
   let answerPlayedSec = 0;    // audio seconds actually played (for resume wording)
   let guideWords = '';        // output transcript of the current answer
   let stallTimer = null;
-  let firstAudioAt = 0;       // first audio of this call (diagnostics)
-  let answerTapAt = 0;        // Answer tap time (diagnostics, set by call.js)
+  let firstAudioAt = 0;       // first audio chunk received (diagnostics)
+  let firstPlayedAt = 0;      // first audio chunk actually played (diagnostics)
+  let answerTapAt = 0;        // Call/Answer tap time (diagnostics, set by call.js)
+  let turnStartAt = 0;        // when the visitor's speech ended (turn diagnostics)
+  let turnFirstAudioAt = 0;   // first reply audio after turnStartAt
+  let turnToolMs = 0;         // tool execution time in this turn
+  let usedResumeHandle = false;
   let prebuffered = false;    // opening audio buffered while ringing (item 2b)
   let pendingChunks = [];     // chunks held until the pre-roll lead is buffered
   let pendingSec = 0;
@@ -190,13 +195,18 @@
     const now = ctx.currentTime;
     if (playTime < now) {
       // Underrun: previous audio already finished before this chunk arrived.
-      underruns++;
+      // Each underrun is also a rebuffer (quick fade-out/fade-in recovery),
+      // so the two counters agree.
+      underruns++; rebuffers++;
+      fadeOutQuick();
       if (leadSec < 0.8) leadSec = Math.min(0.8, leadSec + 0.15);
       saveLead();
       console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
     }
     if (playTime < now + leadSec) playTime = now + leadSec;
+    if (!firstPlayedAt) firstPlayedAt = Date.now();
     src.start(playTime);
+    if (underruns && outGain && outGain.gain.value < 0.5) fadeInQuick();
     playTime += buf.duration;
     answerPlayedSec += buf.duration;
     sources.push(src);
@@ -222,6 +232,7 @@
     const f32 = new Float32Array(n);
     for (let i = 0; i < n; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
     if (!firstAudioAt) firstAudioAt = Date.now();
+    if (turnStartAt && !turnFirstAudioAt) turnFirstAudioAt = Date.now();
     if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; }
     answerAudioSec += n / 24000;
     // Pre-roll: hold chunks until the lead is buffered, then start. While
@@ -335,6 +346,7 @@
       if (vadStreamOpen && session && connected) {
         try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {}
         vadStreamOpen = false;
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
       }
       return;
     }
@@ -685,7 +697,9 @@
     if (!session || !tc?.functionCalls?.length) return;
     const functionResponses = [];
     for (const fc of tc.functionCalls) {
+      const tt0 = Date.now();
       const result = await executeTool(fc.name, fc.args || {});
+      turnToolMs += Date.now() - tt0;
       // GDPR-SENSITIVE: tool name, arguments and result (full mode only)
       try { window.AurumTelemetry?.log('tool', { tool: fc.name }, { args: fc.args || {}, result }); } catch (e) {}
       functionResponses.push({ name: fc.name, id: fc.id, response: { result, scheduling: 'INTERRUPT' } });
@@ -764,6 +778,7 @@
       const { token, model } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
       const Modality = window.Modality || { AUDIO: 'AUDIO' };
+      usedResumeHandle = !!resumeHandle;
       session = await ai.live.connect({
         model: model || LIVE_MODEL_FALLBACK,
         config: {
@@ -816,6 +831,18 @@
                 }
                 if (sc.turnComplete) {
                   expectAnswer = false;
+                  if (turnStartAt) {
+                    try {
+                      window.AurumTelemetry?.log('turn', {
+                        userSpeechEndMs: turnStartAt,
+                        firstReplyAudioMs: turnFirstAudioAt ? turnFirstAudioAt - turnStartAt : null,
+                        toolMs: turnToolMs || null,
+                        audioSecondsReceived: Math.round(answerAudioSec * 10) / 10,
+                        secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10
+                      });
+                    } catch (e) {}
+                    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
+                  }
                   answerStartAt = 0; answerAudioSec = 0;
                   if (pendingSec > 0 && !playing) flushPending();
                   flushUser(); flushGuide();
@@ -897,12 +924,12 @@
         endReason: endReason || 'hangup',
         durationMs: callStartedAt ? Date.now() - callStartedAt : null,
         tokenMs, wsOpenMs,
-        firstAudioMs: firstAudioAt && answerTapAt ? firstAudioAt - answerTapAt : null,
+        firstAudioMs: firstPlayedAt && answerTapAt ? firstPlayedAt - answerTapAt : null,
         underruns, rebuffers, reconnects,
         leadMs: Math.round(leadSec * 1000),
         bytesUp, bytesDown,
         backlogMax,
-        resumed: !!resumeHandle
+        resumed: usedResumeHandle
       });
     } catch (e) {}
   }
@@ -912,7 +939,9 @@
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
-    firstAudioAt = 0; answerTapAt = 0; reconnects = 0; dropTimes = [];
+    firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
+    resumeHandle = null; usedResumeHandle = false;
+    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
@@ -935,7 +964,9 @@
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
-    firstAudioAt = 0; reconnects = 0; dropTimes = [];
+    firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
+    resumeHandle = null; usedResumeHandle = false;
+    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
@@ -1026,7 +1057,7 @@
     get reconnects() { return reconnects; },
     get prebuffered() { return prebuffered; },
     get bufferedSec() { return pendingSec; },
-    get firstAudioMs() { return firstAudioAt && answerTapAt ? firstAudioAt - answerTapAt : null; },
+    get firstAudioMs() { return firstPlayedAt && answerTapAt ? firstPlayedAt - answerTapAt : null; },
     get bytesUp() { return bytesUp; },
     get bytesDown() { return bytesDown; },
     get micSent() { return micSent; },

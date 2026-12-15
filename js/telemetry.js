@@ -19,6 +19,8 @@
   let sessionId = null;
   let appVersion = 'unknown';
   let started = false;
+  let hiddenAt = 0;
+  let lastGps = null; // { lat, lng, at } for movement-gated GPS logging
 
   function uuid() {
     try { return crypto.randomUUID(); } catch (e) {
@@ -223,40 +225,69 @@
       }
     } catch (e) { installId = 'unknown'; }
     sessionId = uuid();
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration?.();
-      // appVersion is read from the active SW cache name when available
-      const cacheName = reg?.active?.scriptURL ? null : null;
-      appVersion = cacheName || 'unknown';
-    } catch (e) {}
+    appVersion = window.AurumVersion || 'unknown';
     db = await openDb();
     const { browser, os } = browserOs();
     log('session', { browser, os, standalone: deviceDetail().standalone }, deviceDetail());
-    // Precise GPS track every 5s while open (full mode).
+    // Precise GPS track (full mode): log on movement >= 15 m, or every 60 s
+    // when still (was every 5 s regardless — 294 of 426 lines were GPS).
     setInterval(() => {
       const p = precisePos();
-      if (p) log('gps', {}, { position: p });
+      if (!p) return;
+      const now = Date.now();
+      let moved = Infinity;
+      if (lastGps) {
+        const r = Math.PI / 180;
+        const dLat = (p.lat - lastGps.lat) * r, dLng = (p.lng - lastGps.lng) * r;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(lastGps.lat * r) * Math.cos(p.lat * r) * Math.sin(dLng / 2) ** 2;
+        moved = 2 * 6371000 * Math.asin(Math.sqrt(h));
+      }
+      if (moved >= 15 || now - (lastGps?.at || 0) >= 60000) {
+        lastGps = { lat: p.lat, lng: p.lng, at: now };
+        log('gps', {}, { position: p });
+      }
     }, 5000);
-    // Errors
+    // Errors: include stack, file, line and column so they can be traced.
     window.addEventListener('error', (e) => {
-      log('error', { message: String(e.message || 'error').slice(0, 300), file: (e.filename || '').split('/').pop(), line: e.lineno || null });
+      log('error', {
+        message: String(e.message || 'error').slice(0, 300),
+        file: e.filename || null,
+        line: e.lineno || null,
+        column: e.colno || null,
+        stack: String(e.error?.stack || '').slice(0, 1200) || null
+      });
     });
     window.addEventListener('unhandledrejection', (e) => {
-      log('error', { message: String(e.reason?.message || e.reason || 'rejection').slice(0, 300) });
+      log('error', {
+        message: String(e.reason?.message || e.reason || 'rejection').slice(0, 300),
+        stack: String(e.reason?.stack || '').slice(0, 1200) || null
+      });
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        log('milestone', { name: 'app-hidden' });
+        flush();
+      } else if (document.visibilityState === 'visible') {
+        log('milestone', { name: 'app-visible', hiddenSec: hiddenAt ? Math.round((Date.now() - hiddenAt) / 1000) : null });
+        hiddenAt = 0;
+      }
     });
     window.addEventListener('pagehide', flush);
   }
 
   function setVersion(v) { if (v) appVersion = v; }
 
-  async function exportText() {
+  // Default export: the last 2 hours (whole lines only). Pass hours: 0 for all.
+  async function exportText(hours = 2) {
     flush();
     // brief pause so the last batch lands in IndexedDB
     await new Promise((r) => setTimeout(r, 300));
-    const all = await idbAll();
+    let all = await idbAll();
+    if (hours > 0) {
+      const cut = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+      all = all.filter((e) => String(e.t) >= cut);
+    }
     all.sort((a, b) => String(a.t).localeCompare(String(b.t)));
     return all.map((e) => JSON.stringify(e)).join('\n');
   }

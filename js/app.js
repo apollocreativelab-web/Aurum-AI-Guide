@@ -840,28 +840,41 @@ window.AurumVersion = '112';
       const r = await _fetch(input, init);
       const ms = Date.now() - t0;
       const outcome = r.ok ? 'ok' : 'fail';
+      const tileInfo = cat === 'tiles' ? tileHostPath(url) : null;
       if (cat === 'probe') {
         window.AurumTelemetry?.log('probe', { category: cat, durationMs: ms, status: r.status, outcome });
       } else if (!r.ok || Math.random() < 0.1) {
-        window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, status: r.status, outcome });
+        window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, status: r.status, outcome, ...(tileInfo || {}) });
       }
       return r;
     } catch (e) {
       const ms = Date.now() - t0;
       const outcome = e?.name === 'AbortError' ? 'timeout' : 'network-error';
+      const tileInfo = cat === 'tiles' ? tileHostPath(url) : null;
       if (cat === 'probe') window.AurumTelemetry?.log('probe', { category: cat, durationMs: ms, outcome });
-      else window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, outcome });
+      else window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, outcome, ...(tileInfo || {}) });
       throw e;
     } finally {
       if (DEBUG) { pendingReqs.delete(key); renderDebug(); }
     }
   };
 
+  function tileHostPath(url) {
+    try {
+      const u = new URL(url, location.href);
+      return { host: u.host, path: u.pathname };
+    } catch (e) { return null; }
+  }
+
   async function pingSignal() {
     if (window.AurumCall?.isActive?.()) return; // call gets all the bandwidth
+    if (document.hidden) return; // no pings across screen-offs
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
       const t0 = Date.now();
-      const r = await fetch('/api/ping', { cache: 'no-store' });
+      const r = await fetch('/api/ping', { cache: 'no-store', signal: ctrl.signal });
+      clearTimeout(timer);
       const ms = Date.now() - t0;
       if (!r.ok) throw new Error('ping ' + r.status);
       net.lastRttMs = ms;
@@ -872,6 +885,7 @@ window.AurumVersion = '112';
       console.log(`[net] ping ${ms}ms ${net.good ? '(good)' : ''}`);
       if (net.good) prefetchAhead();
     } catch (e) {
+      clearTimeout(timer);
       net.lastRttMs = null; net.good = false; net.lastPingFailed = true;
       console.log('[net] ping failed');
     }
@@ -1002,8 +1016,9 @@ window.AurumVersion = '112';
     try {
       const text = await window.AurumTelemetry?.exportText?.();
       if (!text) { banner('No diagnostics yet', 'Use the app first, then copy the log'); return; }
+      if (text.length > 150000) { banner('Log too long to copy', 'Use Download log instead'); return; }
       await navigator.clipboard.writeText(text);
-      banner('Diagnostics copied', 'Paste it into the coding agent chat');
+      banner('Diagnostics copied', 'Last 2 hours — paste it into the coding agent chat');
     } catch (e) {
       banner('Copy failed', 'Try Download instead');
     }

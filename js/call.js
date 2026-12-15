@@ -169,6 +169,7 @@
       }
       if (Date.now() >= deadline) {
         clearInterval(liveRetryTimer);
+        milestone('call-retry-gave-up');
         window.AurumUI?.banner('No signal here. Tap to try again', 'The map and your walk still work — Hannah will join when you have signal');
       }
     }, 4000);
@@ -217,6 +218,7 @@
   async function talkAbout(s) {
     window.AurumUI?.beginConversation?.(); // capture position once, at conversation start
     callActive = true; callStop = s; resetCall();
+    window.AurumLive?.setAnswerTap?.();
     showCall(false); startTimer();
     tState('think');
     const story = await storyFor(s);
@@ -236,18 +238,23 @@
     btn.title = off ? 'No signal — wait for network to call Hannah' : '';
     btn.setAttribute('aria-label', off ? 'No signal — wait for network to call Hannah' : 'Call Hannah');
   }
+  function milestone(name, fields) {
+    try { window.AurumTelemetry?.log('milestone', { name, ...(fields || {}) }); } catch (e) {}
+  }
   window.addEventListener('online', refreshCallIcon);
   window.addEventListener('offline', refreshCallIcon);
   refreshCallIcon();
 
   function startCall() {
     if (!navigator.onLine) {
+      milestone('no-signal-shown', { where: 'call' });
       window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
       return;
     }
     if (callActive) { showCall(false); return; }
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
+    window.AurumLive?.setAnswerTap?.();
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
     setTimeout(async () => {
@@ -342,6 +349,7 @@
     if (callActive) { showCall(false); return; }
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
+    window.AurumLive?.setAnswerTap?.();
     intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
@@ -506,6 +514,7 @@
     // No signal: don't leave the visitor waiting on a ringing pill. Show
     // the story card at once; the walk carries on (Step 4).
     if (!navigator.onLine) {
+      milestone('offline-arrival-card', { stop: s.n });
       window.AurumUI?.openStop(s, true);
       window.AurumUI?.banner('Hannah will join when you have signal', 'Read the story here — your walk carries on');
       return;
@@ -530,6 +539,7 @@
     stopRing(); clearTimeout(ringTO);
     window.AurumUI?.beginConversation?.(); // capture position once, at answer
     callActive = true;
+    window.AurumLive?.setAnswerTap?.();
     showCall(false); startTimer();
     tState('think');
     const pc = ringPreconnect;
@@ -620,7 +630,10 @@
     const conn = navigator.connection;
     const weakNow = count >= 3 || (conn && conn.downlink != null && conn.downlink < 0.6);
     const pill = $('pillWeak');
-    if (pill) pill.hidden = !weakNow;
+    if (pill) {
+      if (pill.hidden && weakNow) milestone('weak-signal-chip');
+      pill.hidden = !weakNow;
+    }
     if (weakSignalTold || !callActive) return;
     if (!weakNow) return;
     weakSignalTold = true;
