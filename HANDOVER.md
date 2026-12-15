@@ -103,6 +103,12 @@ Mac reported calls failing on strong WiFi in prod (v113): token fetched, call st
 ## v115 hotfix (15 Dec) — false "weak signal" on a healthy link
 Mac's 21:56 log (v114): calls connected and turns were healthy (6.8 s audio in 7.6 s, 14.4 s in 15.2 s, 8.4 s in 9.4 s), but `switched-to-text` fired with `ratio: 0, audioSec: 0, spanSec: 8` 8–9 s after Hannah finished. Cause: the rate watch treated `playing` as an active answer, but `playing` stays true after the first answer; after `turnComplete` `answerStartAt` reset to 0, so `span` fell back to `callStartedAt` (8 s), `rateWin` was empty and `ratio` was 0. Fixed: `active = expectAnswer || lastState === 'speak'` with its own `rateActiveSince` timer. CACHE `aurum-v115`. Verified live: version 115, call connects (`ws open in 865ms`), stays in `listen`, no false switch. Note: the 21:55 tile 404s are CARTO vector tiles at z16 for a location outside the tile set (Combe Down) — harmless, map falls back to raster/blank there.
 
+## v116 (15 Dec) — varied greeting, introduce once
+- `GREETS` in call.js: 4 English variants (2 for other languages), picked at random per call (`pickGreet()`), replacing the single fixed "Hello, Hannah here…" line.
+- Prompt: introduce yourself as Hannah ONLY at the very start of the call — once is enough; never repeat your name or say "Hannah here" again.
+- Call-start prompt no longer gives a stock example sentence ("say something like…").
+- CACHE `aurum-v116`. Verified live: sw aurum-v116, call.js has GREETS/pickGreet/once-is-enough.
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
