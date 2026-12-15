@@ -2,7 +2,7 @@
    Weak-signal design (15 Dec): navigation is network-first with a 3s timeout then
    cache; static assets are stale-while-revalidate; tiles/photos cache-first.
    The versioned CACHE name still guarantees fresh code after each deploy. */
-const CACHE = 'aurum-v113';
+const CACHE = 'aurum-v114';
 // Persistent caches: NOT deleted on deploy (only rename if the tile format changes).
 const TILE_CACHE = 'aurum-tiles-v1';
 const PHOTO_CACHE = 'aurum-photos-v1';
@@ -10,30 +10,32 @@ const TILE_CAP = 3000;
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=113',
+  '/styles.css?v=114',
   '/manifest.webmanifest',
-  '/vendor/genai.js?v=113',
-  '/vendor/leaflet/leaflet.js?v=113',
-  '/vendor/leaflet/leaflet.css?v=113',
+  '/vendor/genai.js?v=114',
+  '/vendor/p-retry.js?v=114',
+  '/vendor/retry.js?v=114',
+  '/vendor/leaflet/leaflet.js?v=114',
+  '/vendor/leaflet/leaflet.css?v=114',
   '/vendor/leaflet/images/layers.png',
   '/vendor/leaflet/images/layers-2x.png',
   '/vendor/leaflet/images/marker-icon.png',
   '/vendor/leaflet/images/marker-icon-2x.png',
   '/vendor/leaflet/images/marker-shadow.png',
-  '/vendor/maplibre-gl.js?v=113',
-  '/vendor/maplibre-gl.css?v=113',
-  '/vendor/leaflet-maplibre-gl.js?v=113',
-  '/js/data.js?v=113',
-  '/js/telemetry.js?v=113',
-  '/js/facts.js?v=113',
+  '/vendor/maplibre-gl.js?v=114',
+  '/vendor/maplibre-gl.css?v=114',
+  '/vendor/leaflet-maplibre-gl.js?v=114',
+  '/js/data.js?v=114',
+  '/js/telemetry.js?v=114',
+  '/js/facts.js?v=114',
   '/js/facts.json',
-  '/js/venues.js?v=113',
+  '/js/venues.js?v=114',
   '/js/venues.json',
-  '/js/app.js?v=113',
-  '/js/map.js?v=113',
-  '/js/voice.js?v=113',
-  '/js/live.js?v=113',
-  '/js/call.js?v=113',
+  '/js/app.js?v=114',
+  '/js/map.js?v=114',
+  '/js/voice.js?v=114',
+  '/js/live.js?v=114',
+  '/js/call.js?v=114',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
