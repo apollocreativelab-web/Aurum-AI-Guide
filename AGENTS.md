@@ -30,7 +30,8 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
   Tool declarations MUST be mirrored in `api/live-token.js` (locked setup) — see Gotchas.
 - One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
   voice transcriptions + typed chat both feed it. Position captured once per conversation.
-- Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`).
+- Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`). 8s fetch timeout → straight-line fallback flagged `trail.approx`.
+- Offline design (v111, weak-signal session): map/GPS/walks/arrivals/stories are fully local. Chat/build/intake/voice-turn/translate all cap at 10s with `navigator.onLine` pre-check → `local()`/`offline()` fallbacks. Arrival offline shows the story card + "Hannah will join when you have signal" (no ringing wait). Live retries cap at ~20s → "No signal here. Tap to try again". Call icon greys out offline with tooltip "No signal — wait for network to call Hannah"; pill shows "Weak signal" chip on drops/downlink<0.6. `?debug=1` shows a pending-request overlay (app.js fetch wrapper).
 
 ## Key files
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
@@ -53,7 +54,8 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
 - `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
-- `sw.js` — PWA cache `aurum-vNN` (bump every deploy); shell network-first, tiles network-first, never cache `/api/*`.
+- `sw.js` — PWA cache `aurum-vNN` (bump every deploy); offline-first (v111): navigation network-first with 3s timeout then cache (query-insensitive shell match), static stale-while-revalidate, tiles/photos cache-first, never cache `/api/*`. Precaches shell + `/vendor/genai.js` + 18 Wikimedia photos + CDN libs (best-effort).
+- `vendor/genai.js` — vendored `@google/genai@1.52.0` ESM bundle (jsDelivr +esm, 285KB), imported locally by `js/live.js` and precached by the SW — no CDN download on weak signal. Refresh: re-download from jsDelivr on SDK upgrade.
 - `manifest.webmanifest`, `icons/`, `img/guide*.jpg`, `img/logo.png` — branding (user-provided logo + guide photo).
 - `poi-coordinates-needed.md/.csv` — POI coordinate checklist (done; user-verified coords already in data.js).
 
