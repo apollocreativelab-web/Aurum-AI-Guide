@@ -37,7 +37,8 @@
   async function loadSdk() {
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
-      sdkPromise = import('https://cdn.jsdelivr.net/npm/@google/genai@1.52.0/+esm')
+      // Vendored locally (precached by the SW) — no CDN download on weak signal.
+      sdkPromise = import('/vendor/genai.js')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }

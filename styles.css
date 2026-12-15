@@ -203,6 +203,9 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
    Highly transparent frosted glass. */
 #hannahPill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 34px);z-index:660;display:flex;flex-direction:row;align-items:center;gap:10px;padding:10px;border-radius:999px;background:color-mix(in srgb,var(--bg) 10%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 4px 18px #00000026}
 #hannahPill .cbtn.call{background:#22a55b;color:#fff;border-color:transparent}
+#hannahPill .cbtn.call.offline{background:#8c9399;color:#fff;opacity:.55}
+#pillWeak{font-size:.72rem;font-weight:700;color:#fff;background:#b45309;border-radius:999px;padding:4px 10px;white-space:nowrap}
+#netDebug{position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:999;background:#000c;color:#fff;font:11px/1.5 ui-monospace,monospace;padding:8px 10px;border-radius:10px;max-width:86vw;white-space:pre-wrap;pointer-events:none}
 #hannahPill[data-mode=idle] .mode-call,#hannahPill[data-mode=idle] .mode-ring{display:none!important}
 #hannahPill[data-mode=call] #pillCall,#hannahPill[data-mode=call] .mode-ring{display:none!important}
 #hannahPill[data-mode=ring] #pillCall,#hannahPill[data-mode=ring] .mode-call{display:none!important}

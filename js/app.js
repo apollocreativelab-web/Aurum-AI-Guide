@@ -365,21 +365,28 @@
     if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Planning your walk…'; }
     if (msgEl) msgEl.textContent = '';
     let r = null;
+    let offlineBuilt = false;
     try {
+      if (!navigator.onLine) throw new Error('offline');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       const res = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en', context: context() })
+        body: JSON.stringify({ mode: 'build', message: q, lang: store.lang || 'en', context: context() }),
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (res.ok) {
         const j = await res.json();
         if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
           r = { title: j.set_walk.title, intro: j.text || '', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' };
         }
       }
-    } catch (e) {}
-    if (!r) r = local(q);
+    } catch (e) { offlineBuilt = true; }
+    if (!r) { r = local(q); offlineBuilt = true; }
     r.fixed = 0;
     await M.applyTrail(r);
+    if (offlineBuilt) r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
     if (msgEl) msgEl.textContent = r.intro || 'Your walk is ready. Press Start when you are.';
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create my walk'; }
     if (fromMenu) closeModal('menu');
@@ -573,13 +580,19 @@
     const idx = pushMsg('g', '…');
     let text = '';
     try {
+      if (!navigator.onLine) throw new Error('offline');
       const ctx = await freshContext();
       // Streamed chat (session 08 item 9): first words in ~1s on slow 4G.
       // Falls back to the plain JSON reply if streaming is unavailable.
+      // 10s cap: on weak signal fall back to local answers instead of hanging.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       const r = await fetch('/api/chat?stream=1', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) })
+        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) }),
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (r.ok && r.body && (r.headers.get('content-type') || '').includes('text/event-stream')) {
         const reader = r.body.getReader();
         const dec = new TextDecoder();
@@ -771,10 +784,30 @@
     if (u.startsWith('/api/')) return 'api';
     return 'static';
   }
+  // ?debug=1 overlay: pending requests + durations, so Mac can see what
+  // hangs in town. Off by default.
+  const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+  const pendingReqs = new Map();
+  let debugEl = null;
+  function renderDebug() {
+    if (!DEBUG) return;
+    if (!debugEl) {
+      debugEl = document.createElement('div');
+      debugEl.id = 'netDebug';
+      document.body.appendChild(debugEl);
+    }
+    const now = Date.now();
+    const lines = [...pendingReqs.values()].map((p) => `${p.cat} ${Math.round((now - p.t0) / 1000)}s ${p.url.slice(0, 60)}`);
+    debugEl.textContent = lines.length ? 'Pending:\n' + lines.join('\n') : 'No pending requests';
+  }
+  if (DEBUG) setInterval(renderDebug, 1000);
+
   window.fetch = async function (input, init) {
     const url = typeof input === 'string' ? input : input?.url || '';
     const cat = fetchCategory(url);
     const t0 = Date.now();
+    const key = cat + ' ' + url + ' ' + t0;
+    if (DEBUG) { pendingReqs.set(key, { cat, url, t0 }); renderDebug(); }
     try {
       const r = await _fetch(input, init);
       const ms = Date.now() - t0;
@@ -791,6 +824,8 @@
       if (cat === 'probe') window.AurumTelemetry?.log('probe', { category: cat, durationMs: ms, outcome });
       else window.AurumTelemetry?.log('request', { category: cat, durationMs: ms, outcome });
       throw e;
+    } finally {
+      if (DEBUG) { pendingReqs.delete(key); renderDebug(); }
     }
   };
 
@@ -845,9 +880,9 @@
       prefetchedTiles.add(u); n++;
       fetch(u, { cache: 'force-cache' }).catch(() => {});
     }
-    // Token ahead of the next stop (~200m / ~3 min away).
+    // Token ahead of the next stop (~150m / ~2 min away).
     const nx = M.walk.leg < t.stops.length ? byId[t.stops[M.walk.leg]] : null;
-    if (nx && M.dist(M.me, nx) < 200) window.AurumLive?.prefetchToken?.().catch(() => {});
+    if (nx && M.dist(M.me, nx) < 150) window.AurumLive?.prefetchToken?.().catch(() => {});
   }
 
   // Weak-signal notice hook (item 10): live.js reports drops; call.js speaks

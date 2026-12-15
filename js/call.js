@@ -148,6 +148,8 @@
   // show a friendly banner, and keep retrying quietly in the background.
   let liveRetryTimer = null;
   function chime() { tone(0.25, 0.15, 2, 660, 880, 0.06); }
+  // Cap retries at ~20s: after that say so plainly and stop, leaving the
+  // map and walk fully usable. The visitor can tap to try again.
   async function liveOnlySay(text, extra) {
     if (!callActive) return;
     if (await startLive(extra)) {
@@ -156,12 +158,18 @@
     }
     chime();
     window.AurumUI?.banner('Your guide will be with you in a moment', 'Connecting…');
+    const deadline = Date.now() + 20000;
     clearInterval(liveRetryTimer);
     liveRetryTimer = setInterval(async () => {
       if (!callActive) { clearInterval(liveRetryTimer); return; }
       if (await startLive(extra)) {
         clearInterval(liveRetryTimer);
         window.AurumLive.sendClientContent(text);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        clearInterval(liveRetryTimer);
+        window.AurumUI?.banner('No signal here. Tap to try again', 'The map and your walk still work — Hannah will join when you have signal');
       }
     }, 4000);
   }
@@ -187,10 +195,15 @@
     const key = lg + s.id;
     if (window.AurumUI?.trCache?.[key]) return window.AurumUI.trCache[key];
     try {
+      if (!navigator.onLine) return s.s;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       const r = await fetch('/api/translate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: s.s, lang: lg, name: s.n })
+        body: JSON.stringify({ text: s.s, lang: lg, name: s.n }),
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (r.ok) {
         const j = await r.json();
         if (j.text) { window.AurumUI.trCache[key] = j.text; return j.text; }
@@ -214,7 +227,24 @@
     await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`);
   }
 
+  // Offline: grey the call icon; tapping it explains instead of hanging.
+  function refreshCallIcon() {
+    const btn = $('pillCall');
+    if (!btn) return;
+    const off = !navigator.onLine;
+    btn.classList.toggle('offline', off);
+    btn.title = off ? 'No signal — wait for network to call Hannah' : '';
+    btn.setAttribute('aria-label', off ? 'No signal — wait for network to call Hannah' : 'Call Hannah');
+  }
+  window.addEventListener('online', refreshCallIcon);
+  window.addEventListener('offline', refreshCallIcon);
+  refreshCallIcon();
+
   function startCall() {
+    if (!navigator.onLine) {
+      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
+      return;
+    }
     if (callActive) { showCall(false); return; }
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
@@ -382,8 +412,9 @@
       const replyIdx = window.AurumUI?.pushMsg('g', '…');
       let text = next[intake.step - 1];
       try {
+        if (!navigator.onLine) throw new Error('offline');
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 20000);
+        const timer = setTimeout(() => ctrl.abort(), 10000);
         const r = await fetch('/api/chat', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -409,8 +440,9 @@
     let text = next[3];
     let built = false;
     try {
+      if (!navigator.onLine) throw new Error('offline');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -467,6 +499,13 @@
   function incomingCall(s) {
     if (callActive) { arrivalInCall(s); return; }
     callStop = s; resetCall();
+    // No signal: don't leave the visitor waiting on a ringing pill. Show
+    // the story card at once; the walk carries on (Step 4).
+    if (!navigator.onLine) {
+      window.AurumUI?.openStop(s, true);
+      window.AurumUI?.banner('Hannah will join when you have signal', 'Read the story here — your walk carries on');
+      return;
+    }
     showCall(true); startRing();
     ringStoryCardShown = false;
     ringPreconnect = null;
@@ -506,15 +545,19 @@
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : (GREET[lang()] || GREET.en);
     window.AurumUI?.pushMsg('g', spoken);
     // Slow first audio: show the story card text at once (item 6). No other
-    // voice — Hannah picks up from the story when she joins.
+    // voice — Hannah picks up from the story when she joins. Offline (or
+    // still nothing after 5s) the card carries the "will join" note.
     if (s && !ringStoryCardShown) {
       ringStoryCardShown = true;
       setTimeout(() => {
         if (callActive && window.AurumLive?.firstAudioMs == null) {
           window.AurumUI?.openStop(s, true);
+          if (!navigator.onLine || !window.AurumLive?.connected) {
+            window.AurumUI?.banner('Hannah will join when you have signal', 'Read the story here — your walk carries on');
+          }
           tState('think');
         }
-      }, 3000);
+      }, navigator.onLine ? 3000 : 5000);
     }
     await liveOnlySay(
       s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly. Introduce yourself in the first person as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
@@ -570,10 +613,12 @@
   // chat stays available (nothing spoken by another voice).
   let weakSignalTold = false;
   function onSignalDrop(count) {
-    if (weakSignalTold || !callActive) return;
     const conn = navigator.connection;
-    const weak = count >= 3 || (conn && conn.downlink != null && conn.downlink < 0.6);
-    if (!weak) return;
+    const weakNow = count >= 3 || (conn && conn.downlink != null && conn.downlink < 0.6);
+    const pill = $('pillWeak');
+    if (pill) pill.hidden = !weakNow;
+    if (weakSignalTold || !callActive) return;
+    if (!weakNow) return;
     weakSignalTold = true;
     if (window.AurumLive?.connected) {
       window.AurumLive.sendClientContent('Briefly tell the visitor, in one short sentence, that the signal is weak here and you may pause now and then. Then carry on.');
@@ -697,8 +742,9 @@
     const replyIdx = window.AurumUI?.pushMsg('g', '?');
     let text = '';
     try {
+      if (!navigator.onLine) throw new Error('offline');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       const ctx = window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context();
       const r = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

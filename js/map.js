@@ -150,7 +150,12 @@
       const wait = Math.max(0, osrmLast + 1100 - Date.now());
       if (wait) await new Promise((r) => setTimeout(r, wait));
       osrmLast = Date.now();
-      return fetch(url);
+      // 8s cap: a hung routing request must fall back to straight lines,
+      // not stall the walk draw on weak signal.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      try { return await fetch(url, { signal: ctrl.signal }); }
+      finally { clearTimeout(timer); }
     };
     const p = osrmChain.then(run, run);
     osrmChain = p.then(() => {}, () => {});
