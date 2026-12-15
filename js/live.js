@@ -1026,6 +1026,7 @@
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
     onWeakAudioCb = opts.onWeakAudio || null;
+    onFragmentCb = opts.onFragment || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
@@ -1053,6 +1054,7 @@
     onStateCb = opts.onState || null;
     onTurnCb = opts.onTurn || null;
     onWeakAudioCb = opts.onWeakAudio || null;
+    onFragmentCb = opts.onFragment || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
