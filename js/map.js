@@ -123,18 +123,21 @@
     pinsLayer.clearLayers();
     const inTrail = trail ? new Set(trail.stops) : new Set();
     const layers = window.AurumStore?.layers || [1, 2, 3];
+    const zoom = map.getZoom();
+    const activeWalk = !!(trail && walk.run && walk.leg < trail.stops.length);
     for (const s of S) {
       if (inTrail.has(s.id)) continue;
       if (!layers.includes(s.layer || 2)) continue; // layer toggled off in Settings
+      // During a walk: other layer-1 POIs small, layers 2/3 hidden until zoom 17.
+      if (activeWalk && (s.layer || 2) !== 1 && zoom < 17) continue;
       const cls = s.layer === 1 ? 'pin-dot icon' : s.layer === 3 ? 'pin-dot hidden-gem' : 'pin-dot';
+      const small = activeWalk && s.layer === 1;
       const m = L.marker([s.lat, s.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="${cls}"><i></i></div>`, iconSize: [22, 22], iconAnchor: [11, 11] })
+        icon: L.divIcon({ className: '', html: `<div class="${cls}${small ? ' sm' : ''}"><i></i></div>`, iconSize: small ? [16, 16] : [22, 22], iconAnchor: small ? [8, 8] : [11, 11] })
       });
       m.on('click', () => window.AurumUI?.openStop(s, false));
       m.addTo(pinsLayer);
     }
-    const zoom = map.getZoom();
-    const activeWalk = !!(trail && walk.run && walk.leg < trail.stops.length);
     const venueZoom = activeWalk && !venueReveal ? 17 : 16;
     const venues = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
     for (const v of venues) {
