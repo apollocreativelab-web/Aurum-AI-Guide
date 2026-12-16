@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '134';
+window.AurumVersion = '135';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -233,7 +233,11 @@ window.AurumVersion = '134';
       img.src = stop.img;
       img.alt = stop.n + ', Bath';
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
-      img.onerror = () => { img.remove(); h.insertAdjacentHTML('afterbegin', art(kind)); };
+      img.onerror = () => {
+        img.remove();
+        h.querySelector('.img-credit')?.remove();
+        h.insertAdjacentHTML('afterbegin', art(kind));
+      };
       h.insertAdjacentHTML('afterbegin', '');
       h.prepend(img);
       if (stop.imgCredit) {
@@ -453,11 +457,11 @@ window.AurumVersion = '134';
     const meta = p.mins ? `${fmt(p.mins)} · ${km(p.km)} · ${p.stops.length} stops` : `${esc(p.d)} · ${p.stops.length} stops`;
     return `<button class="walk" data-t="${esc(p.title)}"><span class="art">${artHtml}</span><span class="tx"><b>${esc(p.title)}</b><span>${meta}</span></span></button>`;
   }).join('');
+  if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   // Photo failed to load on a walk card -> swap in the themed illustration
   document.querySelectorAll('.walk .art img[data-fallback]').forEach((img) => {
     img.addEventListener('error', () => { img.outerHTML = art(img.dataset.fallback); });
   });
-  if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
     const p = PRE.find((x) => x.title === title);
     if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
