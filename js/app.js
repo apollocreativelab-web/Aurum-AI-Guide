@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '130';
+window.AurumVersion = '131';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -58,7 +58,7 @@ window.AurumVersion = '130';
   function art(kind) {
     const b = 'var(--brand)', a = 'var(--accent)', g = 'var(--gold)';
     const sky = `<rect width="600" height="180" fill="${b}"/><circle cx="500" cy="52" r="26" fill="${g}" opacity=".9"/><path d="M0 150 C150 120 300 140 600 118 V180 H0z" fill="#ffffff14"/>`;
-    const stone = 'light-dark(#e9d9b2,#c9b78f)';
+    const stone = '#e9d9b2';
     const k2 = {
       temple: `<path d="M170 78 L300 30 L430 78z" fill="${stone}"/><rect x="170" y="78" width="260" height="10" fill="${stone}"/>${[0,1,2,3,4,5].map((i) => `<rect x="${184 + i * 44}" y="92" width="18" height="70" fill="${stone}"/>`).join('')}<rect x="160" y="162" width="280" height="18" fill="${stone}"/>`,
       abbey: `<rect x="250" y="40" width="100" height="140" fill="${stone}"/><path d="M265 180v-70a35 35 0 0 1 70 0v70z" fill="${b}" opacity=".55"/><rect x="230" y="20" width="16" height="160" fill="${stone}"/><rect x="354" y="20" width="16" height="160" fill="${stone}"/>${[0,1,2,3,4].map((i) => `<rect x="234" y="${36 + i * 26}" width="8" height="4" fill="${a}"/><rect x="358" y="${36 + i * 26}" width="8" height="4" fill="${a}"/>`).join('')}`,
