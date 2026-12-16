@@ -156,6 +156,18 @@ Mac's v121 log: 4 turns, last one cut off ("Can I eat?" ? "My list only covers")
 - Call summary now logs `micRmsAvg`, `micRmsMax`, `micSentPct` ? next log will show whether the gate is closing on the visitor's voice.
 - CACHE `aurum-v122`, deployed and verified live (`sw.js` v122, `js/live.js` has new threshold/sensitivity/micRmsAvg). `node --check` clean.
 
+## Future actions (deferred, from session 06 brief — 16 Dec)
+Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/SWR/ok-check/persistent tile cache; libs vendored). Remaining:
+- **Item 5 — API abuse protection (deferred until QR passes / wider sharing).** `POST /api/live-token` with no Origin returns 200; `/api/chat`, `/api/photo`, `/api/translate` likewise unprotected. Plan: Origin/Referer allow-list (prod domain, preview pattern, localhost:3000) + body limits (photo 3 MB, JSON 32 KB, text 2,000 chars) + per-IP rate limit (live-token 6/h, chat 60/h, photo 20/h, translate 100/h; in-memory per-instance first, Upstash Redis if abuse). Real fix = QR pass login enforced server-side (session 07 item 1). Free tier has no billing, so risk now is quota burn only.
+- **Item 4 — missing files return app page (HIGH, trivial).** `vercel.json` rewrite `/((?!api/).*)` → `/index.html` makes `/img/does-not-exist.jpg` and `/package.json` return 200 HTML (SW then caches HTML under the asset URL). Fix: limit rewrite to extension-less paths, e.g. `"/((?!api/|.*\\.[a-zA-Z0-9]+$).*)"`; verify `/img/does-not-exist.jpg` → 404.
+- **Item 7 — internal files public (HIGH, trivial).** Live: `/AGENTS.md` 200 (18 KB), `/HANDOVER.md` 200 (46 KB), `/scripts/facts/build.mjs` 200. Fix: add `.vercelignore` (AGENTS.md, HANDOVER.md, CLAUDE.md, README.md, scripts/, docs/, logs/, *.csv, node_modules); verify `/AGENTS.md` → 404 and app still deploys.
+- **Item 6 — key handling + error messages (MEDIUM, easy).** `api/_lib.js:147` and `api/tts.js:79` send `?key=` in URL → use `x-goog-api-key` header. chat/photo/translate/live-token return raw Gemini error text to browser → return short code (`busy`/`quota`/`failed`), log detail server-side.
+- **Item 11 — offline chat answers (MEDIUM, easy).** `app.js` `offline()`: "Is the Roman Baths open now?" returns the story; "how long is the rest of my route?" calls `applyTrail(local(q))` and replaces the running walk. Fix: detect opening-times/prices questions first; never replace a running walk offline (offer first); mark offline answers.
+- **Item 3 — self-host Wikimedia photos (MEDIUM, later).** 18 photos already precached; only matters for cold loads. Do with session 03 item 5.
+- **Item 8 — `.gitignore` (LOW).** Already has `scripts/facts/out/` + `raw/`; no secrets tracked. Add `logs/`, `*.log`, `.DS_Store`, `Thumbs.db`.
+- **Item 10 — quota visibility (LOW).** Daily count per model in diagnostics + 80% warning (3.8 Flash 20/day, 3.5 Flash Lite 500/day) + `scripts/usage.mjs`.
+- **Item 9 remainder — dead code (LOW).** `map.js` `overview` listener with no button; `api/tts.js` + `msedge-tts` in package.json; OpenFreeMap branch in `sw.js`; Google Fonts still external (self-host WOFF2).
+
 ## Open questions for Mac
 - Approve the 214-nugget set in `scripts/facts/out/review.html`? Then deploy v93. More facts welcome anytime (target 1,500–3,000; centre-core coverage currently 17.7%).
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
