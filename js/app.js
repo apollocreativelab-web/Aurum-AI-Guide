@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '127';
+window.AurumVersion = '129';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -189,7 +189,8 @@ window.AurumVersion = '127';
     const dirWord = heading != null
       ? (Math.abs(rel) <= 30 ? 'ahead' : rel > 30 && rel <= 120 ? 'right' : rel < -30 && rel >= -120 ? 'left' : 'behind')
       : COMPASS8[Math.round(brg / 45) % 8];
-    const eta = Math.max(1, Math.round(walkMin(left)));
+    const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));
+    const arriveAt = M.hm ? M.hm(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000)) : '';
     const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
     const locOff = !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
     const locLine = locOff
@@ -201,7 +202,7 @@ window.AurumVersion = '127';
     const approxLine = t.approx
       ? `<div class="d">Approximate route — street routing unavailable right now</div>`
       : '';
-    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${arriveAt ? ` · arrive about ${arriveAt}` : ''}${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
   }
 
@@ -477,7 +478,7 @@ window.AurumVersion = '127';
     const levelBadge = t.steep ? `<span>${IC.acc}Includes a steep climb</span>` : (t.sf ? `<span>${IC.acc}Mostly level route</span>` : '');
     const it = M.itinerary ? M.itinerary() : null;
     const tot = it?.totals;
-    $('wiMeta').innerHTML = `<span>${IC.clock}${tot ? `About ${fmt(tot.totalMinutes)} · ends about ${tot.endsAt}` : fmt(t.mins)}</span><span>${IC.walk}${tot ? `${tot.walkMinutes} min walking · ${km(tot.metres)}` : km(t.len)}</span><span>${IC.pin}${t.stops.length} stops${t.venue ? ' + break' : ''}</span>${levelBadge}`;
+    $('wiMeta').innerHTML = `<span>${IC.clock}${tot ? `About ${fmt(tot.totalMinutes)} · ${it.started ? 'ends' : 'if you start now, ends'} about ${tot.endsAt}` : fmt(t.mins)}</span><span>${IC.walk}${tot ? `${tot.walkMinutes} min walking · ${km(tot.metres)}` : km(t.len)}</span><span>${IC.pin}${t.stops.length} stops${t.venue ? ' + break' : ''}</span>${levelBadge}`;
     let h = '';
     if (it) {
       let stopNo = 0;
@@ -490,7 +491,7 @@ window.AurumVersion = '127';
           const isSkipped = M.skipped?.has(i);
           const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
           const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
-          h += `<li data-s="${r.id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.minutes} min · ${sub}</span></span></li>`;
+          h += `<li data-s="${r.id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.minutes} min · ${sub}</span>${r.todo ? `<span class="s todo">${esc(r.todo)}</span>` : ''}</span></li>`;
         } else if (r.type === 'break') {
           const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
           h += `<li data-v="${r.venueId}" class="brk"><span class="n">${icon}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min · ${esc(r.band)}${r.partner ? ' · Partner' : ''} · ${esc(r.hoursToday)} · check before you go</span></span></li>`;

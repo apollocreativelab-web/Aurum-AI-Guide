@@ -500,11 +500,14 @@
     if (t.source) {
       const req = t.requestedVenue || null;
       const chosen = venue?.n || null;
+      const it = itinerary();
       try {
         window.AurumTelemetry?.log('walk_built', {
           source: t.source, requestedVenue: req, chosenVenue: chosen,
           mismatch: !!(req && chosen && req.toLowerCase() !== chosen.toLowerCase()),
-          totalMinutes: trail.mins, warnings: []
+          totalMinutes: it?.totals.totalMinutes ?? trail.mins, endsAt: it?.totals.endsAt,
+          itinerary: it?.rows.map((r) => r.type === 'walk' ? `${r.minutes} min walk to ${r.to}` : r.type === 'stop' ? `${r.arrive} ${r.name} ${r.minutes} min` : `${r.arrive} ${r.name} ${r.minutes} min`),
+          warnings: []
         });
       } catch (e) {}
     }
@@ -829,19 +832,25 @@
     let walkMinutes = 0, metres = 0, stayMinutes = 0;
     const round5 = (d) => new Date(Math.round(d.getTime() / 300000) * 300000);
     const Vv = window.AurumVenues;
+    const todoOf = (s) => {
+      if (s.todo) return s.todo;
+      const first = s.s ? String(s.s).split(/(?<=[.!?])\s/)[0] : '';
+      return first.length > 100 ? first.slice(0, 97).replace(/\s+\S*$/, '') + '…' : first;
+    };
     for (let i = 0; i < t.stops.length; i++) {
       const s = byId[t.stops[i]];
       const L = t.legs[i];
-      const w = walkMin(L.len) * (s.steep ? 1.25 : 1);
+      const done = i < walk.leg;
+      const rem = done ? 0 : (i === walk.leg ? Math.max(0, L.len - (walk.d || 0)) : L.len);
+      const w = walkMin(rem) * (s.steep ? 1.25 : 1);
       const from = i === 0 ? 'start' : byId[t.stops[i - 1]].n;
-      rows.push({ type: 'walk', from, to: s.n, metres: Math.round(L.len), minutes: Math.max(1, Math.round(w)) });
-      walkMinutes += w; metres += L.len;
+      if (!done) rows.push({ type: 'walk', from, to: s.n, metres: Math.round(rem), minutes: Math.max(1, Math.round(w)), done });
+      walkMinutes += w; metres += rem;
       clock += w * 60000;
       const arrive = round5(new Date(clock));
-      rows.push({ type: 'stop', id: s.id, name: s.n, arrive: hm(arrive), minutes: s.m || 0, mode: 'outside', todo: s.todo || '', openAtArrival: null, hoursToday: null, warning: null });
-      stayMinutes += s.m || 0;
-      clock += (s.m || 0) * 60000;
-      if (t.venue && i === t.brAfter) {
+      rows.push({ type: 'stop', id: s.id, name: s.n, arrive: done ? 'Visited' : hm(arrive), minutes: done ? 0 : (s.m || 0), mode: 'outside', todo: todoOf(s), openAtArrival: null, hoursToday: null, warning: null, done });
+      if (!done) { stayMinutes += s.m || 0; clock += (s.m || 0) * 60000; }
+      if (t.venue && i === t.brAfter && !done) {
         const bArrive = round5(new Date(clock));
         const h = Vv?.hoursAt?.(t.venue, bArrive);
         rows.push({ type: 'break', venueId: t.venue.id, name: t.venue.n, band: t.venue.band || '', arrive: hm(bArrive), minutes: t.brMinutes || 30, hoursToday: h?.text || 'hours not known', partner: !!t.venue.partner, kind: t.brKind || 'lunch' });
@@ -853,7 +862,8 @@
     const endsAt = hm(round5(new Date(start.getTime() + totalMinutes * 60000)));
     return {
       rows,
-      totals: { walkMinutes: Math.round(walkMinutes), metres: Math.round(metres), stayMinutes: Math.round(stayMinutes), totalMinutes, endsAt }
+      totals: { walkMinutes: Math.round(walkMinutes), metres: Math.round(metres), stayMinutes: Math.round(stayMinutes), totalMinutes, endsAt },
+      started: walk.leg > 0 || walk.d > 0
     };
   }
 

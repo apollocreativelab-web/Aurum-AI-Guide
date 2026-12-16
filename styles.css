@@ -129,6 +129,7 @@ ol.stops li.done .n{background:var(--mute)}
 ol.stops li.brk .n{background:var(--gold)}
 ol.stops .t{font-weight:600}
 ol.stops .s{display:block;font-size:.82rem;color:var(--mute);font-weight:400}
+ol.stops .s.todo{margin-top:2px;color:var(--ink);opacity:.8}
 ol.stops .m{font-size:.82rem;color:var(--mute);text-align:right}
 h3{font-size:1.3rem}
 .card{background:var(--soft);border-radius:20px;padding:18px;display:grid;gap:12px}
