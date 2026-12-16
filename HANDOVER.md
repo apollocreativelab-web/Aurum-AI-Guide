@@ -199,3 +199,8 @@ Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/
 - **Item 5 remainder:** api/chat.js prompt now says describe walks only from the JSON block, say if longer/shorter than asked and offer trim/add, never explain timings not in the JSON. (call.js already had these rules from v124.)
 - **Item 6 (map):** break venue gets a numbered-style pin with its kind icon (gold `.pin-num.brk`); during an active walk other venue pins hide below zoom 17 (revealed when `find_food` is called via `M.revealVenues()`, reset on new/stopped walk); `zoomend` redraws pins; `drawPins()` on walk start/continue. Tested headless Chrome: before start 0 venue pins at z15, active 0 at z16, revealed 56, stopped 57.
 - CACHE `aurum-v127`, deployed and verified live. `node --check` clean.
+
+## v129 (16 Dec) — session 09 items 2 and 3
+- **Item 2:** `itinerary()` recomputes from current progress (done stops marked Visited, remaining leg uses remaining distance, `started` flag); nav pill ETA uses the steep factor and shows "arrive about HH:MM"; walk details header says "if you start now, ends about HH:MM" before Start; `walk_built` log includes itinerary + endsAt.
+- **Item 3:** stop rows show a one-line `todo` (s.todo or first sentence of the story, max 100 chars); XL text at 360 px tested — no horizontal overflow (max right 337 of 360).
+- CACHE `aurum-v129`, deployed and verified live. `node --check` clean.
