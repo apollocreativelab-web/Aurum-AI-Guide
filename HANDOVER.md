@@ -176,3 +176,15 @@ Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/
 - v76 voice quality on your phone — British enough? smooth? same voice throughout?
 - Menu redesign inside hamburger: when ready, describe desired layout.
 - Photos for newer POIs: provide images or leave illustrations?
+
+## v124 (16 Dec) — session 09 item 1: the café Hannah names is the café on the walk
+- `show_walk` (js/live.js + api/live-token.js mirrored): new optional `break_venue`, `break_after` ("end" or stop name), `break_minutes`, plus session 04 item 6 params `duration_minutes`, `step_free`, `with_children`. Venue names in `stops` become the break venue (findVenueByName, case/apostrophe-insensitive). Unknown venue → `ok:false` with reason; venue closed at expected arrival → `ok:false` with reason (no silent swap). Any missing stop → `ok:false` + `note` listing what wasn't added. Result now includes `totalMinutes`, `endsAt`, `walkMinutes`, `itinerary[]`, `break {name, arrives, minutes, hoursToday}`, `warnings[]`.
+- `find_food`: `near: 'on_walk'` ranks by added detour on the route; hours checked at expected arrival time; `kind: 'afternoon_tea'`; tea-only venues only at tea time; returns exact name, detour/walk minutes, "open until HH:MM today" / "hours not known".
+- `applyTrail` (js/map.js): explicit `venueId` wins; `requireOpen` rejects a closed venue; break minutes by kind (cafe 20, lunch 45, afternoon tea 60, dinner 75); arrival clock times stored (`arrivals`, `brArrive`, `brHoursText`); `lastApplyError`; `hungry`/`withChildren`; `breakKindFor` by arrival time (before 11 cafe, 11–14:30 lunch, 14:30–17 cafe/tea, after 17 dinner).
+- `M.itinerary(startTime)` in map.js: rows walk/stop/break + totals; Europe/London times; `?demo=1&now=2026-12-15T18:20` fake clock.
+- `js/venues.js`: `hoursAt(v, date)`, `openAt` alias, `findByName`.
+- Walk details sheet (js/app.js) rebuilt from the itinerary: total + finish time, walking time + distance, per-leg walk rows, stop arrival + minutes, break row with icon/kind/minutes/band/hours + "check before you go".
+- Typed chat build now passes `venue` id through (app.js + call.js); `local()` handles afternoon_tea/hungry.
+- Prompts (call.js + api/chat.js): ask which place if several offered; find_food first then break_venue; never say a place is on the walk unless show_walk returned it; describe only from the result; never state opening times — "check before you go".
+- CACHE `aurum-v124`, deployed and verified live. `node --check` clean on all changed JS.
+- **Deferred (future enhancement):** session 09 item 4 opening hours for landmarks (poi-hours.json + weekly agent), items 2/3/5/6/7/8/9.
