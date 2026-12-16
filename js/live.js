@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=125')
+      sdkPromise = import('/vendor/genai.js?v=127')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -839,6 +839,7 @@
         try { M.refreshPosition?.(); } catch (e) {}
         const kind = ['cafe', 'lunch', 'dinner', 'afternoon_tea'].includes(args.kind) ? args.kind : 'lunch';
         const band = ['£', '££', '£££'].includes(args.band) ? args.band : null;
+        try { M.revealVenues?.(); } catch (e) {}
         const now = M.nowDate ? M.nowDate() : new Date();
         const onWalk = args.near === 'on_walk' && M.trail;
         let anchor = M.me;

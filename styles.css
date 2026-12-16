@@ -99,6 +99,7 @@ button{cursor:pointer;border:0;background:none}
 .pin-num span{transform:rotate(45deg)}
 .pin-num.done{background:#8c9399}
 .pin-num.skipped{background:#c9ced4;color:#5b636b;border-style:dashed}
+.pin-num.brk{background:var(--gold)}
 .prog i.skipped{background:var(--line)}
 ol.stops li.skipped .n{background:var(--line);color:var(--mute)}
 ol.stops li.skipped .t{opacity:.6}

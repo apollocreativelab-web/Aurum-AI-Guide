@@ -112,6 +112,7 @@
   let gpsPerm = 'prompt'; // granted | denied | prompt | unavailable
   let skipped = new Set(); // stop indices passed without stopping (item 7)
   let offRouteSince = 0, offRouteShown = false;
+  let venueReveal = false; // visitor asked for food → show venue pins during a walk
 
   // Venues come from js/venues.js (real venues; demo samples only with ?demo=1).
   // Legacy kinds (coffee/wine/food) map onto cafe/dinner/lunch for icons.
@@ -133,14 +134,26 @@
       m.addTo(pinsLayer);
     }
     const zoom = map.getZoom();
+    const activeWalk = !!(trail && walk.run && walk.leg < trail.stops.length);
+    const venueZoom = activeWalk && !venueReveal ? 17 : 16;
     const venues = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
     for (const v of venues) {
       const big = trail && trail.venue && trail.venue.id === v.id;
-      if (!big && zoom < 16) continue; // real venue pins from zoom 16 (or when asked for food)
+      if (big) {
+        // Break venue: same pin style as the numbered stops, with its kind icon.
+        const m = L.marker([v.lat, v.lng], {
+          icon: L.divIcon({ className: '', html: `<div class="pin-num brk"><span>${venueIcon(v)}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          zIndexOffset: 650
+        });
+        m.on('click', () => window.AurumUI?.openVenue(v, false));
+        m.addTo(pinsLayer);
+        continue;
+      }
+      if (zoom < venueZoom) continue; // venue pins from zoom 16 (17 during an active walk)
       const band = v.band || '';
       const m = L.marker([v.lat, v.lng], {
         icon: L.divIcon({ className: '', html: `<div class="pin-venue">${venueIcon(v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
-        zIndexOffset: big ? 500 : 0
+        zIndexOffset: 0
       });
       m.on('click', () => window.AurumUI?.openVenue(v, false));
       m.addTo(pinsLayer);
@@ -159,6 +172,7 @@
       });
     }
   }
+  map.on('zoomend', drawPins);
 
   function moveMe() {
     meMarker.setLatLng([me.lat, me.lng]);
@@ -482,6 +496,7 @@
     walk = { leg: 0, d: 0, run: false, last: 0 };
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
+    venueReveal = false;
     if (t.source) {
       const req = t.requestedVenue || null;
       const chosen = venue?.n || null;
@@ -771,6 +786,7 @@
       if (!useGps && DEMO) requestAnimationFrame(step);
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
     }
+    drawPins();
     saveWalk();
     window.AurumUI?.status();
   }
@@ -780,6 +796,7 @@
     walk.run = true; walk.last = 0; follow = true;
     if (!useGps) startGps();
     if (!useGps && DEMO) requestAnimationFrame(step);
+    drawPins();
     saveWalk();
     window.AurumUI?.status();
   }
@@ -792,6 +809,7 @@
     follow = false;
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
+    venueReveal = false;
     try { localStorage.removeItem('aurum-walk'); } catch (e) {}
     if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed
     moveMe();
@@ -858,6 +876,7 @@
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
     applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
+    revealVenues() { venueReveal = true; drawPins(); },
     manualArrive, rerouteFromHere, addToWalk, restoreWalk, saveWalk, isPreview,
     setFollow(v) { follow = v; },
     get follow() { return follow; },
