@@ -17,9 +17,10 @@ export default async function handler(req, res) {
     if (mode === 'build') {
       // Break venues: give the model the nearest venues of the requested kind
       // (parsed from the request) with band, and require picking by id.
-      const wantKind = /afternoon tea|coffee|cake|caf/.test(message.toLowerCase()) ? 'cafe'
+      const wantKind = /afternoon tea/.test(message.toLowerCase()) ? 'cafe'
+        : /coffee|cake|caf/.test(message.toLowerCase()) ? 'cafe'
         : /dinner|supper|wine|evening/.test(message.toLowerCase()) ? 'dinner'
-        : /lunch|eat|food|brunch/.test(message.toLowerCase()) ? 'lunch' : null;
+        : /lunch|eat|food|brunch|hungry|bite|meal/.test(message.toLowerCase()) ? 'lunch' : null;
       const wantBand = /cheap|budget/.test(message.toLowerCase()) ? '£' : /fancy|posh|expensive|special/.test(message.toLowerCase()) ? '£££' : '££';
       const breakVenues = wantKind ? venuesForKind(wantKind, nearPos, 10) : [];
       const breakList = breakVenues.length
@@ -60,10 +61,10 @@ export default async function handler(req, res) {
         } catch (e) { /* fall through to 502 */ }
       }
       if (!j || !j.stops.length) return sendJson(res, 502, { error: 'walk builder returned no valid stops' });
-      const brKind = ['cafe', 'lunch', 'dinner'].includes(j.br_kind) ? j.br_kind : ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[j.br] || null);
+      const brKind = ['cafe', 'lunch', 'dinner', 'afternoon_tea'].includes(j.br_kind) ? j.br_kind : ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[j.br] || null);
       const brBand = ['£', '££', '£££'].includes(j.br_band) ? j.br_band : '££';
       const budget = Math.min(240, Math.max(30, parseInt(j.budget_minutes, 10) || 120));
-      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : 'none', br_kind: brKind, br_band: brBand, venue: j.venue || null, budget_minutes: budget } });
+      return sendJson(res, 200, { text: j.intro || '', set_walk: { title: j.title, stops: j.stops, br: brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine', afternoon_tea: 'coffee' }[brKind]) : 'none', br_kind: brKind, br_band: brBand, venue: j.venue || null, budget_minutes: budget } });
     }
 
     const voiceRules = mode === 'voice'
@@ -74,7 +75,7 @@ export default async function handler(req, res) {
 
     const prompt = `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, inside a phone app. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. When you introduce yourself, say clearly that you are Hannah, their guide. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if you are not sure of a fact, say so. Always reply in ${langName(lang)}. ${voiceRules}
 FACTS RULES: For specific facts (dates, names, who lived where, numbers), use ONLY the "Nearby facts" in the context below (sourced nuggets selected for the visitor's position and theme). If you have nothing on it, say so and offer what you DO know nearby. Never invent. Facts marked legend: tell them as stories ("legend has it..."). Facts marked unverified: tell them naturally as medium-confidence — do not stress exact dates or numbers. Prefer the visitor's chosen theme, but answer any question asked.
-For food and drink, use ONLY these real venues. Describe them only from this list (name, kind, price band, description). Never give star ratings, review scores or quotes, or say what other visitors think. Venues marked Partner are Hannah partners — say so ("a Hannah partner"). If hours are given, add "it's worth checking before you go"; if hours are not known, say "hours not known".
+For food and drink, use ONLY these real venues. Describe them only from this list (name, kind, price band, description). Never give star ratings, review scores or quotes, or say what other visitors think. Venues marked Partner are Hannah partners — say so ("a Hannah partner"). If hours are given, add "it's worth checking before you go"; if hours are not known, say "hours not known". Never say a museum, church or attraction is open or closed, or give opening times — say "check before you go". Never say a place or café is on the walk unless the walk JSON includes it.
 ${venues()}
 Landmarks (use these s-numbers for walks): ${catalog(nearPos).replace(/\n/g, '; ')}
 If the visitor asks for a walk or route, append a fenced JSON block at the end like this (and describe the walk briefly before it):

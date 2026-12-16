@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '123';
+window.AurumVersion = '124';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -319,8 +319,7 @@ window.AurumVersion = '123';
   $('vBreak')?.addEventListener('click', async () => {
     const v = sheetItem; if (!v || !M.trail) return;
     closeModal('story');
-    const kind = (v.kinds && v.kinds[0]) || 'lunch';
-    await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops], brKind: kind, brBand: v.band || '££' }, true);
+    await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops], venueId: v.id, brAfter: M.trail.brAfter }, true);
     banner(`${v.n} added as your break`, 'Your walk has been re-planned');
   });
   $('sGo')?.addEventListener('click', async () => {
@@ -371,9 +370,10 @@ window.AurumVersion = '123';
     const tags = KW.filter(([r]) => r.test(q)).map(([, t]) => t);
     // Break parsing: "cheap lunch", "nice dinner", "afternoon tea", "coffee stop", "end with wine" -> {kind, band}
     const brBand = /cheap|budget|inexpensive/.test(q) ? '£' : /fancy|posh|expensive|special occasion|fine dining/.test(q) ? '£££' : '££';
-    const brKind = /afternoon tea|coffee|cake|tea\b|caf/.test(q) ? 'cafe'
+    const brKind = /afternoon tea/.test(q) ? 'afternoon_tea'
+      : /coffee|cake|tea\b|caf/.test(q) ? 'cafe'
       : /dinner|evening meal|supper|wine|pub|beer|cocktail|cider/.test(q) ? 'dinner'
-      : /lunch|eat|food|brunch|hungry|sandwich/.test(q) ? 'lunch' : null;
+      : /lunch|eat|food|brunch|hungry|sandwich|bite|meal/.test(q) ? 'lunch' : null;
     const br = brKind ? ({ cafe: 'coffee', lunch: 'food', dinner: 'wine' }[brKind]) : null;
     const allowEdge = /long|active|hike|hill|edge|far|out of town|whole day|half.?day/.test(q);
     const pool = S.filter((s) => !(sf && s.sf === false) && !(sf && s.steep) && (allowEdge || s.zone !== 'edge'))
@@ -384,7 +384,7 @@ window.AurumVersion = '123';
     const title = tags.includes('science') && tags.includes('outdoor') ? 'Science & parks walk'
       : tags.includes('indoor') ? 'Rainy day walk'
       : tags.length ? `${T[tags[0]]} walk` : 'Bath highlights';
-    return { title, intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand, gentle: sf, allowEdge, budgetMin: mins };
+    return { title, intro: '', stops: pool.slice(0, n).map((x) => x.s.id), br, brKind, brBand, gentle: sf, allowEdge, budgetMin: mins, hungry: /hungry|eat|food|bite|meal/.test(q) };
   }
 
   function isOffline() {
@@ -420,7 +420,7 @@ window.AurumVersion = '123';
         if (res.ok) {
           const j = await res.json();
           if (j.set_walk && Array.isArray(j.set_walk.stops) && j.set_walk.stops.some((i) => byId[i])) {
-            r = { title: j.set_walk.title || 'Your walk', intro: j.text || '', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', budgetMin: j.set_walk.budget_minutes || undefined };
+            r = { title: j.set_walk.title || 'Your walk', intro: j.text || '', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null, budgetMin: j.set_walk.budget_minutes || undefined };
           }
         }
       } catch (e) { fallbackKind = 'unreachable'; }
@@ -429,6 +429,8 @@ window.AurumVersion = '123';
     if (!r) { r = local(q); if (!fallbackKind) fallbackKind = 'unreachable'; }
     r.fixed = 0;
     r.gentle = r.gentle || /pushchair|buggy|pram|wheelchair|step.?free|accessib|mobility|walking stick|gentle/.test(q.toLowerCase());
+    r.withChildren = r.withChildren || /child|kid|family|toddler|baby/.test(q.toLowerCase());
+    r.hungry = r.hungry || /hungry|eat|food|bite|meal/.test(q.toLowerCase());
     r.budgetMin = r.budgetMin || parseBudget(q);
     await M.applyTrail(r);
     if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
@@ -472,16 +474,37 @@ window.AurumVersion = '123';
     const t = M.trail; if (!t) return;
     $('wiTitle').textContent = t.title;
     const levelBadge = t.steep ? `<span>${IC.acc}Includes a steep climb</span>` : (t.sf ? `<span>${IC.acc}Mostly level route</span>` : '');
-    $('wiMeta').innerHTML = `<span>${IC.clock}${fmt(t.mins)}</span><span>${IC.pin}${t.stops.length} stops</span><span>${IC.walk}${km(t.len)}</span>${levelBadge}`;
+    const it = M.itinerary ? M.itinerary() : null;
+    const tot = it?.totals;
+    $('wiMeta').innerHTML = `<span>${IC.clock}${tot ? `About ${fmt(tot.totalMinutes)} · ends about ${tot.endsAt}` : fmt(t.mins)}</span><span>${IC.walk}${tot ? `${tot.walkMinutes} min walking · ${km(tot.metres)}` : km(t.len)}</span><span>${IC.pin}${t.stops.length} stops${t.venue ? ' + break' : ''}</span>${levelBadge}`;
     let h = '';
-    t.stops.forEach((id, i) => {
-      const s = byId[id];
-      const isSkipped = M.skipped?.has(i);
-      const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
-      const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
-      h += `<li data-s="${id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${sub}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
-      if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
-    });
+    if (it) {
+      let stopNo = 0;
+      it.rows.forEach((r) => {
+        if (r.type === 'walk') {
+          h += `<li class="walkrow"><span class="n">↓</span><span class="t">${r.minutes} min walk · ${km(r.metres)}</span></li>`;
+        } else if (r.type === 'stop') {
+          const i = stopNo++;
+          const s = byId[r.id];
+          const isSkipped = M.skipped?.has(i);
+          const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
+          const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
+          h += `<li data-s="${r.id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.minutes} min · ${sub}</span></span></li>`;
+        } else if (r.type === 'break') {
+          const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
+          h += `<li data-v="${r.venueId}" class="brk"><span class="n">${icon}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min · ${esc(r.band)}${r.partner ? ' · Partner' : ''} · ${esc(r.hoursToday)} · check before you go</span></span></li>`;
+        }
+      });
+    } else {
+      t.stops.forEach((id, i) => {
+        const s = byId[id];
+        const isSkipped = M.skipped?.has(i);
+        const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
+        const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
+        h += `<li data-s="${id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${sub}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
+        if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
+      });
+    }
     $('wiStops').innerHTML = h;
     openModal('walkInfo');
   });
@@ -704,7 +727,7 @@ window.AurumVersion = '123';
           if (final.guide_to && noWalkRunning()) {
             const g = await guideRequest('take me to ' + final.guide_to);
             if (g) text = g;
-          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops.map(normId), br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££' }, true);
+          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops.map(normId), br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££', venueId: final.set_walk.venue || null }, true);
         } else if (streamed) text = streamed;
       } else if (r.ok) {
         const j = await r.json();
@@ -712,7 +735,7 @@ window.AurumVersion = '123';
         if (j.guide_to && noWalkRunning()) {
           const g = await guideRequest('take me to ' + j.guide_to);
           if (g) text = g;
-        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££' }, true);
+        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null }, true);
       }
       clearTimeout(idleTimer);
     } catch (e) {}

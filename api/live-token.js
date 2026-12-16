@@ -16,13 +16,19 @@ const LIVE_TOOLS = [{
     {
       name: 'show_walk',
       behavior: 'BLOCKING',
-      description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk. Pass place names exactly as they appear in the landmark list, in walking order.',
+      description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk ONLY from its result. Pass place names exactly as they appear in the landmark list, in walking order. For a café or meal on the walk, call find_food first, then pass the exact venue name as break_venue. If you offered several places and the visitor just said yes, ask which one before calling this tool.',
       parameters: {
         type: 'OBJECT',
         properties: {
           title: { type: 'STRING', description: 'Short walk name, max 4 words' },
           stops: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Place names in walking order, copied exactly from the landmark list' },
-          br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' }
+          br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' },
+          break_venue: { type: 'STRING', description: 'Exact venue name as returned by find_food, e.g. "Sally Lunn\'s Historic Eating House"' },
+          break_after: { type: 'STRING', description: 'Stop name the break comes after, or "end"' },
+          break_minutes: { type: 'NUMBER', description: 'Optional minutes for the break (defaults: coffee 20, lunch 45, afternoon tea 60, dinner 75)' },
+          duration_minutes: { type: 'NUMBER', description: 'Optional total time the visitor asked for, in minutes (max 240)' },
+          step_free: { type: 'BOOLEAN', description: 'True if the visitor needs step-free or gentle walking' },
+          with_children: { type: 'BOOLEAN', description: 'True if the visitor has children with them' }
         },
         required: ['title', 'stops']
       }
@@ -79,13 +85,13 @@ const LIVE_TOOLS = [{
     {
       name: 'find_food',
       behavior: 'BLOCKING',
-      description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with name, price band, walking minutes, description, hours text and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+      description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
       parameters: {
         type: 'OBJECT',
         properties: {
-          kind: { type: 'STRING', description: 'cafe, lunch or dinner' },
+          kind: { type: 'STRING', description: 'cafe, lunch, dinner or afternoon_tea' },
           band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
-          near: { type: 'STRING', description: 'here (visitor position), next_stop, or end_of_walk' },
+          near: { type: 'STRING', description: 'here (visitor position), next_stop, end_of_walk, or on_walk (least detour on the current/planned route)' },
           open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
           good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
         },

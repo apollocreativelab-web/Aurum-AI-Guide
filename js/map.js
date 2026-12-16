@@ -19,6 +19,7 @@
   const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : m + ' min');
   const km = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m');
   const walkMin = (m) => m / 60; // 3.6 km/h gentle pace for older visitors
+  const BREAK_MIN = { cafe: 20, lunch: 45, afternoon_tea: 60, dinner: 75 };
 
   function haversine(a, b) {
     const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r;
@@ -87,6 +88,26 @@
   let gpsWatch = null;
   let useGps = false;
   const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+  const NOW_FAKE = DEMO ? (() => { const s = new URLSearchParams(location.search).get('now'); if (!s) return null; const d = new Date(s); return isNaN(d.getTime()) ? null : d; })() : null;
+  function nowDate() { return NOW_FAKE ? new Date(NOW_FAKE) : new Date(); }
+  function londonDate(d = nowDate()) {
+    const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+    return new Date(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
+  }
+  function hm(d) { const x = londonDate(d); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); }
+  const isTeaOnly = (v) => /afternoon tea/i.test(v.cuisine || '') && !(v.kinds || []).includes('dinner');
+  const isTeaTime = (d) => { const x = londonDate(d); const h = x.getHours() + x.getMinutes() / 60; return h >= 14.5 && h < 17; };
+  function breakKindFor(t, arrival) {
+    const x = londonDate(arrival);
+    const h = x.getHours() + x.getMinutes() / 60;
+    const k = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
+    if (k === 'afternoon_tea') return 'afternoon_tea';
+    if (k === 'dinner') return 'dinner';
+    if (k === 'lunch') return h >= 17 ? 'dinner' : 'lunch';
+    if (k === 'cafe') return (t.hungry && h >= 11 && h < 17) ? 'lunch' : 'cafe';
+    return null;
+  }
   const BATH_ABBEY = { lat: 51.38148, lng: -2.35873 };
   let gpsPerm = 'prompt'; // granted | denied | prompt | unavailable
   let skipped = new Set(); // stop indices passed without stopping (item 7)
@@ -284,11 +305,11 @@
         let best = null, bestScore = Infinity;
         for (const s of S) {
           if (used.has(s.id)) continue;
-          if (opts?.gentle && s.steep) continue;
+          if ((opts?.gentle || opts?.withChildren) && s.steep) continue;
           if (!opts?.allowEdge && s.zone === 'edge') continue;
           const d1 = dist(cur, s), d2 = dist(s, byId[id]);
           if (d1 + d2 > dist(cur, byId[id]) * 1.12 + 60) continue; // too far off-route
-          const score = (d1 + d2) + (s.layer || 2) * 60;
+          const score = (d1 + d2) + (s.layer || 2) * 60 - (opts?.withChildren && (s.t || []).includes('family') ? 120 : 0);
           if (score < bestScore) { bestScore = score; best = s; }
         }
         if (best) { out.push(best.id); used.add(best.id); }
@@ -341,15 +362,28 @@
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
   }
 
+  function estArrival(origin, ids, brAfter) {
+    let mins = 0, prev = origin;
+    for (let i = 0; i <= brAfter; i++) {
+      const s = byId[ids[i]];
+      mins += walkMin(dist(prev, s) * 1.3) * (s.steep ? 1.25 : 1) + (s.m || 0);
+      prev = s;
+    }
+    return new Date(nowDate().getTime() + mins * 60000);
+  }
+
+  let lastApplyError = null;
+
   async function applyTrail(t, quiet) {
+    lastApplyError = null;
     let ids = [...new Set((t.stops || []).map(normId).filter((i) => byId[i]))];
-    if (!ids.length) return false;
+    if (!ids.length) { lastApplyError = 'No recognised places in that list.'; return false; }
     const origin = walkStart(); // visitor's current location
     const allowEdge = !!t.allowEdge || dist(origin, BATH_ABBEY) > 1500;
     const gentle = !!t.gentle;
     if (!t.fixed) {
       ids = ids.filter((i) => (allowEdge || byId[i].zone !== 'edge') && !(gentle && byId[i].steep));
-      if (!ids.length) return false;
+      if (!ids.length) { lastApplyError = 'No stops left after filtering.'; return false; }
       ids = nnOrder(ids, origin);
     }
     // Fixed presets: if the visitor is clearly nearer the LAST stop than the
@@ -360,44 +394,90 @@
     }
     // Fixed routes (direct guidance to one place) keep their exact stops —
     // no extra fillers, the visitor asked for the direct way there.
-    if (!t.fixed) ids = fillGaps(ids, origin, { gentle, allowEdge }); // insert guidance POIs on long empty legs
-    // Break: {kind, band} — legacy br strings map to kinds; band defaults ££.
-    const brKind = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
+    if (!t.fixed) ids = fillGaps(ids, origin, { gentle, allowEdge, withChildren: !!t.withChildren }); // insert guidance POIs on long empty legs
+    // Break: explicit venue (venueId) wins; otherwise pick by kind/band.
+    const Vv = window.AurumVenues;
+    const rawKind = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
     const brBand = t.brBand || '££';
-    let venue = null, brAfter = -1;
-    if (brKind) {
-      brAfter = brKind === 'dinner' ? ids.length - 1 : (t.brAt != null ? Math.min(t.brAt, ids.length - 1) : Math.floor((ids.length - 1) / 2));
-      const at = byId[ids[brAfter]];
-      const allV = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
-      const cands = allV.filter((v) => (v.kinds || []).includes(brKind));
+    let venue = null, brAfter = -1, brKind = null, brMinutes = null;
+    const clampAfter = (i) => Math.max(0, Math.min(i, ids.length - 1));
+    if (t.venueId && Vv?.ready?.()) {
+      venue = Vv.byId?.(t.venueId) || null;
+      if (venue) {
+        brKind = isTeaOnly(venue) ? 'afternoon_tea' : ((venue.kinds || [])[0] || 'lunch');
+        const after = t.brAfter != null && t.brAfter >= 0 ? t.brAfter : (t.brAt != null && t.brAt >= 0 ? t.brAt : null);
+        brAfter = after != null ? clampAfter(after) : (brKind === 'dinner' ? ids.length - 1 : Math.floor((ids.length - 1) / 2));
+        brMinutes = t.brMinutes || BREAK_MIN[brKind] || 30;
+      }
+    }
+    if (!venue && rawKind) {
+      brAfter = t.brAfter != null ? clampAfter(t.brAfter) : (t.brAt != null ? clampAfter(t.brAt) : (rawKind === 'dinner' ? ids.length - 1 : Math.floor((ids.length - 1) / 2)));
+      const arrival = estArrival(origin, ids, brAfter);
+      brKind = breakKindFor({ ...t, brKind: rawKind }, arrival);
+      brMinutes = t.brMinutes || BREAK_MIN[brKind] || 30;
+      const allV = Vv?.ready?.() ? Vv.all() : [];
+      let cands = allV.filter((v) => (v.kinds || []).includes(brKind === 'afternoon_tea' ? 'cafe' : brKind));
+      if (brKind === 'afternoon_tea') cands = cands.filter((v) => /afternoon tea/i.test(v.cuisine || '') || /afternoon tea/i.test(v.d || ''));
+      if (brKind === 'cafe' && !isTeaTime(arrival)) cands = cands.filter((v) => !isTeaOnly(v));
       const banded = cands.filter((v) => (v.band || '££') === brBand);
       const pool = banded.length ? banded : cands;
+      const prev = byId[ids[brAfter]];
+      const next = brAfter + 1 < ids.length ? byId[ids[brAfter + 1]] : null;
       // Prefer open at expected arrival (if hours known), then least detour.
       // Partners may list first within a band, never as "best".
       const scored = pool.map((v) => {
-        const detour = dist(at, v);
-        const open = window.AurumVenues?.openNow?.(v);
+        const detour = next ? dist(prev, v) + dist(v, next) - dist(prev, next) : dist(prev, v);
+        const open = Vv?.openAt?.(v, arrival);
         return { v, detour, openPenalty: open === false ? 100000 : 0, partnerBonus: v.partner ? -50 : 0 };
       }).sort((a, b) => (a.openPenalty + a.detour + a.partnerBonus) - (b.openPenalty + b.detour + b.partnerBonus));
       venue = scored[0]?.v || null;
     }
-    // Restoring a saved walk (item 2): re-attach the exact venue by id.
-    if (!venue && t.venueId && window.AurumVenues?.ready?.()) {
-      venue = window.AurumVenues.byId?.(t.venueId) || null;
-      if (venue && t.brAfter != null) brAfter = Math.min(t.brAfter, ids.length - 1);
+    if (t.venueId && !venue && Vv?.ready?.()) { lastApplyError = 'Venue not found.'; return false; }
+    if (t.requireOpen && venue) {
+      const arrival = estArrival(origin, ids, brAfter);
+      const open = Vv?.openAt?.(venue, arrival);
+      if (open === false) {
+        const h = Vv.hoursAt(venue, arrival);
+        lastApplyError = `${venue.n} is ${h.text} at about ${hm(arrival)}. Offer another place or a different time.`;
+        return false;
+      }
     }
     // One multi-waypoint request for the whole walk (was one request per leg,
     // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
     const legs = await osrmRoute([origin, ...ids.map((i) => byId[i])]);
     let len = 0, mins = 0;
-    legs.forEach((L, i) => { len += L.len; mins += walkMin(L.len) * (byId[ids[i]].steep ? 1.25 : 1) + byId[ids[i]].m; });
-    if (venue) mins += 30;
+    const arrivals = [];
+    let clock = nowDate().getTime();
+    let brArrive = null;
+    legs.forEach((L, i) => {
+      const s = byId[ids[i]];
+      const w = walkMin(L.len) * (s.steep ? 1.25 : 1);
+      len += L.len; mins += w + s.m;
+      clock += w * 60000;
+      arrivals.push(new Date(clock));
+      clock += s.m * 60000;
+      if (venue && i === brAfter) {
+        brArrive = new Date(clock);
+        clock += brMinutes * 60000;
+      }
+    });
+    let brHoursText = null, brOpen = null;
+    if (venue) {
+      mins += brMinutes;
+      const h = Vv?.hoursAt?.(venue, brArrive);
+      brHoursText = h?.text || 'hours not known';
+      brOpen = h?.open ?? null;
+      if (t.requireOpen && brOpen === false) {
+        lastApplyError = `${venue.n} is ${brHoursText} at about ${hm(brArrive)}. Offer another place or a different time.`;
+        return false;
+      }
+    }
     const sf = ids.every((i) => byId[i].sf !== false);
     const steep = ids.some((i) => byId[i].steep);
     trail = {
-      title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, legs, len,
+      title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, brKind, brMinutes, brArrive, brHoursText, brOpen, arrivals, legs, len,
       mins: Math.max(15, Math.round(mins / 5) * 5), sf, steep, a: t.a || byId[ids[0]].a, origin,
-      fixed: !!t.fixed, preset: !!t.preset, preview: isPreview(), approx: !!legs.approx
+      fixed: !!t.fixed, preset: !!t.preset, preview: isPreview(), approx: !!legs.approx, budgetMin: t.budgetMin || null
     };
     walk = { leg: 0, d: 0, run: false, last: 0 };
     skipped = new Set();
@@ -446,7 +526,7 @@
       if (!trail) { localStorage.removeItem('aurum-walk'); return; }
       localStorage.setItem('aurum-walk', JSON.stringify({
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
-        brAfter: trail.brAfter, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
+        brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
         skipped: [...skipped], savedAt: Date.now()
       }));
     } catch (e) {}
@@ -466,7 +546,7 @@
     if (!ids.length) return false;
     const ok = await applyTrail({
       title: w.title, stops: ids, fixed: w.fixed ? 1 : 0, preset: w.preset ? 1 : 0,
-      brKind: w.venueId ? 'lunch' : null, venueId: w.venueId, brAfter: w.brAfter
+      venueId: w.venueId, brAfter: w.brAfter, brMinutes: w.brMinutes
     }, true);
     if (!ok || !trail) return false;
     walk.leg = Math.min(w.leg || 0, trail.stops.length);
@@ -506,8 +586,7 @@
     const wasRun = walk.run;
     const ok = await applyTrail({
       title: trail.title, stops: remaining, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0,
-      brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
-      brBand: trail.venue?.band || '££'
+      venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes
     }, true);
     if (!ok) return false;
     walk.run = wasRun;
@@ -537,8 +616,7 @@
     const wasRun = walk.run;
     const ok = await applyTrail({
       title: trail.title, stops: [...done, ...newRest], fixed: 1, preset: trail.preset ? 1 : 0,
-      brKind: trail.venue ? ((trail.venue.kinds && trail.venue.kinds[0]) || null) : null,
-      brBand: trail.venue?.band || '££'
+      venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes
     }, true);
     if (!ok) return -1;
     walk.leg = done.length;
@@ -712,9 +790,48 @@
     window.AurumUI?.banner?.('Walk stopped', 'Pick a walk from the menu (top left)');
   }
 
+  // One itinerary for the sheet, the tool result, the chat reply and the log.
+  function itinerary(startTime) {
+    if (!trail) return null;
+    const t = trail;
+    const start = startTime ? new Date(startTime) : nowDate();
+    const rows = [];
+    let clock = start.getTime();
+    let walkMinutes = 0, metres = 0, stayMinutes = 0;
+    const round5 = (d) => new Date(Math.round(d.getTime() / 300000) * 300000);
+    const Vv = window.AurumVenues;
+    for (let i = 0; i < t.stops.length; i++) {
+      const s = byId[t.stops[i]];
+      const L = t.legs[i];
+      const w = walkMin(L.len) * (s.steep ? 1.25 : 1);
+      const from = i === 0 ? 'start' : byId[t.stops[i - 1]].n;
+      rows.push({ type: 'walk', from, to: s.n, metres: Math.round(L.len), minutes: Math.max(1, Math.round(w)) });
+      walkMinutes += w; metres += L.len;
+      clock += w * 60000;
+      const arrive = round5(new Date(clock));
+      rows.push({ type: 'stop', id: s.id, name: s.n, arrive: hm(arrive), minutes: s.m || 0, mode: 'outside', todo: s.todo || '', openAtArrival: null, hoursToday: null, warning: null });
+      stayMinutes += s.m || 0;
+      clock += (s.m || 0) * 60000;
+      if (t.venue && i === t.brAfter) {
+        const bArrive = round5(new Date(clock));
+        const h = Vv?.hoursAt?.(t.venue, bArrive);
+        rows.push({ type: 'break', venueId: t.venue.id, name: t.venue.n, band: t.venue.band || '', arrive: hm(bArrive), minutes: t.brMinutes || 30, hoursToday: h?.text || 'hours not known', partner: !!t.venue.partner, kind: t.brKind || 'lunch' });
+        stayMinutes += t.brMinutes || 30;
+        clock += (t.brMinutes || 30) * 60000;
+      }
+    }
+    const totalMinutes = Math.round(walkMinutes + stayMinutes);
+    const endsAt = hm(round5(new Date(start.getTime() + totalMinutes * 60000)));
+    return {
+      rows,
+      totals: { walkMinutes: Math.round(walkMinutes), metres: Math.round(metres), stayMinutes: Math.round(stayMinutes), totalMinutes, endsAt }
+    };
+  }
+
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId,
+    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime,
+    get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },
     get walk() { return walk; },

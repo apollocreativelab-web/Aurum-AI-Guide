@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=123')
+      sdkPromise = import('/vendor/genai.js?v=124')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -531,13 +531,19 @@
       {
         name: 'show_walk',
         behavior: 'BLOCKING',
-        description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk. Pass place names exactly as they appear in the landmark list, in walking order.',
+        description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk ONLY from its result. Pass place names exactly as they appear in the landmark list, in walking order. For a café or meal on the walk, call find_food first, then pass the exact venue name as break_venue. If you offered several places and the visitor just said yes, ask which one before calling this tool.',
         parameters: {
           type: 'OBJECT',
           properties: {
             title: { type: 'STRING', description: 'Short walk name, max 4 words' },
             stops: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Place names in walking order, copied exactly from the landmark list' },
-            br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' }
+            br: { type: 'STRING', description: 'Optional break type: wine, coffee or food; omit for none' },
+            break_venue: { type: 'STRING', description: 'Exact venue name as returned by find_food, e.g. "Sally Lunn\'s Historic Eating House"' },
+            break_after: { type: 'STRING', description: 'Stop name the break comes after, or "end"' },
+            break_minutes: { type: 'NUMBER', description: 'Optional minutes for the break (defaults: coffee 20, lunch 45, afternoon tea 60, dinner 75)' },
+            duration_minutes: { type: 'NUMBER', description: 'Optional total time the visitor asked for, in minutes (max 240)' },
+            step_free: { type: 'BOOLEAN', description: 'True if the visitor needs step-free or gentle walking' },
+            with_children: { type: 'BOOLEAN', description: 'True if the visitor has children with them' }
           },
           required: ['title', 'stops']
         }
@@ -594,13 +600,13 @@
       {
         name: 'find_food',
         behavior: 'BLOCKING',
-        description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with name, price band, walking minutes, description, hours text and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+        description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
         parameters: {
           type: 'OBJECT',
           properties: {
-            kind: { type: 'STRING', description: 'cafe, lunch or dinner' },
+            kind: { type: 'STRING', description: 'cafe, lunch, dinner or afternoon_tea' },
             band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
-            near: { type: 'STRING', description: 'here (visitor position), next_stop, or end_of_walk' },
+            near: { type: 'STRING', description: 'here (visitor position), next_stop, end_of_walk, or on_walk (least detour on the current/planned route)' },
             open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
             good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
           },
@@ -643,6 +649,11 @@
       || all.find((s) => s.n.toLowerCase().replace(/^the /, '') === low.replace(/^the /, ''))
       || all.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || s.n.toLowerCase().includes(low))
       || null;
+  }
+  function findVenueByName(name) {
+    const Vv = window.AurumVenues;
+    if (!Vv?.ready?.() || !name) return null;
+    return Vv.findByName ? Vv.findByName(name) : null;
   }
 
   // Live surroundings for get_my_surroundings: fresh GPS (the context position
@@ -720,15 +731,60 @@
       if (name === 'show_walk') {
         const ids = [];
         const missing = [];
+        let breakVenue = null;
+        let breakAfter = null;
         for (const n of (args.stops || [])) {
           const s = findPlaceByName(n);
-          if (s && !ids.includes(s.id)) ids.push(s.id); else if (!s) missing.push(n);
+          if (s && !ids.includes(s.id)) { ids.push(s.id); continue; }
+          if (s) continue;
+          const v = findVenueByName(n);
+          if (v) { if (!breakVenue) breakVenue = v; continue; }
+          missing.push(n);
+        }
+        if (args.break_venue) {
+          const v = findVenueByName(args.break_venue);
+          if (!v) return { ok: false, error: `No venue called "${args.break_venue}". Call find_food for real venues and offer the visitor a choice.` };
+          breakVenue = v;
         }
         if (!ids.length) return { ok: false, error: 'No recognised places in that list. Use exact names from the landmark list.' };
-        const ok = await M.applyTrail({ title: args.title || 'Your walk', stops: ids, br: args.br || null }, true);
-        if (!ok) return { ok: false, error: 'Could not draw that walk.' };
+        if (args.break_after) {
+          const ba = String(args.break_after).toLowerCase().trim();
+          if (ba === 'end') breakAfter = ids.length - 1;
+          else {
+            const idx = ids.findIndex((id) => M.byId[id]?.n.toLowerCase() === ba || M.byId[id]?.n.toLowerCase().includes(ba));
+            if (idx >= 0) breakAfter = idx;
+          }
+        }
+        const brKind = breakVenue ? null : (args.br || null);
+        const ok = await M.applyTrail({
+          title: args.title || 'Your walk', stops: ids, br: brKind,
+          venueId: breakVenue?.id || null, brAfter: breakAfter,
+          brMinutes: args.break_minutes || null, requireOpen: !!breakVenue,
+          budgetMin: args.duration_minutes || null, gentle: !!args.step_free, withChildren: !!args.with_children
+        }, true);
+        if (!ok) return { ok: false, error: M.lastApplyError || 'Could not draw that walk.' };
         try { UI?.status?.(); } catch (e) {}
-        return { ok: true, displayed: (M.trail?.stops || ids).map((id) => M.byId[id]?.n || id), title: M.trail?.title || args.title, missing };
+        const t = M.trail;
+        const it = M.itinerary ? M.itinerary() : null;
+        const displayed = (t?.stops || ids).map((id) => M.byId[id]?.n || id);
+        const result = {
+          ok: missing.length === 0,
+          title: t?.title || args.title,
+          displayed,
+          missing,
+          totalMinutes: it?.totals.totalMinutes ?? t?.mins,
+          endsAt: it?.totals.endsAt,
+          walkMinutes: it?.totals.walkMinutes,
+          itinerary: it ? it.rows.map((r) => r.type === 'walk'
+            ? `${r.minutes} min walk, ${r.metres} m to ${r.to}`
+            : r.type === 'stop'
+              ? `about ${r.arrive} ${r.name} — ${r.minutes} min there`
+              : `about ${r.arrive} ${r.name} — ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind}, ${r.minutes} min, ${r.hoursToday}`) : [],
+          warnings: []
+        };
+        if (t?.venue) result.break = { name: t.venue.n, arrives: t.brArrive ? M.hm(t.brArrive) : null, minutes: t.brMinutes, hoursToday: t.brHoursText || 'hours not known' };
+        if (missing.length) result.note = `NOT added: ${missing.join(', ')}. Tell the visitor which places weren't added and offer alternatives.`;
+        return result;
       }
       if (name === 'guide_to_place') {
         const s = findPlaceByName(args.place);
@@ -780,8 +836,10 @@
         const Vv = window.AurumVenues;
         if (!Vv?.ready?.()) return { ok: false, error: 'Venue list still loading. Say you are not sure and suggest asking again in a moment.' };
         try { M.refreshPosition?.(); } catch (e) {}
-        const kind = ['cafe', 'lunch', 'dinner'].includes(args.kind) ? args.kind : 'lunch';
+        const kind = ['cafe', 'lunch', 'dinner', 'afternoon_tea'].includes(args.kind) ? args.kind : 'lunch';
         const band = ['£', '££', '£££'].includes(args.band) ? args.band : null;
+        const now = M.nowDate ? M.nowDate() : new Date();
+        const onWalk = args.near === 'on_walk' && M.trail;
         let anchor = M.me;
         if (args.near === 'next_stop' && M.trail) {
           const nx = M.byId[M.trail.stops[M.walk?.leg ?? 0]];
@@ -790,19 +848,40 @@
           const last = M.byId[M.trail.stops[M.trail.stops.length - 1]];
           if (last) anchor = last;
         }
-        let pool = Vv.all().filter((v) => (v.kinds || []).includes(kind));
+        // Expected arrival at the break: on the walk use the itinerary time;
+        // otherwise now + walking time to the anchor.
+        let arrival = now;
+        if (onWalk) {
+          const t = M.trail;
+          const i = Math.min(t.brAfter >= 0 ? t.brAfter : Math.floor((t.stops.length - 1) / 2), t.stops.length - 1);
+          if (t.arrivals && t.arrivals[i]) arrival = t.arrivals[i];
+        } else if (anchor && anchor !== M.me) {
+          arrival = new Date(now.getTime() + Math.max(1, Math.round((M.dist(M.me, anchor) * 1.3) / 60)) * 60000);
+        }
+        const wantKind = kind === 'afternoon_tea' ? 'cafe' : kind;
+        let pool = Vv.all().filter((v) => (v.kinds || []).includes(wantKind));
+        if (kind === 'afternoon_tea') pool = pool.filter((v) => /afternoon tea/i.test(v.cuisine || '') || /afternoon tea/i.test(v.d || ''));
+        else if (kind === 'cafe' && !(M.isTeaTime && M.isTeaTime(arrival))) pool = pool.filter((v) => !(M.isTeaOnly && M.isTeaOnly(v)));
         if (band) { const b = pool.filter((v) => (v.band || '££') === band); if (b.length) pool = b; }
         if (args.good_for) pool = pool.filter((v) => (v.goodFor || []).includes(String(args.good_for).toLowerCase()));
         if (args.open_now) pool = pool.filter((v) => Vv.openNow(v) !== false);
-        // Open now ranks above hours not known; closed ranks last.
-        const openRank = (v) => { const o = Vv.openNow(v); return o === true ? 0 : o === null ? 1 : 2; };
-        const ranked = pool.map((v) => ({ v, d: M.dist(anchor, v), or: openRank(v) }))
+        // Open at expected arrival ranks above hours not known; closed ranks last.
+        const openRank = (v) => { const o = Vv.openAt ? Vv.openAt(v, arrival) : Vv.openNow(v); return o === true ? 0 : o === null ? 1 : 2; };
+        const detourOf = (v) => {
+          if (!onWalk) return M.dist(anchor, v);
+          const t = M.trail;
+          const i = Math.min(t.brAfter >= 0 ? t.brAfter : Math.floor((t.stops.length - 1) / 2), t.stops.length - 1);
+          const prev = M.byId[t.stops[i]];
+          const next = i + 1 < t.stops.length ? M.byId[t.stops[i + 1]] : null;
+          return next ? M.dist(prev, v) + M.dist(v, next) - M.dist(prev, next) : M.dist(prev, v);
+        };
+        const ranked = pool.map((v) => ({ v, d: detourOf(v), or: openRank(v) }))
           .sort((a, b) => (a.or - b.or) || (a.v.partner === b.v.partner ? a.d - b.d : a.v.partner ? -1 : 1))
           .slice(0, 3);
         // Minutes at 60 m/min x 1.3 for straight-line distances, said as "about".
         const mins = (d) => Math.max(1, Math.round((d * 1.3) / 60));
         const nearestMin = ranked.length ? mins(ranked[0].d) : 0;
-        const far = nearestMin > 12;
+        const far = !onWalk && nearestMin > 12;
         const farNote = far
           ? ` IMPORTANT: the nearest place in Hannah's list is about ${nearestMin} minutes away — too far to walk for food. Do NOT list or recommend these venues as if they were nearby. Say plainly that Hannah's list only covers central Bath and there is nothing close to the visitor's current position in it, then offer to open a maps search for food nearby (call open_in_maps with "restaurants near me" or the kind asked for).`
           : '';
@@ -810,7 +889,11 @@
           ok: true,
           far,
           nearestMin,
-          venues: ranked.map(({ v, d }) => `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, about ${mins(d)} min walk): ${v.d} Hours: ${Vv.hoursText(v)}`),
+          arrival: M.hm ? M.hm(arrival) : null,
+          venues: ranked.map(({ v, d }) => {
+            const h = Vv.hoursAt ? Vv.hoursAt(v, arrival) : { text: Vv.hoursText(v) };
+            return `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, ${onWalk ? `about ${mins(d)} min detour` : `about ${mins(d)} min walk`}): ${v.d} Hours: ${h.text}`;
+          }),
           note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + farNote
         };
       }

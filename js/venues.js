@@ -73,6 +73,26 @@
     }
     return false;
   }
+  const fmtMin = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  function hoursAt(v, date = new Date()) {
+    const rules = parseHours(v && v.hours);
+    if (!rules) return { open: null, close: null, text: 'hours not known' };
+    const day = DAYS[date.getDay()];
+    const mins = date.getHours() * 60 + date.getMinutes();
+    const today = rules.filter((r) => r.days.has(day));
+    if (!today.length) return { open: false, close: null, text: 'closed today' };
+    for (const r of today) {
+      if (r.close > r.open) {
+        if (mins >= r.open && mins < r.close) return { open: true, close: fmtMin(r.close), text: `open until ${fmtMin(r.close)} today` };
+      } else if (mins >= r.open || mins < r.close) {
+        return { open: true, close: fmtMin(r.close), text: `open until ${fmtMin(r.close)} today` };
+      }
+    }
+    const next = today.filter((r) => r.open > mins).sort((a, b) => a.open - b.open)[0];
+    if (next) return { open: false, close: null, text: `opens at ${fmtMin(next.open)} today` };
+    const last = today.slice().sort((a, b) => b.close - a.close)[0];
+    return { open: false, close: last ? fmtMin(last.close) : null, text: last ? `closed at ${fmtMin(last.close)}` : 'closed today' };
+  }
   function hoursText(v) {
     if (!v.hours) return 'Hours not known — check before you go';
     const on = openNow(v);
@@ -80,6 +100,18 @@
     if (on === false) return 'Closed now — check before you go';
     return 'Check before you go';
   }
+  function normName(s) {
+    return String(s || '').toLowerCase().replace(/[’']/g, '').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
+  }
+  function findByName(name) {
+    const q = normName(name);
+    if (!q) return null;
+    const list = venues || [];
+    return list.find((v) => normName(v.n) === q)
+      || list.find((v) => normName(v.n).startsWith(q) || q.startsWith(normName(v.n)))
+      || list.find((v) => normName(v.n).includes(q) || q.includes(normName(v.n)))
+      || null;
+  }
 
-  window.AurumVenues = { load, ready, all, byId, parseHours, openNow, hoursText, DEMO };
+  window.AurumVenues = { load, ready, all, byId, parseHours, openNow, openAt: openNow, hoursAt, hoursText, findByName, DEMO };
 })();
