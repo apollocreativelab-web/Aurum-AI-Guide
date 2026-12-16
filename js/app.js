@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '135';
+window.AurumVersion = '136';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -887,6 +887,7 @@ window.AurumVersion = '135';
     $('pttOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ptt = b.dataset.id === 'on'; save(); applyPrefs(); });
   }
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
+  $('attrib')?.addEventListener('click', () => openModal('settings'));
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
   // ---- Layout: keep the map sized to its container ----
