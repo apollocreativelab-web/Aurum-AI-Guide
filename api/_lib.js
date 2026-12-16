@@ -111,6 +111,14 @@ export function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// Short public error code — never send Gemini's raw error text to the browser.
+export function publicError(e) {
+  const m = String(e && e.message || e);
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'quota';
+  if (/503|busy|UNAVAILABLE/i.test(m)) return 'busy';
+  return 'failed';
+}
+
 export async function readJson(req) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -144,8 +152,8 @@ export async function geminiText(prompt, { model = null, images = null, jsonMode
       try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal
         });
         clearTimeout(timer);
         const ms = Date.now() - t0;
@@ -190,8 +198,8 @@ export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse&key=${key}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal
       });
       clearTimeout(timer);
       if (!r.ok || !r.body) throw new Error('Gemini ' + r.status);

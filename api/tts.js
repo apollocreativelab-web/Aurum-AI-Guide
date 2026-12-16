@@ -76,8 +76,8 @@ export default async function handler(req, res) {
     const voice = process.env.GEMINI_TTS_VOICE || 'Kore';
     for (const model of ['gemini-3.8-flash-preview-tts', 'gemini-2.5-flash-preview-tts']) {
       try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${gKey}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gKey },
           body: JSON.stringify({
             contents: [{ parts: [{ text }] }],
             generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }

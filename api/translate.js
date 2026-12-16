@@ -1,5 +1,5 @@
 // POST /api/translate { text, lang, name } -> { text }
-import { langName, sendJson, readJson, geminiText } from './_lib.js';
+import { langName, sendJson, readJson, geminiText, publicError } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -15,6 +15,7 @@ export default async function handler(req, res) {
     );
     return sendJson(res, 200, { text: out });
   } catch (e) {
-    return sendJson(res, 502, { error: String(e.message || e) });
+    console.log('[translate] error:', e.message);
+    return sendJson(res, 502, { error: publicError(e) });
   }
 }

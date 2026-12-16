@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '122';
+window.AurumVersion = '123';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -508,12 +508,12 @@ window.AurumVersion = '122';
     } catch (e) {}
   }
   function renderMsgs() {
-    $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">${m.r === 'g' ? '<img src="/img/guide-sm.jpg" alt="">' : 'A'}</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}<p>${esc(m.t)}</p></div></div>`).join('');
+    $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">${m.r === 'g' ? '<img src="/img/guide-sm.jpg" alt="">' : 'A'}</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}${m.off ? '<span class="off-tag">Offline answer</span>' : ''}<p>${esc(m.t)}</p></div></div>`).join('');
     const box = $('chat')?.querySelector('.box');
     if (box && $('chat').classList.contains('on')) box.scrollTop = box.scrollHeight;
   }
   function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); return msgs.length - 1; }
-  function setMsg(i, t) { if (msgs[i]) { msgs[i].t = t; saveMemory(); renderMsgs(); } }
+  function setMsg(i, t, off) { if (msgs[i]) { msgs[i].t = t; if (off) msgs[i].off = true; saveMemory(); renderMsgs(); } }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
   function clearMemory() {
     msgs = [{ ...GREETING }];
@@ -599,9 +599,33 @@ window.AurumVersion = '122';
   }
 
   function offline(q) {
+    const low = q.toLowerCase();
     const s = findPlace(q);
+    // Opening times / prices / tickets: never answer with the story.
+    if (/\b(open|opening|close|closing|hours|price|prices|cost|ticket|tickets|entry|admission|book|booking)\b/.test(low)) {
+      const Vv = window.AurumVenues;
+      const v = Vv?.ready?.() ? Vv.all().find((x) => low.includes(x.n.toLowerCase())) : null;
+      if (v) return `I can't check live opening times without signal. ${v.n}: ${Vv.hoursText(v)}.`;
+      if (s) return `I can't check opening times or prices without signal — it's best to check at the door or online. I can still tell you the story of ${s.n} if you'd like.`;
+      return "I can't check opening times or prices without signal — it's best to check at the door or online.";
+    }
+    // "How long is the rest of my route?" while walking: answer, never replace the walk.
+    if (M.trail && /\b(how long|how far|remaining|rest of|left)\b/.test(low)) {
+      const leg = M.walk?.leg ?? 0;
+      const legs = M.trail.legs || [];
+      let m = 0;
+      for (let i = leg; i < legs.length; i++) {
+        const len = Math.max(0, legs[i].len - (i === leg ? (M.walk?.d || 0) : 0));
+        m += M.walkMin(len) * (byId[M.trail.stops[i]]?.steep ? 1.25 : 1) + (byId[M.trail.stops[i]]?.m || 0);
+      }
+      const left = Math.max(1, Math.round(m));
+      return `About ${left} minutes left on "${M.trail.title}" (${Math.max(0, M.trail.stops.length - leg)} stop${M.trail.stops.length - leg === 1 ? '' : 's'} to go).`;
+    }
     if (s && !GUIDE_RE.test(q)) return s.s;
     if (/walk|trail|route|plan/i.test(q)) {
+      if (M.trail && !noWalkRunning()) {
+        return `I can't plan a new walk without signal, and I don't want to replace "${M.trail.title}" while you're on it. Shall I plan a new walk instead of this one when you have signal?`;
+      }
       const w = local(q);
       M.applyTrail(w);
       return `I've planned this one offline. I can refine it when you have signal. I've put "${w.title}" on the map: ${w.stops.map((i) => byId[i].n).join(', ')}.`;
@@ -697,6 +721,7 @@ window.AurumVersion = '122';
     } else if (!text) {
       const g = await guideRequest(q);
       text = g || offline(q);
+      if (!g) setMsg(idx, text, true);
       try { window.AurumTelemetry?.log('milestone', { name: 'offline-fallback' }); } catch (e) {}
     }
     // GDPR-SENSITIVE: Hannah typed reply (full mode only)

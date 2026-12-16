@@ -150,10 +150,11 @@ export default async function handler(req, res) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.name) {
       console.log('[live-token] failed', r.status, JSON.stringify(j).slice(0, 500));
-      return sendJson(res, 502, { error: 'token mint failed', status: r.status, detail: JSON.stringify(j).slice(0, 500) });
+      return sendJson(res, 502, { error: r.status === 429 || r.status === 503 ? 'busy' : 'failed' });
     }
     return sendJson(res, 200, { token: j.name, model: LIVE_MODEL });
   } catch (e) {
-    return sendJson(res, 502, { error: String(e.message || e) });
+    console.log('[live-token] error:', e.message);
+    return sendJson(res, 502, { error: 'failed' });
   }
 }

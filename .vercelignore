@@ -1,0 +1,12 @@
+AGENTS.md
+HANDOVER.md
+CLAUDE.md
+README.md
+scripts/
+docs/
+logs/
+*.csv
+*.md
+node_modules/
+.gitignore
+package-lock.json

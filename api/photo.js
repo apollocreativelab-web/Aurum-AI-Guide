@@ -1,6 +1,6 @@
 // POST /api/photo  multipart: image (jpeg), question, lang, near
 // Returns { text }
-import { stories, langName, sendJson, geminiText } from './_lib.js';
+import { stories, langName, sendJson, geminiText, publicError } from './_lib.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -58,6 +58,7 @@ ${stories()}`;
     const text = await geminiText(prompt, { images: [{ mime: img.mime, data: img.data.toString('base64') }], timeoutMs: 30000 });
     return sendJson(res, 200, { text });
   } catch (e) {
-    return sendJson(res, 502, { error: String(e.message || e) });
+    console.log('[photo] error:', e.message);
+    return sendJson(res, 502, { error: publicError(e) });
   }
 }

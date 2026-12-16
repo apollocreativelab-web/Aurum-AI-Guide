@@ -1,6 +1,6 @@
 // POST /api/chat  { mode: 'chat'|'voice'|'build', message, lang, context, history }
 // Returns { text, set_walk? } — set_walk redraws the walk on the map.
-import { catalog, venues, venuesForKind, langName, sendJson, readJson, geminiText, geminiStream, extractWalk, stripWalkBlock, normalizeStops } from './_lib.js';
+import { catalog, venues, venuesForKind, langName, sendJson, readJson, geminiText, geminiStream, extractWalk, stripWalkBlock, normalizeStops, publicError } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
@@ -104,7 +104,8 @@ ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of
           res.write(`data: ${JSON.stringify({ delta })}\n\n`);
         }
       } catch (e) {
-        res.write(`data: ${JSON.stringify({ error: String(e.message || e) })}\n\n`);
+        console.log('[chat] stream error:', e.message);
+        res.write(`data: ${JSON.stringify({ error: publicError(e) })}\n\n`);
         res.end();
         return;
       }
@@ -147,6 +148,7 @@ ${context ? context + '\n' : ''}${intake ? `Intake state: step ${intake.step} of
     }
     return sendJson(res, 200, { text, set_walk: walk ? { title: walk.title, stops: walk.stops, br: walk.br || 'none' } : null });
   } catch (e) {
-    return sendJson(res, 502, { error: String(e.message || e) });
+    console.log('[chat] error:', e.message);
+    return sendJson(res, 502, { error: publicError(e) });
   }
 }
