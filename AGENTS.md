@@ -112,7 +112,7 @@ Before public launch: delete every marked block (grep must return nothing), keep
 - British female voice: Kore + `languageCode: "en-GB"`.
 - Facts must be TRUE and SOURCED: Hannah uses only tool-returned nuggets for specifics (dates/names/numbers); if nothing covers it she says so. Legend-confidence nuggets are told as stories. Visitor themes (6 + Surprise-me default): roman-waters, georgian, austen, famous, hidden, legends-screen; internal tags also include medieval, spa-water, ww2, victorian-industrial, gardens-river, film-tv, food. One shared theme setting (`store.theme`): Settings picker, voice intake, `set_theme` tool, map chip. Chatty asides: off/occasional(default)/chatty, only during an active walk, never while speaking.
 - All-Lite text routing (Flash only as fallback): free-tier queueing made Flash-first replies take 24–42s.
-- Single persistent pill (idle/call/ring modes); settings inside hamburger menu; no location button.
+- Single persistent pill (idle/call/ring modes); settings inside hamburger menu; one small round map button above the zoom control (centre on me / show whole walk, hidden when no GPS fix and no walk).
 - No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
 - PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + FOSSGIS/OSRM public servers (self-host at scale).
