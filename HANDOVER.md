@@ -204,3 +204,12 @@ Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/
 - **Item 2:** `itinerary()` recomputes from current progress (done stops marked Visited, remaining leg uses remaining distance, `started` flag); nav pill ETA uses the steep factor and shows "arrive about HH:MM"; walk details header says "if you start now, ends about HH:MM" before Start; `walk_built` log includes itinerary + endsAt.
 - **Item 3:** stop rows show a one-line `todo` (s.todo or first sentence of the story, max 100 chars); XL text at 360 px tested — no horizontal overflow (max right 337 of 360).
 - CACHE `aurum-v129`, deployed and verified live. `node --check` clean.
+
+## v130 (16 Dec) — session 09 text-driven Gemini Live test
+- Harness (session files, not in repo): headless Chrome with fake silent mic, real /api/live-token + Live session, visitor turns sent via AurumLive.sendClientContent(text), results read from AurumTelemetry.exportText() (transcripts, tool args/results, walk_built, itinerary). Tests prompts, tool calls, venue/hours logic end-to-end; does NOT test audio, VAD, barge-in, echo or weak-signal behaviour.
+- **Test 1 (18:20, "short Roman walk with a bun" → "Yes" → "Sally Lunn's"): PASS.** ind_food → show_walk with reak_venue: Sally Lunn's Historic Eating House; result ok, break = Sally Lunn's, 44 min, ends 19:05, "open until 21:00 today"; walk_built mismatch:false; itinerary matches her words.
+- **Test 4 (fake café "The Moonlight Kettle"): PASS.** No show_walk with the fake venue; she said she couldn't find it and offered real ones.
+- **Test 5 ("I'm hungry" at 18:30): ISSUE FOUND + FIXED.** She called ind_food with kind:"lunch" at 18:30 because get_my_surroundings.localTime used the phone clock (22:30 in the test) and there was no Bath time of day. Fix: get_my_surroundings returns localTime in Europe/London (M.hm(M.nowDate())) + 	imeOfDay ("evening (dinner time)" etc.); ind_food result includes 	imeOfDay and defaults kind by Bath time of day when omitted; rule added to the ind_food tool description + FOOD RULES (call.js, mirrored in api/live-token.js). Re-run on v130: kind:"dinner" (The Raven, Emberwood, Corkage). At Bath Spa station ar:true fires correctly (nearest 14 min) so she offers a maps search.
+- **Tests 2 & 3 (11:00 inside Roman Baths, 17:30 closed warning): N/A** — depend on deferred item 4 (landmark hours/inside visits); outside-only with no warning as expected.
+- CACHE urum-v130, deployed and verified live. 
+ode --check clean; TOOLS/LIVE_TOOLS identical.
