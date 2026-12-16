@@ -63,10 +63,17 @@
       });
       glLayer.on('error', failGl);
       glLayer.addTo(map);
+      // The bridge never fires 'error' when the style fetch fails, so watch the
+      // MapLibre map directly and fall back to OSM raster if the style is not loaded.
+      const gl = glLayer.getMaplibreMap?.();
+      let glReady = false;
+      gl?.on('load', () => { glReady = true; });
+      gl?.on('idle', () => { glReady = true; });
+      gl?.on('error', () => { if (!gl.isStyleLoaded()) failGl(); });
       setTimeout(() => {
         if (glFailed || !glLayer || !map.hasLayer(glLayer)) return;
         const el = glLayer.getContainer?.();
-        if (!el?.querySelector?.('canvas')) failGl();
+        if (!el?.querySelector?.('canvas') || !gl?.isStyleLoaded() || !glReady) failGl();
       }, 8000);
     } catch (e) {
       failGl();
