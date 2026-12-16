@@ -194,3 +194,8 @@ Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/
 - **Item 8 (chat chips):** chips + composer wrapped in sticky `.chatfoot` (index.html + styles.css) so chips sit above the input bar. Tested headless Chrome 360×800 at normal and XL text: no overlap, all 4 chips visible above the form.
 - **Item 9 (walk_built log):** `applyTrail` logs `walk_built { source, requestedVenue, chosenVenue, mismatch, totalMinutes, warnings }` when `t.source` is set; voice `show_walk` passes `source:'voice'` + requested venue, chat build `source:'chat'`, presets `source:'preset'`. Verified via spy in headless Chrome.
 - CACHE `aurum-v125`, deployed and verified live. `node --check` clean.
+
+## v127 (16 Dec) — session 09 items 5 (remainder) and 6
+- **Item 5 remainder:** api/chat.js prompt now says describe walks only from the JSON block, say if longer/shorter than asked and offer trim/add, never explain timings not in the JSON. (call.js already had these rules from v124.)
+- **Item 6 (map):** break venue gets a numbered-style pin with its kind icon (gold `.pin-num.brk`); during an active walk other venue pins hide below zoom 17 (revealed when `find_food` is called via `M.revealVenues()`, reset on new/stopped walk); `zoomend` redraws pins; `drawPins()` on walk start/continue. Tested headless Chrome: before start 0 venue pins at z15, active 0 at z16, revealed 56, stopped 57.
+- CACHE `aurum-v127`, deployed and verified live. `node --check` clean.
