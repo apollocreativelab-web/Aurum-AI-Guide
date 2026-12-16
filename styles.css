@@ -200,8 +200,10 @@ textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:1
 .sty b{display:block}
 .sty span{font-size:.8rem;color:var(--mute)}
 .opts{display:flex;gap:4px;padding:4px;background:var(--soft);border-radius:14px}
-.opts button{flex:1;min-height:48px;border-radius:11px;font-weight:600}
-.opts button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 4px #0000001f}
+.opts button{flex:1;min-height:48px;border-radius:11px;font-weight:600;padding:4px 6px;line-height:1.2}
+.opts button[aria-pressed=true]{background:var(--brand);color:#fff;box-shadow:0 1px 4px #0000001f}
+.chips button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.chips button[aria-pressed=true]::after{content:' ✓'}
 select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:1rem}
 .lbl{font-weight:600;margin:6px 0 -4px}
 

@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '132';
+window.AurumVersion = '133';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -14,17 +14,17 @@ window.AurumVersion = '132';
   try { store = JSON.parse(localStorage.getItem('aurum') || '{}'); } catch (e) {}
   function save() { try { localStorage.setItem('aurum', JSON.stringify(store)); } catch (e) {} }
   const VISITOR_THEMES = [
-    { id: 'surprise', n: 'Surprise me' },
-    { id: 'roman-waters', n: 'Roman Bath & the waters' },
-    { id: 'georgian', n: 'Georgian & Regency' },
-    { id: 'austen', n: 'Jane Austen' },
-    { id: 'famous', n: 'Famous Bathonians' },
-    { id: 'hidden', n: 'Hidden history' },
-    { id: 'legends-screen', n: 'Legends & screen' },
-    { id: 'christmas', n: 'Christmas in Bath' },
-    { id: 'halloween', n: 'Halloween & ghosts' },
-    { id: 'regency-days', n: 'Regency days' },
-    { id: 'festivals', n: 'Festivals & music' }
+    { id: 'surprise', n: 'Surprise me', short: 'Surprise', ic: '✨' },
+    { id: 'roman-waters', n: 'Roman Bath & the waters', short: 'Roman', ic: '🏛' },
+    { id: 'georgian', n: 'Georgian & Regency', short: 'Georgian', ic: '🏛' },
+    { id: 'austen', n: 'Jane Austen', short: 'Austen', ic: '📖' },
+    { id: 'famous', n: 'Famous Bathonians', short: 'Famous', ic: '⭐' },
+    { id: 'hidden', n: 'Hidden history', short: 'Hidden', ic: '🔍' },
+    { id: 'legends-screen', n: 'Legends & screen', short: 'Legends', ic: '🎬' },
+    { id: 'christmas', n: 'Christmas in Bath', short: 'Christmas', ic: '🎄' },
+    { id: 'halloween', n: 'Halloween & ghosts', short: 'Ghosts', ic: '👻' },
+    { id: 'regency-days', n: 'Regency days', short: 'Regency', ic: '🎩' },
+    { id: 'festivals', n: 'Festivals & music', short: 'Festivals', ic: '🎵' }
   ];
   window.AurumStore = {
     get lang() { return store.lang || 'en'; },
@@ -858,7 +858,7 @@ window.AurumVersion = '132';
   $('lang').innerHTML = LANGS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   $('lang')?.addEventListener('change', () => { store.lang = $('lang').value; save(); applyPrefs(); });
   if ($('themeOpt')) {
-    $('themeOpt').innerHTML = VISITOR_THEMES.map((t) => `<button data-id="${t.id}">${esc(t.n)}</button>`).join('');
+    $('themeOpt').innerHTML = VISITOR_THEMES.map((t) => `<button data-id="${t.id}" title="${esc(t.n)}"><span aria-hidden="true">${t.ic}</span>${esc(t.short)}</button>`).join('');
     $('themeOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.theme = b.dataset.id; save(); applyPrefs(); });
   }
   if ($('chattyOpt')) {
