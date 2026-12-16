@@ -177,6 +177,19 @@
   }
   map.on('zoomend', drawPins);
 
+  // Map button (above zoom): centre on me / show whole walk.
+  function syncMapBtn() {
+    const b = $('mapBtn');
+    if (!b) return;
+    const show = gpsFixed || !!trail;
+    b.hidden = !show;
+    const next = (follow && trail) ? 'route' : 'locate';
+    b.dataset.next = next;
+    b.setAttribute('aria-label', next === 'route' ? 'Show the whole walk' : 'Centre on me');
+    b.title = next === 'route' ? 'Show the whole walk' : 'Centre on me';
+  }
+  map.on('dragstart', () => { if (follow) { follow = false; syncMapBtn(); } });
+
   function moveMe() {
     meMarker.setLatLng([me.lat, me.lng]);
     try { meCircle.setLatLng([me.lat, me.lng]); if (gpsAccuracy) meCircle.setRadius(Math.max(15, gpsAccuracy)); } catch (e) {}
@@ -519,6 +532,7 @@
     drawRoute(); drawPins();
     window.AurumUI?.renderTrail();
     fitTrail();
+    syncMapBtn();
     if (!quiet) window.AurumUI?.closeModal('story');
     saveWalk();
     return true;
@@ -711,6 +725,7 @@
     lastFixAt = Date.now();
     moveMe();
     if (follow) map.panTo([me.lat, me.lng]);
+    syncMapBtn();
     window.AurumUI?.updateLocLabel?.();
     if (!trail || !walk.run || walk.leg >= trail.stops.length) return;
     const radius = arrivalRadius();
@@ -759,6 +774,7 @@
           }
           window.AurumUI?.updateLocLabel?.();
           window.AurumUI?.status?.();
+          syncMapBtn();
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
       );
@@ -794,6 +810,7 @@
     }
     drawPins();
     saveWalk();
+    syncMapBtn();
     window.AurumUI?.status();
   }
 
@@ -804,6 +821,7 @@
     if (!useGps && DEMO) requestAnimationFrame(step);
     drawPins();
     saveWalk();
+    syncMapBtn();
     window.AurumUI?.status();
   }
 
@@ -820,6 +838,7 @@
     if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed
     moveMe();
     drawRoute(); drawPins();
+    syncMapBtn();
     window.AurumUI?.renderTrail?.();
     window.AurumUI?.status?.();
     window.AurumUI?.banner?.('Walk stopped', 'Pick a walk from the menu (top left)');
@@ -897,6 +916,7 @@
       startGps(); refreshPosition();
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
       follow = true;
+      syncMapBtn();
       if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
     },
     // Location lock toggle (top-right icon): on = map follows you, off = free pan
@@ -907,12 +927,18 @@
         map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
         if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
       }
+      syncMapBtn();
       return follow;
     }
   };
 
-  // Overview + locate buttons (zoom buttons are Leaflet's own)
+  // Map button (zoom buttons are Leaflet's own)
   document.addEventListener('DOMContentLoaded', () => {
-    $('overview')?.addEventListener('click', () => { follow = false; fitTrail(); });
+    $('mapBtn')?.addEventListener('click', () => {
+      if (follow && trail) { follow = false; fitTrail(); }
+      else window.AurumMap.centreOnMe();
+      syncMapBtn();
+    });
+    syncMapBtn();
   });
 })();
