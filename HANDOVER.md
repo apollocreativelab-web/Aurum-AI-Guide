@@ -188,3 +188,9 @@ Verified against live site/code on 15 Dec. Items 1–2 already done (SW timeout/
 - Prompts (call.js + api/chat.js): ask which place if several offered; find_food first then break_venue; never say a place is on the walk unless show_walk returned it; describe only from the result; never state opening times — "check before you go".
 - CACHE `aurum-v124`, deployed and verified live. `node --check` clean on all changed JS.
 - **Deferred (future enhancement):** session 09 item 4 opening hours for landmarks (poi-hours.json + weekly agent), items 2/3/5/6/7/8/9.
+
+## v125 (16 Dec) — session 09 items 7, 8, 9
+- **Item 7 (North Parade story):** `data.js` northparade now "built in 1740 by John Wood the Elder as part of his Abbey Orchard scheme. Oliver Goldsmith stayed at No. 11 in 1771, and Edmund Burke in 1797." Unsourced wharf line removed. `facts.json` checked — no matching 1780s/wharf claim (n0033 already says John Wood the Elder).
+- **Item 8 (chat chips):** chips + composer wrapped in sticky `.chatfoot` (index.html + styles.css) so chips sit above the input bar. Tested headless Chrome 360×800 at normal and XL text: no overlap, all 4 chips visible above the form.
+- **Item 9 (walk_built log):** `applyTrail` logs `walk_built { source, requestedVenue, chosenVenue, mismatch, totalMinutes, warnings }` when `t.source` is set; voice `show_walk` passes `source:'voice'` + requested venue, chat build `source:'chat'`, presets `source:'preset'`. Verified via spy in headless Chrome.
+- CACHE `aurum-v125`, deployed and verified live. `node --check` clean.
