@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '133';
+window.AurumVersion = '134';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -95,7 +95,7 @@ window.AurumVersion = '133';
   function openChat() {
     beginConversation(); // capture position once when chat opens
     openModal('chat');
-    const sc = $('chat')?.querySelector('.box');
+    const sc = $('chatBody');
     if (sc) sc.scrollTop = sc.scrollHeight;
   }
   $('pillAvatar')?.addEventListener('click', openChat); // tap Hannah's picture = chat
@@ -534,11 +534,24 @@ window.AurumVersion = '133';
   }
   function renderMsgs() {
     $('msgs').innerHTML = msgs.map((m) => `<div class="m ${m.r}"><span class="av">${m.r === 'g' ? '<img src="/img/guide-sm.jpg" alt="">' : 'A'}</span><div class="ph">${m.img ? `<img src="${esc(m.img)}" alt="Your photo">` : ''}${m.off ? '<span class="off-tag">Offline answer</span>' : ''}<p>${esc(m.t)}</p></div></div>`).join('');
-    const box = $('chat')?.querySelector('.box');
-    if (box && $('chat').classList.contains('on')) box.scrollTop = box.scrollHeight;
   }
-  function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); return msgs.length - 1; }
-  function setMsg(i, t, off) { if (msgs[i]) { msgs[i].t = t; if (off) msgs[i].off = true; saveMemory(); renderMsgs(); } }
+  // New messages: scroll to the bottom, but keep the start of a long answer in view.
+  function scrollMsgsTo(i) {
+    const sc = $('chatBody'); if (!sc || !$('chat')?.classList.contains('on')) return;
+    const el = $('msgs').children[i];
+    if (!el) { sc.scrollTop = sc.scrollHeight; return; }
+    const top = el.offsetTop - sc.offsetTop;
+    if (el.offsetHeight > sc.clientHeight - 24) sc.scrollTop = Math.max(0, top - 8);
+    else sc.scrollTop = sc.scrollHeight;
+  }
+  function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); scrollMsgsTo(msgs.length - 1); return msgs.length - 1; }
+  function setMsg(i, t, off) {
+    if (!msgs[i]) return;
+    msgs[i].t = t; if (off) msgs[i].off = true; saveMemory();
+    const sc = $('chatBody'); const keep = sc ? sc.scrollTop : 0;
+    renderMsgs();
+    if (sc) sc.scrollTop = keep; // streaming: don't yank the view away from the start of the answer
+  }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
   function clearMemory() {
     msgs = [{ ...GREETING }];
