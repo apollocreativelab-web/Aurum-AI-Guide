@@ -265,4 +265,5 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 .cbtn.end svg,.cbtn.dec svg{transform:rotate(135deg)}
 .cbtn.ans{background:#22a55b;color:#fff;border-color:transparent}
 .talkcta{width:100%}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

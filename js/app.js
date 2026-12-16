@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '139';
+window.AurumVersion = '140';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -71,9 +71,32 @@ window.AurumVersion = '139';
   }
 
   // ---- Modals / sheet ----
-  function openModal(id) { $(id).classList.add('on'); }
+  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings'];
+  let modalReturn = null;
+  function syncMapAria() {
+    const any = MODALS.some((m) => $(m)?.classList.contains('on'));
+    $('mapwrap')?.setAttribute('aria-hidden', any ? 'true' : 'false');
+    if (any) $('mapwrap')?.setAttribute('inert', ''); else $('mapwrap')?.removeAttribute('inert');
+  }
+  function openModal(id) {
+    const el = $(id);
+    if (!el) return;
+    if (!el.classList.contains('on')) modalReturn = document.activeElement;
+    el.classList.add('on');
+    syncMapAria();
+    const first = el.querySelector('button:not([disabled]), [href], input, select, textarea');
+    setTimeout(() => { try { (first || el.querySelector('.box'))?.focus({ preventScroll: true }); } catch (e) {} }, 60);
+  }
   function closeModal(id) {
-    $(id).classList.remove('on');
+    const el = $(id);
+    if (!el) return;
+    const was = el.classList.contains('on');
+    el.classList.remove('on');
+    syncMapAria();
+    if (was) {
+      if (modalReturn && document.contains(modalReturn)) { try { modalReturn.focus({ preventScroll: true }); } catch (e) {} }
+      modalReturn = null;
+    }
     if (id === 'story') {
       window.AurumVoice?.stopSpeaking();
       // Closing a story card after an arrival resumes the walk (item 1).
@@ -87,7 +110,7 @@ window.AurumVersion = '139';
   $('settings')?.addEventListener('click', (e) => { if (e.target.id === 'settings') closeModal('settings'); });
   $('sX')?.addEventListener('click', () => closeModal('story'));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeModal('story'); closeModal('settings'); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise(); }
+    if (e.key === 'Escape') { MODALS.forEach(closeModal); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise(); }
   });
 
   // No bottom sheet: full-screen map. Chat opens as its own modal from the

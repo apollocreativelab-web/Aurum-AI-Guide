@@ -43,6 +43,8 @@
   function lang() { return window.AurumStore?.lang || 'en'; }
   function tState(st) {
     const p = $('hannahPill'); if (p) p.dataset.state = st;
+    const live = $('pillLive');
+    if (live) live.textContent = ({ listen: 'Listening', speak: 'Hannah is speaking', think: 'Hannah is thinking', idle: '' })[st] || '';
   }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
@@ -78,6 +80,8 @@
   function setPillMode(mode) {
     const p = $('hannahPill');
     if (p) p.dataset.mode = mode;
+    const live = $('pillLive');
+    if (live) live.textContent = mode === 'ring' ? 'Hannah is calling you' : mode === 'call' ? 'Call with Hannah' : '';
   }
   function showCall(ringing) { setPillMode(ringing ? 'ring' : 'call'); }
   function hideCallBars() { setPillMode('idle'); }

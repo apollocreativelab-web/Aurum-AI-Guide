@@ -36,7 +36,10 @@
   // (CARTO raster light_all is now API-key gated; OpenFreeMap GL style also
   // collapsed through the bridge and sends no CORS headers.)
   const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([51.3815, -2.3595], 15);
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  const zoomCtl = L.control.zoom({ position: 'bottomright' }).addTo(map);
+  const zc = zoomCtl.getContainer();
+  zc.querySelector('.leaflet-control-zoom-in')?.setAttribute('aria-label', 'Zoom in');
+  zc.querySelector('.leaflet-control-zoom-out')?.setAttribute('aria-label', 'Zoom out');
   const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19

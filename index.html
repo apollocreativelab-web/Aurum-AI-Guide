@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=139">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=139">
-<link rel="modulepreload" href="/vendor/retry.js?v=139">
+<link rel="modulepreload" href="/vendor/genai.js?v=140">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=140">
+<link rel="modulepreload" href="/vendor/retry.js?v=140">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=139">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=139">
-<link rel="stylesheet" href="/styles.css?v=139">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=140">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=140">
+<link rel="stylesheet" href="/styles.css?v=140">
 </head>
 <body>
 
@@ -58,6 +58,7 @@
   </div>
   <!-- One persistent Hannah pill, three modes: idle avatar(tap = chat)/call(green); call avatar/photo/mic-or-speaker/hangup(red); ring avatar/decline/answer -->
   <div id="hannahPill" data-mode="idle" data-state="idle" role="group" aria-label="Hannah">
+    <span id="pillLive" class="sr" aria-live="polite"></span>
     <button class="cavatar" id="pillAvatar" aria-label="Chat with Hannah"><img src="/img/guide-sm.jpg" alt=""></button>
     <span id="pillWeak" hidden>Weak signal</span>
     <button class="cbtn call mode-idle" id="pillCall" aria-label="Call Hannah"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
@@ -203,17 +204,17 @@
   <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=139"></script>
-<script src="/vendor/maplibre-gl.js?v=139"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=139"></script>
-<script src="/js/data.js?v=139"></script>
-<script src="/js/telemetry.js?v=139"></script>
-<script src="/js/facts.js?v=139"></script>
-<script src="/js/venues.js?v=139"></script>
-<script src="/js/map.js?v=139"></script>
-<script src="/js/voice.js?v=139"></script>
-<script src="/js/live.js?v=139"></script>
-<script src="/js/call.js?v=139"></script>
-<script src="/js/app.js?v=139"></script>
+<script src="/vendor/leaflet/leaflet.js?v=140"></script>
+<script src="/vendor/maplibre-gl.js?v=140"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=140"></script>
+<script src="/js/data.js?v=140"></script>
+<script src="/js/telemetry.js?v=140"></script>
+<script src="/js/facts.js?v=140"></script>
+<script src="/js/venues.js?v=140"></script>
+<script src="/js/map.js?v=140"></script>
+<script src="/js/voice.js?v=140"></script>
+<script src="/js/live.js?v=140"></script>
+<script src="/js/call.js?v=140"></script>
+<script src="/js/app.js?v=140"></script>
 </body>
 </html>
