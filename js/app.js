@@ -849,7 +849,7 @@ window.AurumVersion = '139';
   // ---- Settings ----
   function applyPrefs() {
     document.documentElement.dataset.style = 'modern'; // single logo theme
-    document.documentElement.style.setProperty('--fs', ({ s: '17px', m: '19px', l: '21.5px' })[store.size || 'm']);
+    document.documentElement.style.setProperty('--fs', ({ s: '15px', m: '16px', l: '19px' })[store.size || 'm']);
     $('sizes').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.size || 'm')));
     $('lang').value = store.lang || 'en';
     $('ringOpt').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ring !== false)));

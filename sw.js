@@ -42,7 +42,8 @@ const SHELL = [
   '/icons/apple-touch-icon.png',
   '/img/guide-sm.jpg',
   '/img/guide.jpg',
-  '/img/logo.png'
+  '/img/logo.png',
+  '/img/logo-256.webp'
 ];
 // The 18 Wikimedia POI photos (from js/data.js) ? precached best-effort so
 // story cards work offline; a failed photo never blocks install.

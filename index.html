@@ -21,7 +21,7 @@
 <link rel="modulepreload" href="/vendor/genai.js?v=139">
 <link rel="modulepreload" href="/vendor/p-retry.js?v=139">
 <link rel="modulepreload" href="/vendor/retry.js?v=139">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&family=Cormorant+Garamond:wght@600;700&family=Cinzel:wght@600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=139">
 <link rel="stylesheet" href="/vendor/maplibre-gl.css?v=139">
 <link rel="stylesheet" href="/styles.css?v=139">
@@ -32,7 +32,7 @@
      short, natural chat that plans your walk; or skip straight to the map. -->
 <div id="startPage" role="dialog" aria-modal="true" aria-labelledby="startH">
   <div class="start-inner">
-    <img class="start-logo" src="/img/logo.png" alt="Bath City Guide — Live Tour Guide logo">
+    <picture><source srcset="/img/logo-256.webp" type="image/webp"><img class="start-logo" src="/img/logo.png" width="170" height="170" alt="Bath City Guide — Live Tour Guide logo"></picture>
     <h1 id="startH">Hannah</h1>
     <p class="start-sub">Your guide to Bath</p>
     <p class="start-note">Tap below and Hannah will have a quick chat with you — what you'd like to see, how long you have, and how you'd like to walk — then plan a route from where you are now.</p>
@@ -78,7 +78,7 @@
 <div class="modal" id="chat" role="dialog" aria-modal="true" aria-labelledby="chatH">
   <div class="box">
     <div class="chathead">
-      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.5rem">Ask Hannah</h2><button class="btn" id="chatX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.25rem">Ask Hannah</h2><button class="btn" id="chatX">Done</button></div>
     </div>
     <div class="chatbody" id="chatBody">
       <div class="chatintro">
@@ -98,7 +98,7 @@
 <div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.7rem">Walks</h2><button class="btn" id="menuX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem">Walks</h2><button class="btn" id="menuX">Done</button></div>
       <div class="lede"><h3>Popular walks</h3></div>
       <div class="rail" id="preMenu"></div>
       <div class="card">
@@ -121,7 +121,7 @@
 <div class="modal" id="walkInfo" role="dialog" aria-modal="true" aria-labelledby="wiH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="wiH" class="grow" style="font-size:1.7rem">Walk details</h2><button class="btn" id="wiX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="wiH" class="grow" style="font-size:1.35rem">Walk details</h2><button class="btn" id="wiX">Done</button></div>
       <div class="lede"><h2 id="wiTitle"></h2><div class="meta" id="wiMeta"></div></div>
       <ol class="stops" id="wiStops"></ol>
     </div>
@@ -154,7 +154,7 @@
 <div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="setH" class="grow" style="font-size:1.7rem">Settings</h2><button class="btn" id="setX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="setH" class="grow" style="font-size:1.35rem">Settings</h2><button class="btn" id="setX">Done</button></div>
       <p class="lbl">Text size</p>
       <div class="opts" id="sizes"></div>
       <p class="lbl">Places on the map</p>
