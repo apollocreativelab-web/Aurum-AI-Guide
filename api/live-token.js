@@ -89,7 +89,7 @@ const LIVE_TOOLS = [{
       parameters: {
         type: 'OBJECT',
         properties: {
-          kind: { type: 'STRING', description: 'cafe, lunch, dinner or afternoon_tea' },
+          kind: { type: 'STRING', description: 'cafe, lunch, dinner or afternoon_tea. Pick by Bath time of day (see timeOfDay in get_my_surroundings): before 11:00 cafe, 11:00-14:30 lunch, 14:30-17:00 cafe or afternoon_tea, after 17:00 dinner. Hunger words ("hungry", "eat", "a bite", "meal") mean lunch or dinner by time of day, never cafe.' },
           band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
           near: { type: 'STRING', description: 'here (visitor position), next_stop, end_of_walk, or on_walk (least detour on the current/planned route)' },
           open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
