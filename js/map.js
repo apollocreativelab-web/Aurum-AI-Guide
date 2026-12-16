@@ -482,6 +482,17 @@
     walk = { leg: 0, d: 0, run: false, last: 0 };
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
+    if (t.source) {
+      const req = t.requestedVenue || null;
+      const chosen = venue?.n || null;
+      try {
+        window.AurumTelemetry?.log('walk_built', {
+          source: t.source, requestedVenue: req, chosenVenue: chosen,
+          mismatch: !!(req && chosen && req.toLowerCase() !== chosen.toLowerCase()),
+          totalMinutes: trail.mins, warnings: []
+        });
+      } catch (e) {}
+    }
     if (!gpsFixed) { me = { lat: origin.lat, lng: origin.lng }; moveMe(); }
     pendingBreak = false; follow = false;
     drawRoute(); drawPins();

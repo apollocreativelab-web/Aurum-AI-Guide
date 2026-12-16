@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=124')
+      sdkPromise = import('/vendor/genai.js?v=125')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -760,7 +760,8 @@
           title: args.title || 'Your walk', stops: ids, br: brKind,
           venueId: breakVenue?.id || null, brAfter: breakAfter,
           brMinutes: args.break_minutes || null, requireOpen: !!breakVenue,
-          budgetMin: args.duration_minutes || null, gentle: !!args.step_free, withChildren: !!args.with_children
+          budgetMin: args.duration_minutes || null, gentle: !!args.step_free, withChildren: !!args.with_children,
+          source: 'voice', requestedVenue: breakVenue?.n || null
         }, true);
         if (!ok) return { ok: false, error: M.lastApplyError || 'Could not draw that walk.' };
         try { UI?.status?.(); } catch (e) {}

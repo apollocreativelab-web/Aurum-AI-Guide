@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '124';
+window.AurumVersion = '125';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -432,6 +432,7 @@ window.AurumVersion = '124';
     r.withChildren = r.withChildren || /child|kid|family|toddler|baby/.test(q.toLowerCase());
     r.hungry = r.hungry || /hungry|eat|food|bite|meal/.test(q.toLowerCase());
     r.budgetMin = r.budgetMin || parseBudget(q);
+    r.source = 'chat';
     await M.applyTrail(r);
     if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
     else if (fallbackKind === 'unreachable') r.intro = "I couldn't reach my planner, so here's a simpler walk. " + (r.intro || '');
@@ -458,7 +459,7 @@ window.AurumVersion = '124';
   if ($('preMenu')) $('preMenu').innerHTML = preHtml;
   async function pickPreset(title) {
     const p = PRE.find((x) => x.title === title);
-    if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1 });
+    if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
     closeModal('menu');
   }
   $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });

@@ -744,7 +744,7 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 130,
    "a": "terrace",
-   "s": "A graceful Georgian terrace facing the river, built in the 1780s. Its residents once watched boats unload at the nearby wharf.",
+   "s": "A graceful Georgian terrace facing the river, built in 1740 by John Wood the Elder as part of his Abbey Orchard scheme. Oliver Goldsmith stayed at No. 11 in 1771, and Edmund Burke in 1797.",
    "layer": 3,
    "zone": "centre"
   },
