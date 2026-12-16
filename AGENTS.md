@@ -100,6 +100,9 @@ Before public launch: delete every marked block (grep must return nothing), keep
 - **SW cache:** stale shell is the #1 cause of "fix didn't apply" reports. Network-first since v54.
 - New POIs (167) have no photos — cards use themed SVG illustrations; original 18 have Wikimedia photos.
 - Day-trip POIs (Wells, Bristol…) are at real far locations — pins correct, not walkable.
+- **Deployment hygiene (v123):** `vercel.json` rewrite only matches extension-less paths (missing assets return 404, not the app page). `.vercelignore` keeps AGENTS/HANDOVER/README/scripts/CSV out of the deployment. Gemini key is sent in the `x-goog-api-key` header (never `?key=`); API errors return short codes (`busy`/`quota`/`failed`) and log detail server-side.
+- **Offline chat (v123):** opening-times/prices questions never return the story; "how long is the rest of my route?" answers from `trail.legs`; a running walk is never replaced offline; offline replies carry an "Offline answer" tag.
+- **API abuse protection (deferred):** `/api/live-token`, `/api/chat`, `/api/photo`, `/api/translate` have no origin check or rate limit yet — see HANDOVER "Future actions" (item 5).
 
 ## Decisions made (don't re-debate)
 - Gemini Live for voice (instant, interruptible, one voice) over STT→LLM→TTS chain.
