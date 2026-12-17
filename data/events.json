@@ -1,0 +1,70 @@
+{
+ "_note": "Update once a year. Dates are inclusive (YYYY-MM-DD). tags match fact themes in js/facts.json.",
+ "events": [
+  {
+   "name": "Bath Christmas Market",
+   "start": "2026-11-26",
+   "end": "2026-12-13",
+   "place": "Abbey Churchyard and surrounding streets",
+   "tags": [
+    "christmas"
+   ]
+  },
+  {
+   "name": "Jane Austen Festival",
+   "start": "2026-09-11",
+   "end": "2026-09-20",
+   "place": "Bath",
+   "tags": [
+    "regency-days",
+    "austen"
+   ]
+  },
+  {
+   "name": "Bath Half Marathon",
+   "start": "2027-03-14",
+   "end": "2027-03-14",
+   "place": "Bath city centre",
+   "tags": [
+    "festivals"
+   ]
+  },
+  {
+   "name": "Bath Festival",
+   "start": "2027-05-14",
+   "end": "2027-06-06",
+   "place": "Bath",
+   "tags": [
+    "festivals"
+   ]
+  },
+  {
+   "name": "Bath Children's Literature Festival",
+   "start": "2027-09-25",
+   "end": "2027-10-03",
+   "place": "Bath",
+   "tags": [
+    "festivals"
+   ]
+  },
+  {
+   "name": "Bath Film Festival",
+   "start": "2027-10-15",
+   "end": "2027-10-24",
+   "place": "Bath",
+   "tags": [
+    "film-tv",
+    "festivals"
+   ]
+  },
+  {
+   "name": "Bath Christmas Market",
+   "start": "2027-11-25",
+   "end": "2027-12-12",
+   "place": "Abbey Churchyard and surrounding streets",
+   "tags": [
+    "christmas"
+   ]
+  }
+ ]
+}

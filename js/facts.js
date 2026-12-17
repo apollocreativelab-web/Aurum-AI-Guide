@@ -27,7 +27,30 @@
     { tags: ['summer'], months: [5, 6, 7] },
     { tags: ['autumn'], months: [8, 9, 10] }
   ];
+  // Date ranges from data/events.json (loaded lazily; falls back to months).
+  let events = null;
+  let eventsPromise = null;
+  function loadEvents() {
+    if (events) return Promise.resolve(events);
+    if (!eventsPromise) {
+      eventsPromise = fetch('/data/events.json')
+        .then((r) => (r.ok ? r.json() : { events: [] }))
+        .then((j) => { events = Array.isArray(j.events) ? j.events : []; return events; })
+        .catch(() => { events = []; return events; });
+    }
+    return eventsPromise;
+  }
+  function eventTags(now) {
+    if (!events || !events.length) return null;
+    const d = now || new Date();
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const out = [];
+    for (const e of events) if (e.start && e.end && ymd >= e.start && ymd <= e.end) out.push(...(e.tags || []));
+    return out;
+  }
   function seasonalTags() {
+    const ev = eventTags();
+    if (ev) return ev;
     const m = new Date().getMonth();
     const out = [];
     for (const s of SEASONAL) if (s.months.includes(m)) out.push(...s.tags);
@@ -47,6 +70,7 @@
   function cellKey(lat, lng) { return `${Math.floor(lat / CELL)},${Math.floor(lng / CELL)}`; }
 
   function load() {
+    loadEvents();
     if (nuggets) return Promise.resolve(nuggets);
     if (!loadPromise) {
       loadPromise = fetch('/js/facts.json')
@@ -236,5 +260,5 @@
   function ready() { return !!nuggets; }
   function count() { return nuggets ? nuggets.length : 0; }
 
-  window.AurumFacts = { load, nearby, search, markTold, isTold, clearTold, ready, count, hav, THEME_TAGS, SYNONYMS };
+  window.AurumFacts = { load, loadEvents, nearby, search, markTold, isTold, clearTold, ready, count, hav, THEME_TAGS, SYNONYMS };
 })();

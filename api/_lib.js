@@ -28,7 +28,7 @@ export function catalog(nearLatLng = null) {
   // with walking minutes so the model can plan from where they actually are.
   const hav = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
   const rows = S.map((s, i) => ({ s, i, d: nearLatLng ? hav(nearLatLng, s) : null }));
-  const line = (r) => `s${r.i + 1} = ${r.s.n} [layer ${r.s.layer || 2}; ${r.s.t.join(', ')}${r.s.sf === false ? ', not step-free inside' : ''}${r.s.steep ? ', steep climb' : ''}] ${r.s.m} min at stop${r.d != null ? `, ${Math.max(1, Math.round((r.d * 1.3) / 60))} min walk` : ''}`;
+  const line = (r) => `s${r.i + 1} = ${r.s.n} [layer ${r.s.layer || 2}; ${r.s.t.join(', ')}${r.s.sf === false ? ', not step-free inside' : ''}${r.s.steep ? ', steep climb' : ''}${r.s.changeable ? ', check before you go' : ''}] ${r.s.m} min at stop${r.d != null ? `, ${Math.max(1, Math.round((r.d * 1.3) / 60))} min walk` : ''}`;
   if (!nearLatLng) return rows.map(line).join('\n');
   const near = rows.slice().sort((a, b) => a.d - b.d).slice(0, 25);
   const nearSet = new Set(near.map((r) => r.i));
@@ -96,6 +96,13 @@ export function venuesForKind(kind, nearLatLng = null, limit = 10) {
 export function stories() {
   const { S } = loadData();
   return S.map((s) => `${s.n}: ${s.s}`).join('\n');
+}
+// Stories for the 20 nearest landmarks (photo questions): keeps the prompt small.
+export function storiesNear(lat, lng, limit = 20) {
+  const { S } = loadData();
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return stories();
+  const hav = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
+  return S.map((s) => ({ s, d: hav({ lat, lng }, s) })).sort((a, b) => a.d - b.d).slice(0, limit).map((x) => `${x.s.n}: ${x.s.s}`).join('\n');
 }
 
 export const LANG_NAMES = {

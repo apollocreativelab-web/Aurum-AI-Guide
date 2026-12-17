@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=144')
+      sdkPromise = import('/vendor/genai.js?v=145')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -744,7 +744,7 @@
         const near = F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading });
         offerFacts(near);
         nearbyFacts = near
-          .map((g) => `${g.title} ? ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend ? tell as a story]' : ''}${g.verified === false ? ' [unverified ? medium confidence, do not stress exact dates/numbers]' : ''}`);
+          .map((g) => `${g.title} ? ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend ? tell as a story]' : ''}${g.verified === false ? ' [unverified ? medium confidence, do not stress exact dates/numbers]' : ''}${g.changeable ? ' [changeable ? add "check before you go"]' : ''}`);
       }
     } catch (e) {}
     return {
@@ -867,7 +867,7 @@
         offerFacts(hits);
         return {
           ok: true,
-          results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`),
+          results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}${h.changeable ? ' [changeable ? add "check before you go"]' : ''}`),
           note: hits.length ? 'Use ONLY these facts for specifics. If the visitor asks for more detail than this, say you do not have it rather than inventing.' : 'No facts found for that. Say so honestly and offer the nearest facts from get_my_surroundings instead. Never invent.'
         };
       }

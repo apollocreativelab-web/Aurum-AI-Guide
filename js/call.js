@@ -104,7 +104,7 @@
     const M = window.AurumMap;
     const stories = M?.S
       ? [...M.S].sort((a, b) => M.dist(M.me, a) - M.dist(M.me, b)).slice(0, 25)
-          .map((s) => `${s.n}: ${s.s}`).join('\n')
+          .map((s) => `${s.n}: ${s.s}${s.changeable ? ' [check before you go]' : ''}`).join('\n')
       : '';
     return [
       `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. Introduce yourself as Hannah, their guide, ONLY at the very start of the call — once is enough. After that, never repeat your name or say "Hannah here" again; just answer naturally. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
@@ -225,25 +225,7 @@
   }
 
   async function storyFor(s) {
-    const lg = lang();
-    if (lg === 'en') return s.s;
-    const key = lg + s.id;
-    if (window.AurumUI?.trCache?.[key]) return window.AurumUI.trCache[key];
-    try {
-      if (!navigator.onLine) return s.s;
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25000);
-      const r = await fetch('/api/translate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: s.s, lang: lg, name: s.n }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (r.ok) {
-        const j = await r.json();
-        if (j.text) { window.AurumUI.trCache[key] = j.text; return j.text; }
-      }
-    } catch (e) {}
+    if (window.AurumUI?.storyTranslation) return window.AurumUI.storyTranslation(s);
     return s.s;
   }
 

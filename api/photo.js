@@ -1,6 +1,6 @@
 // POST /api/photo  multipart: image (jpeg), question, lang, near
 // Returns { text }
-import { stories, langName, sendJson, geminiText, publicError } from './_lib.js';
+import { stories, storiesNear, langName, sendJson, geminiText, publicError } from './_lib.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -45,6 +45,9 @@ export default async function handler(req, res) {
     const q = parts.question || 'What is this?';
     const lang = parts.lang || 'en';
     const near = parts.near || '';
+    const lat = parseFloat(parts.lat);
+    const lng = parseFloat(parts.lng);
+    const hasPos = Number.isFinite(lat) && Number.isFinite(lng);
     const prompt = `You are Hannah — that is YOUR name. You are a warm, knowledgeable walking guide for visitors to Bath, UK. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. Many visitors are older or from abroad: use clear, simple language. Plain text, no markdown. Reply in ${langName(lang)}.
 The visitor has just taken this photo and asks: "${q}"
 ${near}
@@ -54,7 +57,7 @@ Work out what the photo shows: a landmark, a building or architectural detail, a
 - If you cannot tell for sure, say what it might be and how confident you are. Never guess a name as if it were certain.
 Keep it to 3–5 sentences.
 Known landmark stories you can draw on:
-${stories()}`;
+${hasPos ? storiesNear(lat, lng, 20) : stories()}`;
     const text = await geminiText(prompt, { images: [{ mime: img.mime, data: img.data.toString('base64') }], timeoutMs: 30000 });
     return sendJson(res, 200, { text });
   } catch (e) {

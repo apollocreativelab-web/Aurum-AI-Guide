@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '144';
+window.AurumVersion = '145';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -65,7 +65,16 @@ window.AurumVersion = '144';
       bridge: `<rect x="80" y="70" width="440" height="60" fill="${stone}"/>${[0,1,2,3,4,5,6,7,8].map((i) => `<rect x="${96 + i * 48}" y="84" width="16" height="22" rx="8" fill="${b}" opacity=".5"/>`).join('')}<path d="M80 130h440v50H80z" fill="${stone}"/><path d="M120 180a60 40 0 0 1 120 0zM240 180a60 40 0 0 1 120 0zM360 180a60 40 0 0 1 120 0z" fill="${a}"/><rect x="0" y="168" width="600" height="12" fill="${a}"/>`,
       terrace: `<path d="M20 180 V70 Q300 40 580 70 V180z" fill="${stone}"/>${[...Array(11)].map((_, i) => `<rect x="${44 + i * 50}" y="86" width="16" height="26" fill="${b}" opacity=".55"/><rect x="${44 + i * 50}" y="128" width="16" height="26" fill="${b}" opacity=".55"/><rect x="${66 + i * 50}" y="80" width="6" height="100" fill="#ffffff55"/>`).join('')}`,
       park: `<rect x="0" y="130" width="600" height="50" fill="${a}"/><circle cx="140" cy="110" r="44" fill="${a}"/><circle cx="200" cy="95" r="36" fill="${a}" opacity=".85"/><rect x="136" y="120" width="8" height="30" fill="${stone}"/><path d="M320 132 V96 Q440 76 560 96 V132z" fill="${stone}"/>`,
-      venue: `<rect x="210" y="56" width="180" height="124" rx="6" fill="${stone}"/><path d="M200 56h200l-14-26H214z" fill="${g}"/>${[0,1,2,3,4].map((i) => `<path d="M${214 + i * 37} 56q18 20 37 0" fill="${i % 2 ? '#fff' : g}"/>`).join('')}<rect x="236" y="96" width="56" height="84" fill="${b}" opacity=".6"/><rect x="308" y="96" width="60" height="44" fill="${b}" opacity=".6"/>`
+      venue: `<rect x="210" y="56" width="180" height="124" rx="6" fill="${stone}"/><path d="M200 56h200l-14-26H214z" fill="${g}"/>${[0,1,2,3,4].map((i) => `<path d="M${214 + i * 37} 56q18 20 37 0" fill="${i % 2 ? '#fff' : g}"/>`).join('')}<rect x="236" y="96" width="56" height="84" fill="${b}" opacity=".6"/><rect x="308" y="96" width="60" height="44" fill="${b}" opacity=".6"/>`,
+      street: `<rect x="0" y="140" width="600" height="40" fill="${a}"/><path d="M40 140 V60 H180 V140zM220 140 V40 H380 V140zM420 140 V70 H560 V140z" fill="${stone}"/>${[0,1,2,3,4,5,6,7,8,9,10,11].map((i) => `<rect x="${56 + (i % 4) * 30}" y="${78 + Math.floor(i / 4) * 26}" width="14" height="16" fill="${b}" opacity=".55"/>`).join('')}<rect x="0" y="150" width="600" height="6" fill="#ffffff44"/>`,
+      museum: `<rect x="120" y="70" width="360" height="110" fill="${stone}"/><path d="M100 70 L300 26 L500 70z" fill="${stone}"/><rect x="140" y="70" width="320" height="10" fill="${g}"/>${[0,1,2,3,4].map((i) => `<rect x="${160 + i * 62}" y="92" width="22" height="88" fill="${b}" opacity=".55"/>`).join('')}<rect x="270" y="120" width="60" height="60" fill="${b}" opacity=".7"/>`,
+      church: `<rect x="250" y="60" width="100" height="120" fill="${stone}"/><path d="M270 180v-60a30 30 0 0 1 60 0v60z" fill="${b}" opacity=".55"/><rect x="286" y="10" width="28" height="50" fill="${stone}"/><path d="M300 0 L300 20 M290 8 H310" stroke="${g}" stroke-width="4"/>`,
+      canal: `<rect x="0" y="120" width="600" height="60" fill="${a}"/><path d="M0 120 H600 V132 H0z" fill="${stone}"/><path d="M60 150 H260 L300 132 H520" stroke="${stone}" stroke-width="10" fill="none"/><rect x="330" y="96" width="120" height="26" rx="4" fill="${stone}"/><rect x="350" y="84" width="60" height="14" fill="${g}"/>`,
+      station: `<rect x="80" y="80" width="440" height="100" fill="${stone}"/><path d="M60 80 Q300 20 540 80z" fill="${g}"/><rect x="120" y="110" width="360" height="70" fill="${b}" opacity=".5"/><rect x="0" y="160" width="600" height="20" fill="${a}"/>`,
+      seaside: `<rect x="0" y="120" width="600" height="60" fill="${a}"/><path d="M0 120 Q150 100 300 120 T600 120 V132 H0z" fill="#ffffff55"/><path d="M120 120 V60 M120 70 Q160 60 190 72" stroke="${stone}" stroke-width="6" fill="none"/><rect x="380" y="70" width="120" height="50" fill="${stone}"/><path d="M370 70 L440 40 L510 70z" fill="${g}"/>`,
+      town: `<path d="M20 180 V100 H120 V70 H220 V110 H320 V60 H430 V100 H580 V180z" fill="${stone}"/>${[0,1,2,3,4,5,6,7,8,9,10,11,12,13].map((i) => `<rect x="${40 + i * 38}" y="${112 + (i % 3) * 14}" width="14" height="16" fill="${b}" opacity=".55"/>`).join('')}<rect x="0" y="168" width="600" height="12" fill="${a}"/>`,
+      view: `<rect x="0" y="0" width="600" height="180" fill="${b}"/><circle cx="470" cy="50" r="30" fill="${g}" opacity=".9"/><path d="M0 150 L120 100 L220 130 L340 80 L460 120 L600 90 V180 H0z" fill="${stone}" opacity=".85"/><path d="M0 170 L150 130 L300 155 L450 120 L600 140 V180 H0z" fill="${a}"/>`,
+      garden: `<rect x="0" y="130" width="600" height="50" fill="${a}"/><circle cx="120" cy="100" r="40" fill="${a}"/><circle cx="180" cy="90" r="30" fill="${a}" opacity=".85"/><circle cx="480" cy="100" r="40" fill="${a}"/><path d="M260 140 V90 Q300 70 340 90 V140z" fill="${stone}"/><rect x="290" y="110" width="20" height="30" fill="${b}" opacity=".6"/>`
     };
     return `<svg viewBox="0 0 600 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${sky}${k2[kind] || k2.terrace}</svg>`;
   }
@@ -246,6 +255,52 @@ window.AurumVersion = '144';
   // ---- Story / venue cards ----
   let sheetItem = null, sheetMode = null;
   const trCache = {};
+  // Pre-translated stories (data/stories-i18n.<lang>.json), loaded lazily per
+  // language; fallback translations cached in localStorage so a reload keeps them.
+  const trI18n = {};
+  const TR_KEY = 'aurum-tr';
+  let trSaved = null;
+  function trLoadSaved() {
+    if (trSaved) return trSaved;
+    try { trSaved = JSON.parse(localStorage.getItem(TR_KEY) || '{}') || {}; } catch (e) { trSaved = {}; }
+    return trSaved;
+  }
+  function trSave(key, text) {
+    const all = trLoadSaved();
+    all[key] = text;
+    const keys = Object.keys(all);
+    if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete all[k];
+    try { localStorage.setItem(TR_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function trLoadI18n(lg) {
+    if (trI18n[lg]) return trI18n[lg];
+    trI18n[lg] = fetch('/data/stories-i18n.' + lg + '.json')
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+    return trI18n[lg];
+  }
+  async function storyTranslation(s) {
+    const lg = store.lang || 'en';
+    if (lg === 'en') return s.s;
+    const key = lg + s.id;
+    if (trCache[key]) return trCache[key];
+    const saved = trLoadSaved();
+    if (saved[key]) { trCache[key] = saved[key]; return saved[key]; }
+    const map = await trLoadI18n(lg);
+    if (map && map[s.id]) { trCache[key] = map[s.id]; return map[s.id]; }
+    try {
+      if (!navigator.onLine) return s.s;
+      const r = await fetch('/api/translate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: s.s, lang: lg, name: s.n })
+      });
+      if (r.ok) {
+        const j = await r.json();
+        if (j.text) { trCache[key] = j.text; trSave(key, j.text); return j.text; }
+      }
+    } catch (e) {}
+    return s.s;
+  }
   function setHero(kind, stop) {
     const h = $('sArt');
     [...h.querySelectorAll('svg[aria-hidden], img')].forEach((s) => s.remove());
@@ -255,6 +310,8 @@ window.AurumVersion = '144';
       const img = document.createElement('img');
       img.src = stop.img;
       img.alt = stop.n + ', Bath';
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
       img.onerror = () => {
         img.remove();
@@ -275,21 +332,15 @@ window.AurumVersion = '144';
     }
   }
   async function showStoryText(s) {
-    $('sB').textContent = s.s; $('sTr').hidden = true;
+    $('sB').textContent = s.s + (s.changeable ? '\n\nCheck before you go.' : ''); $('sTr').hidden = true;
     const lg = store.lang || 'en'; if (lg === 'en') return;
     const key = lg + s.id;
     if (trCache[key]) { $('sB').textContent = trCache[key]; return; }
+    const saved = trLoadSaved();
+    if (saved[key]) { trCache[key] = saved[key]; $('sB').textContent = saved[key]; return; }
     $('sTr').hidden = false;
-    try {
-      const r = await fetch('/api/translate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: s.s, lang: lg, name: s.n })
-      });
-      if (r.ok) {
-        const j = await r.json();
-        if (j.text) { trCache[key] = j.text; if (sheetItem === s) $('sB').textContent = j.text; }
-      }
-    } catch (e) {}
+    const text = await storyTranslation(s);
+    if (sheetItem === s) $('sB').textContent = text + (s.changeable ? '\n\nCheck before you go.' : '');
     $('sTr').hidden = true;
   }
   function openStop(s, walking) {
@@ -615,7 +666,8 @@ window.AurumVersion = '144';
     const near = F.nearby(M.me, { radiusM: 120, limit: 8, theme: store.theme || 'surprise', heading: M.gpsHeading });
     if (!near.length) return '';
     const lines = near.map((g) => `- ${g.title} (${g.distM} m): ${g.fact}${g.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${g.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`);
-    return `Nearby facts (use ONLY these for specific facts about what is around the visitor; if asked about something not covered, say so and offer the nearest of these):\n${lines.join('\n')}`;
+    const chg = near.some((g) => g.changeable);
+    return `Nearby facts (use ONLY these for specific facts about what is around the visitor; if asked about something not covered, say so and offer the nearest of these):\n${lines.join('\n')}${chg ? '\nSome of these places change (opening, contents, shops): add "check before you go".' : ''}`;
   }
   function context() {
     const { ls, vs } = nearestPlaces();
@@ -850,6 +902,7 @@ window.AurumVersion = '144';
       fd.append('question', q || 'What is this?');
       fd.append('lang', store.lang || 'en');
       fd.append('near', nearHere());
+      if (M.gpsFixed && M.me) { fd.append('lat', String(M.me.lat)); fd.append('lng', String(M.me.lng)); }
       const r = await fetch('/api/photo', { method: 'POST', body: fd });
       if (r.ok) { const j = await r.json(); text = j.text || ''; }
     } catch (e) {}
@@ -1093,7 +1146,7 @@ window.AurumVersion = '144';
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
-    openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache,
+    openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
     getTheme() { return store.theme || 'surprise'; },

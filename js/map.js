@@ -778,7 +778,7 @@
           // (that showed the "I'm at …" button and caused a false arrival).
           if (err && err.code === 1) {
             gpsFixed = false; gpsPerm = 'denied';
-            window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Aurum');
+            window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Hannah');
           } else if (!gpsFixed || Date.now() - lastFixAt > 60000) {
             gpsFixed = false; gpsPerm = 'unavailable';
           }
