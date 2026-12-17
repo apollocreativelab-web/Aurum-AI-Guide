@@ -231,7 +231,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=151')
+      sdkPromise = import('/vendor/genai.js?v=152')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -695,14 +695,14 @@
         if (now - pttLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false; pttCancel = false;
         sendAudioStreamEnd('ptt-cancel');
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
         return;
       }
       if (vadStreamOpen) {
         if (now < pttReleaseUntil) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false;
         sendAudioStreamEnd('ptt-release');
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
         return;
       }
       vadPreRoll.push(bytes);
@@ -754,7 +754,7 @@
         // turn after silenceDurationMs. Sending it from the client cut the
         // visitor off mid-sentence whenever the gate closed on a pause.
         vadStreamOpen = false;
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
       }
       return;
     }
