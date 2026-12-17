@@ -818,7 +818,7 @@
             for (let i = 0; i < outLen; i++) {
               const idx = Math.floor(i * ratio);
               const v = Math.max(-1, Math.min(1, ch[idx] || 0));
-              out[i] = v < 0 ? v * 32768 : v * 32767;
+              out[i] = Math.round(v * 32767);
               sum += v * v;
             }
             const rms = Math.sqrt(sum / Math.max(1, outLen));
@@ -1081,7 +1081,7 @@
         const near = F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading });
         offerFacts(near);
         nearbyFacts = near
-          .map((g) => `${g.title} ? ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend ? tell as a story]' : ''}${g.verified === false ? ' [unverified ? medium confidence, do not stress exact dates/numbers]' : ''}${g.changeable ? ' [changeable ? add "check before you go"]' : ''}`);
+          .map((g) => `${g.title} — ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${g.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}${g.changeable ? ' [changeable — add "check before you go"]' : ''}`);
       }
     } catch (e) {}
     return {
@@ -1206,7 +1206,7 @@
         offerFacts(hits);
         return {
           ok: true,
-          results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}${h.changeable ? ' [changeable ? add "check before you go"]' : ''}`),
+          results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}${h.changeable ? ' [changeable — add "check before you go"]' : ''}`),
           note: hits.length ? 'Use ONLY these facts for specifics. If the visitor asks for more detail than this, say you do not have it rather than inventing.' : 'No facts found for that. Say so honestly and offer the nearest facts from get_my_surroundings instead. Never invent.'
         };
       }

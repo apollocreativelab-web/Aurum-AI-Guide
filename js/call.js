@@ -398,7 +398,7 @@
     const story = await storyFor(s);
     if (!callActive) return;
     const en = lang() === 'en';
-    const spoken = en ? `${s.n}. ${story} Ask me anything about it ? just talk, you can interrupt me.` : story;
+    const spoken = en ? `${s.n}. ${story} Ask me anything about it — just talk, you can interrupt me.` : story;
     window.AurumUI?.pushMsg('g', spoken);
     await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`);
   }
@@ -506,23 +506,23 @@
   // INTAKE_INTRO stays as the spoken opener.
   let intake = null;
   const INTAKE_INTRO = {
-    en: "Hello, and welcome to Bath ? I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So ? what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
-    de: "Hallo und willkommen in Bath ? ich bin Hannah, Ihre Reisef?hrerin. Ich kann eine Route f?r Sie planen, Ihnen die Geschichten der Orte erz?hlen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie k?nnen mich jederzeit unterbrechen. Was f?r eine Tour w?nschen Sie sich? Vielleicht georgianische Architektur, r?mische Geschichte, Jane Austen oder etwas Ruhigeres?",
-    fr: "Bonjour et bienvenue ? Bath ? je suis Hannah, votre guide. Je peux pr?parer une promenade pour vous, vous raconter l'histoire des lieux et r?pondre ? vos questions en chemin. Parlez simplement, vous pouvez m'interrompre ? tout moment. Alors ? quel type de visite souhaitez-vous ? Architecture g?orgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
-    es: "Hola y bienvenido a Bath ? soy Hannah, tu gu?a. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ?qu? tipo de tour te gustar?a? ?Arquitectura georgiana, historia romana, Jane Austen, o algo m?s tranquilo?",
-    it: "Ciao e benvenuto a Bath ? sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora ? che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di pi? tranquillo?",
-    nl: "Hallo en welkom in Bath ? ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus ? wat voor tour zou je willen? Georgiaanse architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
-    pl: "Dzie? dobry i witamy w Bath ? jestem Hannah, twoja przewodniczka. Mog? zaplanowa? spacer, opowiedzie? historie miejsc i odpowiada? na pytania w drodze. Po prostu m?w, mo?esz mi przerwa? w ka?dej chwili. Wi?c ? na jak? wycieczk? masz ochot?? Architektura georgia?ska, historia rzymska, Jane Austen, czy co? spokojniejszego?",
-    zh: "???????????????????????????????????????????????????????????????????????????????????????????????????????????????????",
-    ja: "?????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????",
-    ko: "?????, ??? ?? ?? ????? ? ??? ?????. ?? ??? ????, ???? ??? ???? ?????, ??? ??? ?? ?? ? ???. ?? ?????. ???? ?? ???? ?????. ?? ? ?? ??? ?????? ??? ??, ?? ??, ?? ???, ??? ? ? ??? ?????"
+    en: "Hello, and welcome to Bath — I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
+    de: "Hallo und willkommen in Bath — ich bin Hannah, Ihre Reiseführerin. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
+    fr: "Bonjour et bienvenue à Bath — je suis Hannah, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous\u00A0?\u00A0Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille\u00A0?",
+    es: "Hola y bienvenido a Bath — soy Hannah, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
+    it: "Ciao e benvenuto a Bath — sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
+    nl: "Hallo en welkom in Bath — ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgiaanse architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
+    pl: "Dzień dobry i witamy w Bath — jestem Hannah, twoja przewodniczka. Mogę zaplanować spacer, opowiedzieć historie miejsc i odpowiadać na pytania w drodze. Po prostu mów, możesz mi przerwać w każdej chwili. Więc — na jaką wycieczkę masz ochotę? Architektura georgiańska, historia rzymska, Jane Austen, czy coś spokojniejszego?",
+    zh: "你好，欢迎来到巴斯——我是汉娜，你的导游。我可以为你规划一条步行路线，讲述你路过之处的故事，并一路回答你的问题。尽管说，你随时可以打断我。那么——你想来什么样的游览？也许是乔治亚式建筑、罗马历史、简·奥斯汀，或者更安静一些的地方？",
+    ja: "こんにちは、バスへようこそ——ガイドのハンナです。散策コースを計画したり、通りがかりの場所の物語を話したり、途中で質問にお答えしたりできます。話しかけてください。いつでも途中で止めてもらって大丈夫です。さて——どんなツアーがご希望ですか？ジョージアン建築、ローマの歴史、ジェーン・オースティン、あるいはもっと静かな場所でしょうか？",
+    ko: "안녕하세요, 배스에 오신 것을 환영합니다 — 가이드 한나입니다. 산책 코스를 계획하고, 지나가는 장소의 이야기를 들려드리며, 길에서 질문에 답해 드릴 수 있어요. 그냥 말씀하세요. 언제든지 저를 끊으셔도 괜찮습니다. 그럼 — 어떤 투어를 원하시나요? 조지아 건축, 로마 역사, 제인 오스틴, 아니면 좀 더 조용한 곳일까요?"
   };
 
   async function startIntake() {
     if (callActive) { showCall(false); return; }
     if (!navigator.onLine) {
       milestone('no-signal-shown', { where: 'intake' });
-      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah ? the map and walks still work');
+      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
       return;
     }
     if (!(await signalOk())) { weakChoice('intake'); return; }
