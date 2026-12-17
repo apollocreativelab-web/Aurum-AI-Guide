@@ -227,7 +227,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=146')
+      sdkPromise = import('/vendor/genai.js?v=147')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -317,21 +317,17 @@
   }
 
   // ---- Slow-4G playback (session 08 items 4-5) ----
-  // Learned lead persists across calls (localStorage, eases back over ~10 min)
-  // instead of resetting to 250ms every call. Pre-roll per answer is chosen
-  // from how fast audio arrives vs real time. Never change playbackRate.
+  // Lead starts at 400 ms every call (17 Dec item 1: no longer persisted —
+  // the old localStorage value had ratcheted to 1.2 s on Mac's phone).
+  // It grows +150 ms on a real underrun and shrinks -100 ms after 20 s
+  // without one, min 250 ms. Never change playbackRate.
   const LEAD_KEY = 'aurum-lead';
-  function loadLead() {
-    try {
-      const j = JSON.parse(localStorage.getItem(LEAD_KEY) || 'null');
-      if (j && j.leadSec >= 0.25 && j.leadSec <= 2.5 && j.at && Date.now() - j.at < 10 * 60 * 1000) return j.leadSec;
-    } catch (e) {}
-    return 0.25;
-  }
-  function saveLead() {
-    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ leadSec, at: Date.now() })); } catch (e) {}
-  }
-  let leadSec = loadLead();
+  const LEAD_START = 0.4;
+  const LEAD_MIN = 0.25;
+  const LEAD_MAX = 1.2;
+  try { localStorage.removeItem(LEAD_KEY); } catch (e) {}
+  let leadSec = LEAD_START;
+  let lastUnderrunAt = 0;
   let underruns = 0;
   let rebuffers = 0;
   let bytesDown = 0, bytesUp = 0;
@@ -395,6 +391,44 @@
   let pendingSec = 0;
   let playing = false;        // playback has started for the current answer
   let fadeTimer = null;
+  let turnDone = false;       // turnComplete received for the reply being played
+  let discardReply = false;   // client-side barge-in: drop the rest of this reply
+  let replyWatch = null;
+  let leadTimer = null;
+  let fadedOut = false;
+
+  function finishReply() {
+    if (!playing) { turnDone = false; return; }
+    playing = false;
+    turnDone = false;
+    playTime = 0;
+    if (connected && !prebuffered) setState('listen');
+  }
+  function watchReply() {
+    if (replyWatch) return;
+    replyWatch = setInterval(() => {
+      if (!turnDone) { clearInterval(replyWatch); replyWatch = null; return; }
+      if (!audioCtx || audioCtx.currentTime >= playTime) {
+        clearInterval(replyWatch); replyWatch = null;
+        finishReply();
+      }
+    }, 100);
+  }
+  function startLeadWatch() {
+    stopLeadWatch();
+    lastUnderrunAt = Date.now();
+    leadTimer = setInterval(() => {
+      if (!connected) return;
+      if (Date.now() - lastUnderrunAt >= 20000 && leadSec > LEAD_MIN) {
+        leadSec = Math.max(LEAD_MIN, Math.round((leadSec - 0.1) * 100) / 100);
+        lastUnderrunAt = Date.now();
+      }
+    }, 1000);
+  }
+  function stopLeadWatch() {
+    if (leadTimer) { clearInterval(leadTimer); leadTimer = null; }
+    if (replyWatch) { clearInterval(replyWatch); replyWatch = null; }
+  }
 
   function fadeOutQuick() {
     if (!outGain || !audioCtx) return;
@@ -424,19 +458,21 @@
     src.connect(outGain || ctx.destination);
     const now = ctx.currentTime;
     if (playTime < now) {
-      // Underrun: previous audio already finished before this chunk arrived.
-      // Each underrun is also a rebuffer (quick fade-out/fade-in recovery),
-      // so the two counters agree.
+      // Real underrun: a chunk of the SAME reply arrived after the previous
+      // chunk finished playing. (A new reply goes through the pre-roll path
+      // in playPcm, so it never lands here.)
       underruns++; rebuffers++;
+      lastUnderrunAt = Date.now();
       fadeOutQuick();
-      if (leadSec < 1.2) leadSec = Math.min(1.2, leadSec + 0.15);
-      saveLead();
+      fadedOut = true;
+      if (leadSec < LEAD_MAX) leadSec = Math.min(LEAD_MAX, Math.round((leadSec + 0.15) * 100) / 100);
       console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
     }
     if (playTime < now + leadSec) playTime = now + leadSec;
     if (!firstPlayedAt) firstPlayedAt = Date.now();
+    if (!turnFirstHeardAt && turnStartAt) turnFirstHeardAt = Date.now();
     src.start(playTime);
-    if (underruns && outGain && outGain.gain.value < 0.5) fadeInQuick();
+    if (fadedOut && outGain && outGain.gain.value < 0.5) { fadeInQuick(); fadedOut = false; }
     playTime += buf.duration;
     answerPlayedSec += buf.duration;
     sources.push(src);
@@ -466,6 +502,9 @@
     if (!answerStartAt) { answerStartAt = Date.now(); answerAudioSec = 0; answerPlayedSec = 0; rateWin = []; }
     answerAudioSec += n / 24000;
     rateWin.push({ t: Date.now(), sec: n / 24000 });
+    if (discardReply) return;
+    // Previous reply fully played? Then this is a new reply, not an underrun.
+    if (playing && turnDone && ctx.currentTime >= playTime) finishReply();
     // Pre-roll: hold chunks until the lead is buffered, then start. While
     // ringing (prebuffered) hold everything until Answer flushes.
     if (!playing) {
@@ -488,6 +527,8 @@
     sources = [];
     pendingChunks = []; pendingSec = 0;
     playing = false;
+    turnDone = false;
+    fadedOut = false;
     playTime = 0;
     try { if (outGain) outGain.gain.value = 1; } catch (e) {}
   }
@@ -660,6 +701,13 @@
         for (const p of vadPreRoll) sendMicPacket(p);
         vadPreRoll = [];
         vadStreamOpen = true;
+        // Client-side barge-in (17 Dec item 4): the visitor spoke while
+        // queued audio is still playing — stop local playback at once.
+        if (playing && (lastState === 'speak' || turnDone)) {
+          discardReply = true;
+          stopPlayback();
+          setState('listen');
+        }
       }
       vadLastSpeechAt = now;
       sendMicPacket(bytes);
@@ -1324,7 +1372,8 @@
               }
               const sc = msg.serverContent;
               if (sc) {
-                if (sc.interrupted) { logSrv('interrupted', {}); turnInterrupted = true; stopPlayback(); setState('listen'); }
+                          if (sc.interrupted) { logSrv('interrupted', {}); turnInterrupted = true; stopPlayback(); discardReply = false; setState('listen'); }
+                          if (sc.turnComplete) discardReply = false;
                 if (sc.inputTranscription?.text) {
                   // GDPR-SENSITIVE: visitor speech transcript (full mode only)
                   logSrv('inputTranscription', { chars: sc.inputTranscription.text.length }, { text: sc.inputTranscription.text });
@@ -1369,7 +1418,11 @@
                   answerStartAt = 0; answerAudioSec = 0;
                   if (pendingSec > 0 && !playing) flushPending();
                   flushUser(); flushGuide();
-                  if (connected && !prebuffered) setState('listen');
+                  // Stay in 'speak' until the queued audio has actually played
+                  // (17 Dec item 4); finishReply() then switches to 'listen'.
+                  turnDone = true;
+                  if (playing) watchReply();
+                  else if (connected && !prebuffered) setState('listen');
                   try { onTurnCb && onTurnCb(); } catch (e) {}
                 }
                 if (sc.generationComplete) logSrv('generationComplete', {});
@@ -1489,9 +1542,12 @@
     turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
+    turnDone = false; discardReply = false; fadedOut = false;
+    leadSec = FLAGS.leadMs ? FLAGS.leadMs / 1000 : LEAD_START;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
     startTrace();
+    startLeadWatch();
     unlockAudio();
     const micOk = await startMic();
     if (!micOk) { wantConnected = false; callStartedAt = 0; return false; }
@@ -1518,9 +1574,12 @@
     turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
+    turnDone = false; discardReply = false; fadedOut = false;
+    leadSec = FLAGS.leadMs ? FLAGS.leadMs / 1000 : LEAD_START;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
     startTrace();
+    startLeadWatch();
     unlockAudio();
     const ok = await connect(systemInstruction);
     if (!ok) { prebuffered = false; wantConnected = false; return false; }
@@ -1537,7 +1596,6 @@
     unlockAudio();
     const micOk = await startMic();
     if (pendingSec > 0) flushPending();
-    else playing = true; // nothing buffered yet; play live as it arrives
     if (!micOk) console.log('[live] prebuffered answer: mic failed, audio still plays');
     return true;
   }
@@ -1556,6 +1614,7 @@
       stopMic();
       stopBacklogSampler();
       stopRateWatch();
+      stopLeadWatch();
       stopTrace();
     }
   }
@@ -1572,6 +1631,7 @@
     if (!session || !connected) return false;
     expectAnswer = true;
     answerStartAt = 0; answerAudioSec = 0; answerPlayedSec = 0;
+    discardReply = false;
     guideWords = '';
     lastMsgAt = Date.now();
     armStallWatch();
@@ -1602,6 +1662,7 @@
     stopMic();
     stopBacklogSampler();
     stopRateWatch();
+    stopLeadWatch();
     if (wasActive) logCallSummary('hangup');
     stopTrace();
     callStartedAt = 0;
