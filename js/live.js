@@ -60,6 +60,8 @@
   let traceOverlayTimer = null;
   let lastTrace = null;
   let lastMicRms = 0;
+  let lastOutputs = [];
+  const BT_RE = /bluetooth|airpods|buds|headset|wireless|earphone|beats|jabra|sony wh|wf-|freebuds/i;
   let lastAudioStreamEnd = null; // { reason, at } for the turn event
   let turnInterrupted = false;
   let turnFirstHeardAt = 0;
@@ -121,8 +123,9 @@
     try {
       navigator.mediaDevices?.enumerateDevices?.().then((list) => {
         const outs = list.filter((d) => d.kind === 'audiooutput').map((d) => d.label || '(unlabelled)');
+        lastOutputs = outs;
         // GDPR-SENSITIVE: audio output device labels (full mode only)
-        window.AurumTelemetry?.log('mic', { callId, reason: 'outputs', outputs: outs }, { outputs: outs });
+        window.AurumTelemetry?.log('mic', { callId, reason: 'outputs', outputs: outs, bluetooth: outs.some((l) => BT_RE.test(l)) }, { outputs: outs });
       }).catch(() => {});
     } catch (e) {}
   }
@@ -134,6 +137,7 @@
     traceWin = newWin();
     lastSrvAt = Date.now(); lastSrvKind = '';
     lastSentAt = 0; srvAudioBytes = 0; srvAudioChunks = 0;
+    lastOutputs = [];
     longTasks = [];
     try {
       if (window.PerformanceObserver) {
@@ -227,7 +231,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=149')
+      sdkPromise = import('/vendor/genai.js?v=150')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1538,7 +1542,11 @@
         micRmsAvg: micRmsN ? Math.round((micRmsSum / micRmsN) * 10000) / 10000 : null,
         micRmsMax: Math.round(micRmsMax * 10000) / 10000,
         micSentPct: micPackets ? Math.round((micSent / micPackets) * 100) : null,
-        ptt: pttMode
+        ptt: pttMode,
+        micLabel: traceMicTrack?.label || null,
+        micBluetooth: BT_RE.test(traceMicTrack?.label || ''),
+        outputs: lastOutputs,
+        outputBluetooth: lastOutputs.some((l) => BT_RE.test(l))
       });
     } catch (e) {}
   }
