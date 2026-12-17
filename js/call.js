@@ -502,87 +502,27 @@
   // ---- Start-page intake: a short, natural chat that plans your walk ----
   // One question at a time (theme -> length -> mobility -> children), then
   // builds the walk from the visitor's current position. Never a form.
-  let intake = null; // { step, theme, length, mobility, children }
+  // The old text-path intake (intakeTurn) is dead under Live and removed;
+  // INTAKE_INTRO stays as the spoken opener.
+  let intake = null;
   const INTAKE_INTRO = {
-    en: "Hello, and welcome to Bath — I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So — what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
-    de: "Hallo und willkommen in Bath — ich bin Hannah, Ihr Reiseführer. Ich kann eine Route für Sie planen, Ihnen die Geschichten der Orte erzählen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie können mich jederzeit unterbrechen. Was für eine Tour wünschen Sie sich? Vielleicht georgianische Architektur, römische Geschichte, Jane Austen oder etwas Ruhigeres?",
-    fr: "Bonjour et bienvenue à Bath — je suis Hannah, votre guide. Je peux préparer une promenade pour vous, vous raconter l'histoire des lieux et répondre à vos questions en chemin. Parlez simplement, vous pouvez m'interrompre à tout moment. Alors — quel type de visite souhaitez-vous ? Architecture géorgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
-    es: "Hola y bienvenido a Bath — soy Hannah, tu guía. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ¿qué tipo de tour te gustaría? ¿Arquitectura georgiana, historia romana, Jane Austen, o algo más tranquilo?",
-    it: "Ciao e benvenuto a Bath — sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora — che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di più tranquillo?",
-    nl: "Hallo en welkom in Bath — ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus — wat voor tour zou je willen? Georgische architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
-    pl: "Dzień dobry i witamy w Bath — jestem Aurum, twój przewodnik. Mogę zaplanować spacer, opowiedzieć historie mijsc i odpowiadać na pytania w drodze. Po prostu mów, możesz mi przerwać w każdej chwili. Więc — jaki rodzaj wycieczki byś chciał? Architektura gruzińska, historia rzymska, Jane Austen, czy coś spokojniejszego?",
-    zh: "?????????",
-    ja: "??????????????",
-    ko: "???, ???. ??? ?????"
-  };
-  const INTAKE_NEXT = {
-    en: [
-      "Lovely. And how long do you have — about an hour, a couple of hours, or most of the day?",
-      "Perfect. One more thing — how would you like to walk? Is a gentle, step-free route best, or are hills and stairs fine?",
-      "Thank you. And will there be children with you? If so, I'll keep it lively and easy.",
-      "Wonderful — let me put that together for you now, starting from where you are."
-    ],
-    de: [
-      "Schön. Und wie viel Zeit haben Sie — etwa eine Stunde, ein paar Stunden oder den größten Teil des Tages?",
-      "Perfekt. Noch eine Frage — wie möchten Sie laufen? Ist eine sanfte, stufenfreie Route am besten, oder sind Hügel und Treppen in Ordnung?",
-      "Danke. Und sind Kinder dabei? Dann halte ich es lebendig und einfach.",
-      "Wunderbar — ich stelle das jetzt für Sie zusammen, von Ihrem aktuellen Standort aus."
-    ],
-    fr: [
-      "Parfait. Et combien de temps avez-vous — environ une heure, quelques heures, ou la majeure partie de la journée ?",
-      "Parfait. Encore une chose — comment aimez-vous marcher ? Un parcours doux et sans marches vous conviendrait-il mieux, ou les collines et les escaliers sont-ils acceptables ?",
-      "Merci. Et y aura-t-il des enfants avec vous ? Si oui, je garderai un rythme vivant et facile.",
-      "Merveilleux — je prépare cela pour vous maintenant, à partir de votre position actuelle."
-    ],
-    es: [
-      "Encantador. ¿Y cuánto tiempo tienes? ¿Una hora, un par de horas, o la mayor parte del día?",
-      "Perfecto. Una cosa más: ¿cómo te gustaría caminar? ¿Es mejor una ruta suave y sin escalones, o están bien las colinas y las escaleras?",
-      "Gracias. ¿Y vendrán niños contigo? Si es así, lo haré animado y fácil.",
-      "Maravilloso — lo preparo ahora para ti, empezando desde donde estás."
-    ],
-    it: [
-      "Perfetto. E quanto tempo hai — circa un'ora, un paio d'ore, o la maggior parte della giornata?",
-      "Perfetto. Ancora una cosa — come ti piace camminare? È meglio un percorso dolce e senza gradini, o vanno bene colline e scale?",
-      "Grazie. E ci saranno bambini con te? Se sì, lo renderò vivace e facile.",
-      "Meraviglioso — lo preparo ora per te, partendo da dove sei."
-    ],
-    nl: [
-      "Mooi. En hoeveel tijd heb je — ongeveer een uur, een paar uur, of het grootste deel van de dag?",
-      "Perfect. Nog één ding — hoe wandel je het liefst? Is een rustige, traploze route het beste, of zijn heuvels en trappen prima?",
-      "Dank je. En gaan er kinderen mee? Dan houd ik het levendig en makkelijk.",
-      "Prachtig — ik stel het nu voor je samen, vanaf waar je nu bent."
-    ],
-    pl: [
-      "Świetnie. A ile masz czasu — około godziny, kilka godzin, czy większość dnia?",
-      "Doskonale. Jeszcze jedno — jak lubisz chodzić? Czy najlepsza jest łagodna trasa bez schodów, czy wzgórza i schody są w porządku?",
-      "Dziękuję. A czy będą z tobą dzieci? Jeśli tak, utrzymam żywe i łatwe tempo.",
-      "Wspaniale — przygotuję to teraz dla ciebie, zaczynając od miejsca, w którym jesteś."
-    ],
-    zh: [
-      "太好了。你有多少时间——大约一小时、几小时，还是大半天？",
-      "很好。还有一件事——你喜欢怎样走路？平缓无台阶的路线最好，还是山坡和楼梯也可以？",
-      "谢谢。会有孩子一起吗？如果有，我会保持轻松有趣的节奏。",
-      "太棒了——我现在就为你安排，从你现在的位置出发。"
-    ],
-    ja: [
-      "素晴らしいですね。お時間はどのくらいですか——1時間ほど、数時間、それとも一日中？",
-      "完璧です。もう一つ——歩き方はどうなさいますか？段差のない穏やかなコースがよろしいですか、それとも坂や階段も大丈夫ですか？",
-      "ありがとうございます。お子様もご一緒ですか？でしたら、楽しくて簡単なコースにします。",
-      "素晴らしいです——今すぐ、現在地から出発するコースを作成します。"
-    ],
-    ko: [
-      "좋아요. 시간은 얼마나 있으신가요 — 한 시간 정도, 몇 시간, 아니면 하루 종일?",
-      "완벽합니다. 한 가지만 더 — 어떻게 걷는 것을 선호하시나요? 계단이 없는 완만한 코스가 좋으신가요, 아니면 언덕과 계단도 괜찮으신가요?",
-      "감사합니다. 아이들도 함께인가요? 그렇다면 활기차고 쉬운 코스로 만들겠습니다.",
-      "훌륭합니다 — 지금 바로 현재 위치에서 출발하는 코스를 만들어 드리겠습니다."
-    ]
+    en: "Hello, and welcome to Bath ? I'm Hannah, your guide. I can plan a walk for you, tell you the stories behind the places you pass, and answer questions as you go. Just talk, and you can interrupt me any time. So ? what sort of tour would you like? Perhaps Georgian architecture, Roman history, Jane Austen, or something quieter?",
+    de: "Hallo und willkommen in Bath ? ich bin Hannah, Ihre Reisef?hrerin. Ich kann eine Route f?r Sie planen, Ihnen die Geschichten der Orte erz?hlen und Ihre Fragen unterwegs beantworten. Sprechen Sie einfach, Sie k?nnen mich jederzeit unterbrechen. Was f?r eine Tour w?nschen Sie sich? Vielleicht georgianische Architektur, r?mische Geschichte, Jane Austen oder etwas Ruhigeres?",
+    fr: "Bonjour et bienvenue ? Bath ? je suis Hannah, votre guide. Je peux pr?parer une promenade pour vous, vous raconter l'histoire des lieux et r?pondre ? vos questions en chemin. Parlez simplement, vous pouvez m'interrompre ? tout moment. Alors ? quel type de visite souhaitez-vous ? Architecture g?orgienne, histoire romaine, Jane Austen, ou quelque chose de plus tranquille ?",
+    es: "Hola y bienvenido a Bath ? soy Hannah, tu gu?a. Puedo planear un paseo para ti, contarte las historias de los lugares y responder tus preguntas en el camino. Solo habla, y puedes interrumpirme cuando quieras. Entonces, ?qu? tipo de tour te gustar?a? ?Arquitectura georgiana, historia romana, Jane Austen, o algo m?s tranquilo?",
+    it: "Ciao e benvenuto a Bath ? sono Hannah, la tua guida. Posso pianificare una passeggiata per te, raccontarti le storie dei luoghi e rispondere alle domande lungo il percorso. Parla pure, puoi interrompermi quando vuoi. Allora ? che tipo di tour desideri? Architettura georgiana, storia romana, Jane Austen, o qualcosa di pi? tranquillo?",
+    nl: "Hallo en welkom in Bath ? ik ben Hannah, je gids. Ik kan een wandeling voor je plannen, je de verhalen achter de plekken vertellen en onderweg je vragen beantwoorden. Praat gewoon, je mag me altijd onderbreken. Dus ? wat voor tour zou je willen? Georgiaanse architectuur, Romeinse geschiedenis, Jane Austen, of iets rustigers?",
+    pl: "Dzie? dobry i witamy w Bath ? jestem Hannah, twoja przewodniczka. Mog? zaplanowa? spacer, opowiedzie? historie miejsc i odpowiada? na pytania w drodze. Po prostu m?w, mo?esz mi przerwa? w ka?dej chwili. Wi?c ? na jak? wycieczk? masz ochot?? Architektura georgia?ska, historia rzymska, Jane Austen, czy co? spokojniejszego?",
+    zh: "???????????????????????????????????????????????????????????????????????????????????????????????????????????????????",
+    ja: "?????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????????",
+    ko: "?????, ??? ?? ?? ????? ? ??? ?????. ?? ??? ????, ???? ??? ???? ?????, ??? ??? ?? ?? ? ???. ?? ?????. ???? ?? ???? ?????. ?? ? ?? ??? ?????? ??? ??, ?? ??, ?? ???, ??? ? ? ??? ?????"
   };
 
   async function startIntake() {
     if (callActive) { showCall(false); return; }
     if (!navigator.onLine) {
       milestone('no-signal-shown', { where: 'intake' });
-      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah — the map and walks still work');
+      window.AurumUI?.banner('No signal here', 'Wait for network to call Hannah ? the map and walks still work');
       return;
     }
     if (!(await signalOk())) { weakChoice('intake'); return; }
@@ -598,136 +538,8 @@
       if (!callActive) return;
       startTimer();
       const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
-      window.AurumUI?.pushMsg('g', intro);
       await liveOnlySay(`Introduce yourself in the first person as Hannah, their guide, and ask what sort of tour they would like. Say something like: ${intro} Remember: Hannah is your name, not the visitor's.`, 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
     }, 1200);
-  }
-
-  // Map a free-text intake theme answer onto the shared visitor theme setting.
-  function intakeThemeId(text) {
-    const t = String(text || '').toLowerCase();
-    if (/roman|spa|water|bath/.test(t)) return 'roman-waters';
-    if (/austen|jane/.test(t)) return 'austen';
-    if (/georgian|regency|architecture/.test(t)) return 'georgian';
-    if (/famous|resident|people|person/.test(t)) return 'famous';
-    if (/hidden|medieval|blitz|war|industrial|secret/.test(t)) return 'hidden';
-    if (/legend|ghost|film|screen|movie/.test(t)) return 'legends-screen';
-    return null;
-  }
-
-  // Intake turn: collect one answer, ask the next single question, then build.
-  // With a Live session the model asks naturally; we still track the answers
-  // here so the walk can be built at the end.
-  async function intakeTurn(q) {
-    if (liveActive && window.AurumLive?.connected && intake) {
-      const keys = ['theme', 'length', 'mobility', 'children'];
-      intake[keys[intake.step]] = q;
-      if (intake.step === 0) { const tid = intakeThemeId(q); if (tid) window.AurumUI?.setTheme?.(tid); }
-      intake.step++;
-      window.AurumUI?.pushMsg('u', q);
-      if (intake.step < 4) {
-        const nextQ = (INTAKE_NEXT[lang()] || INTAKE_NEXT.en)[intake.step - 1];
-        window.AurumLive.sendClientContent(`The visitor answered: "${q}". Acknowledge warmly in one short sentence, then ask the next single question, like: ${nextQ}`);
-        return;
-      }
-      const done = intake; intake = null;
-      const summary = `Theme: ${done.theme}. Length: ${done.length}. Mobility: ${done.mobility}. Children: ${done.children}.`;
-      window.AurumLive.sendClientContent(`Thank the visitor and say you are putting their walk together now, starting from where they are. Their choices: ${summary}.`);
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 25000);
-        const r = await fetch('/api/chat', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode: 'build', message: summary, lang: lang(), context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context() }),
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (r.ok) {
-          const j = await r.json();
-          if (j.set_walk?.stops?.length) {
-            await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null }, true);
-            window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
-            window.AurumUI?.status?.();
-            window.AurumLive.sendClientContent(`Their walk "${j.set_walk.title || 'Your walk'}" is ready on the map. Tell them briefly, naming the stops.`);
-          }
-        }
-      } catch (e) {}
-      return;
-    }
-    const lg = lang();
-    const next = INTAKE_NEXT[lg] || INTAKE_NEXT.en;
-    const keys = ['theme', 'length', 'mobility', 'children'];
-    intake[keys[intake.step]] = q;
-    if (intake.step === 0) { const tid = intakeThemeId(q); if (tid) window.AurumUI?.setTheme?.(tid); }
-    intake.step++;
-    window.AurumUI?.pushMsg('u', q);
-    if (intake.step < 4) {
-      const replyIdx = window.AurumUI?.pushMsg('g', '…');
-      let text = next[intake.step - 1];
-      try {
-        if (!navigator.onLine) throw new Error('offline');
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 25000);
-        const r = await fetch('/api/chat', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'intake', message: q, lang: lg,
-            context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context(),
-            history: window.AurumUI?.recentHistory(20),
-            intake: { step: intake.step, theme: intake.theme, length: intake.length, mobility: intake.mobility, children: intake.children }
-          }),
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (r.ok) { const j = await r.json(); if (j.text) text = j.text; }
-      } catch (e) {}
-      window.AurumUI?.setMsg(replyIdx, text);
-      if (!callActive) return;
-      await liveOnlySay(text, 'Continue the intake conversation naturally, one question at a time.');
-      return;
-    }
-    // All answers collected — build the walk from the visitor's position.
-    const done = intake; intake = null;
-    const summary = `Theme: ${done.theme}. Length: ${done.length}. Mobility: ${done.mobility}. Children: ${done.children}.`;
-    const replyIdx = window.AurumUI?.pushMsg('g', '…');
-    let text = next[3];
-    let built = false;
-    try {
-      if (!navigator.onLine) throw new Error('offline');
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25000);
-      const r = await fetch('/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'build', message: summary, lang: lg,
-          context: window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context()
-        }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (r.ok) {
-        const j = await r.json();
-        if (j.set_walk && j.set_walk.stops && j.set_walk.stops.length) {
-          await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null }, true);
-          built = true;
-          text = (j.text ? j.text + ' ' : '') + next[3];
-        }
-      }
-    } catch (e) {}
-    if (!built) {
-      // Offline fallback: keyword builder from the collected answers
-      try {
-        const local = window.AurumUI?.local ? window.AurumUI.local(summary) : null;
-        if (local) { await window.AurumMap.applyTrail(local, true); built = true; }
-      } catch (e) {}
-    }
-    window.AurumUI?.setMsg(replyIdx, text);
-    if (!callActive) return;
-    await liveOnlySay(text, 'Tell the visitor their walk is ready and what it includes.');
-    if (built) {
-      window.AurumUI?.banner('Your walk is ready', 'Press Start on the pill when you are');
-      window.AurumUI?.status?.();
-    }
   }
 
   // ---- Connect while it rings (session 08 item 2b) ----
@@ -1016,18 +828,13 @@
       endConversationByVoice();
       return;
     }
-    if (intake) {
-      talkBusy = false;
-      intakeTurn(q);
-      return;
-    }
     if (callStop && /^\W*(carry on|continue|next|let'?s go|move on|go on)\b/i.test(q)) {
       talkBusy = false; continueWalk(); return;
     }
     demoRun++;
     tState('think');
     window.AurumUI?.pushMsg('u', q);
-    const replyIdx = window.AurumUI?.pushMsg('g', '?');
+    const replyIdx = window.AurumUI?.pushMsg('g', '…');
     let text = '';
     try {
       if (!navigator.onLine) throw new Error('offline');

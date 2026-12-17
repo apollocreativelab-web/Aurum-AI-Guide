@@ -16,7 +16,7 @@ const LIVE_TOOLS = [{
     {
       name: 'show_walk',
       behavior: 'BLOCKING',
-      description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Call this tool first, then describe the walk ONLY from its result. Pass place names exactly as they appear in the landmark list, in walking order. For a café or meal on the walk, call find_food first, then pass the exact venue name as break_venue. If you offered several places and the visitor just said yes, ask which one before calling this tool.',
+      description: 'REQUIRED whenever the visitor wants a walk, route or itinerary shown, or agrees to a walk you suggested. Always ask how long they have before calling show_walk. Call this tool first, then describe the walk ONLY from its result. Pass place names exactly as they appear in the landmark list, in walking order. For a café or meal on the walk, call find_food first, then pass the exact venue name as break_venue. If you offered several places and the visitor just said yes, ask which one before calling this tool.',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -28,7 +28,8 @@ const LIVE_TOOLS = [{
           break_minutes: { type: 'NUMBER', description: 'Optional minutes for the break (defaults: coffee 20, lunch 45, afternoon tea 60, dinner 75)' },
           duration_minutes: { type: 'NUMBER', description: 'Optional total time the visitor asked for, in minutes (max 240)' },
           step_free: { type: 'BOOLEAN', description: 'True if the visitor needs step-free or gentle walking' },
-          with_children: { type: 'BOOLEAN', description: 'True if the visitor has children with them' }
+          with_children: { type: 'BOOLEAN', description: 'True if the visitor has children with them' },
+          end_with: { type: 'STRING', description: 'Optional: coffee, food, wine or null — what the visitor wants to end with' }
         },
         required: ['title', 'stops']
       }
