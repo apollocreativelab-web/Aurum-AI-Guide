@@ -537,6 +537,14 @@
     try { if (outGain) outGain.gain.value = 1; } catch (e) {}
   }
 
+  // Interrupt button (session 04 item 3): drop the rest of the current answer
+  // until the next turnComplete/interrupted, clear buffered audio, listen.
+  function interrupt() {
+    discardReply = true;
+    stopPlayback();
+    if (connected && !prebuffered) setState('listen');
+  }
+
   // Underrun recovery: fade out, wait until 400ms is buffered, fade back in.
   function rebuffer() {
     if (!playing) return;
@@ -1775,7 +1783,7 @@
     get micSent() { return micSent; },
     get micPackets() { return micPackets; },
     get vadFloor() { return vadFloor; },
-    start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
+    start, stop, sendText, sendClientContent, stopPlayback, interrupt, unlockAudio,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) {

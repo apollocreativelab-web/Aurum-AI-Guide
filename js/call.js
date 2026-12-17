@@ -1015,7 +1015,7 @@
   $('tMic')?.addEventListener('contextmenu', (e) => e.preventDefault());
   $('tMic')?.addEventListener('click', () => {
     if (window.AurumStore?.ptt && liveActive) return; // hold-to-talk handles it
-    if (liveActive) { window.AurumLive?.stopPlayback(); tState('listen'); return; }
+    if (liveActive) { window.AurumLive?.interrupt?.(); tState('listen'); return; }
     const st = $('hannahPill')?.dataset.state;
     if (st === 'listen') { endTurn(); return; }
     if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
