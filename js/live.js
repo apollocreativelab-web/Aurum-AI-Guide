@@ -9,6 +9,8 @@
 
   let session = null;
   let ai = null;
+  let connGen = 0; // connection generation: callbacks from an old session are ignored after a swap
+  let pendingGen = 0; // generation of a refresh session still connecting (old session stays live until swap)
   let audioCtx = null;
   let micStream = null;
   let micSource = null;
@@ -237,7 +239,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=153')
+      sdkPromise = import('/vendor/genai.js?v=154')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -417,6 +419,7 @@
       pendingEndCall = false;
       try { onEndCallCb && onEndCallCb(); } catch (e) {}
     }
+    tryRefresh();
   }
   function watchReply() {
     if (replyWatch) return;
@@ -1469,158 +1472,193 @@
     }, 6500);
   }
 
+  function makeCallbacks(gen, opts) {
+    const live = () => gen === connGen || (pendingGen && gen === pendingGen);
+    return {
+      onopen: () => {
+        if (!live()) return;
+        connected = true; connecting = false;
+        lastMsgAt = Date.now();
+        wsOpenMs = Date.now() - connectStartedAt;
+        console.log(`[live] ws open in ${wsOpenMs}ms`);
+        if (!prebuffered && !opts.refresh) setState('listen');
+        armRefreshTimer();
+        // Resume mid-answer after a drop: continue, don't restart (item 5).
+        if (!opts.fresh && resumePromptPending) {
+          resumePromptPending = false;
+          const words = guideWords.trim().split(/\s+/).filter(Boolean).slice(-12).join(' ');
+          if (words) {
+            sendClientContent(`You were cut off after: "${words}". Carry on from there in a sentence or two — do not restart.`);
+          }
+        }
+      },
+      onmessage: (msg) => {
+        if (!live()) return;
+        try {
+          lastMsgAt = Date.now();
+          if (msg.toolCall) { logSrv('toolCall', { calls: (msg.toolCall.functionCalls || []).map((c) => c.name) }); handleToolCall(msg.toolCall); return; }
+          if (msg.toolCallCancellation) logSrv('toolCallCancellation', {});
+          if (msg.usageMetadata) {
+            const u = msg.usageMetadata;
+            lastUsage = { promptTokens: u.promptTokenCount ?? null, responseTokens: u.responseTokenCount ?? null, totalTokens: u.totalTokenCount ?? null };
+            logSrv('usageMetadata', lastUsage);
+          }
+          if (msg.goAway) {
+            logSrv('goAway', { timeLeft: msg.goAway.timeLeft || null });
+            goAwayAt = Date.now();
+            requestRefresh('goAway');
+          }
+          if (msg.sessionResumptionUpdate) {
+            const u = msg.sessionResumptionUpdate;
+            logSrv('sessionResumptionUpdate', { resumable: !!u.resumable, hasHandle: !!u.newHandle });
+            if (u.resumable && u.newHandle) resumeHandle = u.newHandle;
+          }
+          const sc = msg.serverContent;
+          if (sc) {
+            if (sc.interrupted) { logSrv('interrupted', {}); turnInterrupted = true; stopPlayback(); discardReply = false; setState('listen'); }
+            if (sc.turnComplete) discardReply = false;
+            if (sc.inputTranscription?.text) {
+              // GDPR-SENSITIVE: visitor speech transcript (full mode only)
+              logSrv('inputTranscription', { chars: sc.inputTranscription.text.length }, { text: sc.inputTranscription.text });
+              userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
+              lastVisitorAt = Date.now();
+              try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
+            }
+            if (sc.outputTranscription?.text) {
+              // GDPR-SENSITIVE: Hannah speech transcript (full mode only)
+              logSrv('outputTranscription', { chars: sc.outputTranscription.text.length }, { text: sc.outputTranscription.text });
+              guideTextBuf += sc.outputTranscription.text; scheduleFlush('g');
+              guideWords += sc.outputTranscription.text;
+            }
+            const parts = sc.modelTurn?.parts || [];
+            for (const p of parts) {
+              if (p.inlineData?.data) {
+                srvAudioChunks++; srvAudioBytes += Math.floor(p.inlineData.data.length * 0.75);
+                playPcm(p.inlineData.data);
+              }
+            }
+            if (sc.turnComplete) {
+              logSrv('turnComplete', { queuedSec: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 100) / 100 : 0 });
+              expectAnswer = false;
+              if (turnStartAt) {
+                const speechEndMs = turnSpeechEndAt || turnStartAt;
+                const heardMs = turnHeardAt || turnFirstHeardAt || null;
+                const feltDelayMs = heardMs ? heardMs - speechEndMs : null;
+                if (feltDelayMs != null) lastFeltDelayMs = feltDelayMs;
+                try {
+                  window.AurumTelemetry?.log('turn', {
+                    callId,
+                    userSpeechEndMs: turnStartAt,
+                    speechEndMs,
+                    heardMs,
+                    feltDelayMs,
+                    firstReplyAudioMs: turnFirstAudioAt ? turnFirstAudioAt - turnStartAt : null,
+                    gapToFirstHeardMs: turnFirstHeardAt ? turnFirstHeardAt - turnStartAt : null,
+                    leadMs: Math.round(leadSec * 1000),
+                    interrupted: turnInterrupted,
+                    queuedAudioSecAtTurnComplete: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 10) / 10 : 0,
+                    audioStreamEnd: lastAudioStreamEnd ? lastAudioStreamEnd.reason : null,
+                    toolMs: turnToolMs || null,
+                    audioSecondsReceived: Math.round(answerAudioSec * 10) / 10,
+                    secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10,
+                    promptTokens: lastUsage?.promptTokens ?? null,
+                    totalTokens: lastUsage?.totalTokens ?? null
+                  }, userTurnText ? { userText: userTurnText } : null);
+                } catch (e) {}
+                turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
+                turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnSpeechEndAt = 0;
+                lastAudioStreamEnd = null; userTurnText = '';
+              }
+              answerStartAt = 0; answerAudioSec = 0;
+              // While ringing (prebuffered) keep holding the opening audio
+              // until Answer — flushing here set firstPlayedAt at ring time
+              // and made firstAudioMs negative (17 Dec item 4).
+              if (pendingSec > 0 && !playing && !prebuffered) flushPending();
+              flushUser(); flushGuide();
+              // Stay in 'speak' until the queued audio has actually played
+              // (17 Dec item 4); finishReply() then switches to 'listen'.
+              turnDone = true;
+              if (playing) watchReply();
+              else if (connected && !prebuffered) setState('listen');
+              try { onTurnCb && onTurnCb(); } catch (e) {}
+              tryRefresh();
+            }
+            if (sc.generationComplete) logSrv('generationComplete', {});
+          }
+        } catch (e) {}
+      },
+      onerror: () => {
+        if (!live()) return;
+        if (gen === pendingGen) return; // refresh attempt failed; old session still live
+        connected = false; connecting = false;
+        if (!wantConnected) return;
+        if (refreshPending === 'goAway' || (goAwayAt && Date.now() - goAwayAt < 120000)) { doRefresh('goAway'); return; }
+        noteDrop(); scheduleReconnect();
+      },
+      onclose: () => {
+        if (!live()) return;
+        if (gen === pendingGen) return;
+        connected = false; connecting = false;
+        if (!wantConnected) return;
+        if (refreshPending === 'goAway' || (goAwayAt && Date.now() - goAwayAt < 120000)) { doRefresh('goAway'); return; }
+        noteDrop(); scheduleReconnect();
+      }
+    };
+  }
+
+  async function openSession(systemInstruction, opts = {}) {
+    const GoogleGenAI = await loadSdk();
+    if (!GoogleGenAI) return { ok: false, reason: 'network' };
+    let tok = opts.freshToken ? null : takeToken();
+    if (!tok) {
+      const t0 = Date.now();
+      const res = await fetchToken();
+      tokenMs = Date.now() - t0;
+      if (!res.ok) return { ok: false, reason: res.reason || 'token' };
+      tok = res.token;
+      if (opts.freshToken) prefetchedToken = null;
+    } else tokenMs = 0;
+    const { token, model, languageCode } = tok;
+    const client = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
+    const Modality = window.Modality || { AUDIO: 'AUDIO' };
+    const gen = opts.gen || ++connGen;
+    const useResume = opts.fresh ? null : resumeHandle;
+    if (useResume) usedResumeHandle = true;
+    const s = await client.live.connect({
+      model: model || LIVE_MODEL_FALLBACK,
+      config: {
+        responseModalities: [Modality.AUDIO],
+        tools: TOOLS,
+        systemInstruction: systemInstruction || undefined,
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } }, languageCode: languageCode || 'en-GB' },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        sessionResumption: useResume ? { handle: useResume } : {},
+        contextWindowCompression: { slidingWindow: {}, triggerTokens: '65536' },
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            silenceDurationMs: 1500,
+            prefixPaddingMs: 300,
+            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+            endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
+          }
+        }
+      },
+      callbacks: makeCallbacks(gen, opts)
+    });
+    session = s;
+    ai = client;
+    return { ok: true, reason: 'ok', session: s };
+  }
+
   async function connect(systemInstruction) {
     if (connected || connecting) return { ok: connected, reason: connected ? 'ok' : 'network' };
     connecting = true;
     connectStartedAt = Date.now();
     setState('think');
     try {
-      const GoogleGenAI = await loadSdk();
-      if (!GoogleGenAI) { connecting = false; return { ok: false, reason: 'network' }; }
-      let tok = takeToken();
-      if (!tok) {
-        const t0 = Date.now();
-        const res = await fetchToken();
-        tokenMs = Date.now() - t0;
-        if (!res.ok) { connecting = false; return { ok: false, reason: res.reason || 'token' }; }
-        tok = res.token;
-      } else tokenMs = 0;
-      const { token, model, languageCode } = tok;
-      ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
-      const Modality = window.Modality || { AUDIO: 'AUDIO' };
-      usedResumeHandle = !!resumeHandle;
-      session = await ai.live.connect({
-        model: model || LIVE_MODEL_FALLBACK,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          tools: TOOLS,
-          systemInstruction: systemInstruction || undefined,
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } }, languageCode: languageCode || 'en-GB' },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
-          contextWindowCompression: { slidingWindow: {} },
-          realtimeInputConfig: {
-            automaticActivityDetection: {
-              silenceDurationMs: 2500,
-              prefixPaddingMs: 300,
-              startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-              endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
-            }
-          }
-        },
-        callbacks: {
-          onopen: () => {
-            connected = true; connecting = false;
-            lastMsgAt = Date.now();
-            wsOpenMs = Date.now() - connectStartedAt;
-            console.log(`[live] ws open in ${wsOpenMs}ms`);
-            if (!prebuffered) setState('listen');
-            // Resume mid-answer after a drop: continue, don't restart (item 5).
-            if (resumePromptPending) {
-              resumePromptPending = false;
-              const words = guideWords.trim().split(/\s+/).filter(Boolean).slice(-12).join(' ');
-              if (words) {
-                sendClientContent(`You were cut off after: "${words}". Carry on from there in a sentence or two — do not restart.`);
-              }
-            }
-          },
-          onmessage: (msg) => {
-            try {
-              lastMsgAt = Date.now();
-              if (msg.toolCall) { logSrv('toolCall', { calls: (msg.toolCall.functionCalls || []).map((c) => c.name) }); handleToolCall(msg.toolCall); return; }
-              if (msg.toolCallCancellation) logSrv('toolCallCancellation', {});
-              if (msg.usageMetadata) {
-                const u = msg.usageMetadata;
-                lastUsage = { promptTokens: u.promptTokenCount ?? null, responseTokens: u.responseTokenCount ?? null, totalTokens: u.totalTokenCount ?? null };
-                logSrv('usageMetadata', lastUsage);
-              }
-              if (msg.goAway) { logSrv('goAway', { timeLeft: msg.goAway.timeLeft || null }); scheduleReconnect(); }
-              if (msg.sessionResumptionUpdate) {
-                const u = msg.sessionResumptionUpdate;
-                logSrv('sessionResumptionUpdate', { resumable: !!u.resumable, hasHandle: !!u.newHandle });
-                if (u.resumable && u.newHandle) resumeHandle = u.newHandle;
-              }
-              const sc = msg.serverContent;
-              if (sc) {
-                          if (sc.interrupted) { logSrv('interrupted', {}); turnInterrupted = true; stopPlayback(); discardReply = false; setState('listen'); }
-                          if (sc.turnComplete) discardReply = false;
-                if (sc.inputTranscription?.text) {
-                  // GDPR-SENSITIVE: visitor speech transcript (full mode only)
-                  logSrv('inputTranscription', { chars: sc.inputTranscription.text.length }, { text: sc.inputTranscription.text });
-                  userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
-                  lastVisitorAt = Date.now();
-                  try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
-                }
-                if (sc.outputTranscription?.text) {
-                  // GDPR-SENSITIVE: Hannah speech transcript (full mode only)
-                  logSrv('outputTranscription', { chars: sc.outputTranscription.text.length }, { text: sc.outputTranscription.text });
-                  guideTextBuf += sc.outputTranscription.text; scheduleFlush('g');
-                  guideWords += sc.outputTranscription.text;
-                }
-                const parts = sc.modelTurn?.parts || [];
-                for (const p of parts) {
-                  if (p.inlineData?.data) {
-                    srvAudioChunks++; srvAudioBytes += Math.floor(p.inlineData.data.length * 0.75);
-                    playPcm(p.inlineData.data);
-                  }
-                }
-                if (sc.turnComplete) {
-                  logSrv('turnComplete', { queuedSec: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 100) / 100 : 0 });
-                  expectAnswer = false;
-                  if (turnStartAt) {
-                    const speechEndMs = turnSpeechEndAt || turnStartAt;
-                    const heardMs = turnHeardAt || turnFirstHeardAt || null;
-                    const feltDelayMs = heardMs ? heardMs - speechEndMs : null;
-                    if (feltDelayMs != null) lastFeltDelayMs = feltDelayMs;
-                    try {
-                      window.AurumTelemetry?.log('turn', {
-                        callId,
-                        userSpeechEndMs: turnStartAt,
-                        speechEndMs,
-                        heardMs,
-                        feltDelayMs,
-                        firstReplyAudioMs: turnFirstAudioAt ? turnFirstAudioAt - turnStartAt : null,
-                        gapToFirstHeardMs: turnFirstHeardAt ? turnFirstHeardAt - turnStartAt : null,
-                        leadMs: Math.round(leadSec * 1000),
-                        interrupted: turnInterrupted,
-                        queuedAudioSecAtTurnComplete: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 10) / 10 : 0,
-                        audioStreamEnd: lastAudioStreamEnd ? lastAudioStreamEnd.reason : null,
-                        toolMs: turnToolMs || null,
-                        audioSecondsReceived: Math.round(answerAudioSec * 10) / 10,
-                        secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10,
-                        promptTokens: lastUsage?.promptTokens ?? null,
-                        totalTokens: lastUsage?.totalTokens ?? null
-                      }, userTurnText ? { userText: userTurnText } : null);
-                    } catch (e) {}
-                    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
-                    turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnSpeechEndAt = 0;
-                    lastAudioStreamEnd = null; userTurnText = '';
-                  }
-                  answerStartAt = 0; answerAudioSec = 0;
-                  // While ringing (prebuffered) keep holding the opening audio
-                  // until Answer — flushing here set firstPlayedAt at ring time
-                  // and made firstAudioMs negative (17 Dec item 4).
-                  if (pendingSec > 0 && !playing && !prebuffered) flushPending();
-                  flushUser(); flushGuide();
-                  // Stay in 'speak' until the queued audio has actually played
-                  // (17 Dec item 4); finishReply() then switches to 'listen'.
-                  turnDone = true;
-                  if (playing) watchReply();
-                  else if (connected && !prebuffered) setState('listen');
-                  try { onTurnCb && onTurnCb(); } catch (e) {}
-                }
-                if (sc.generationComplete) logSrv('generationComplete', {});
-              }
-            } catch (e) {}
-          },
-          onerror: () => { connected = false; connecting = false; if (wantConnected) { noteDrop(); scheduleReconnect(); } },
-          onclose: () => {
-            connected = false; connecting = false;
-            if (wantConnected) { noteDrop(); scheduleReconnect(); }
-          }
-        }
-      });
+      const r = await openSession(systemInstruction, {});
+      if (!r.ok) { connecting = false; return r; }
       return { ok: true, reason: 'ok' };
     } catch (e) {
       connecting = false;
@@ -1628,6 +1666,140 @@
       const reason = /429|quota|RESOURCE_EXHAUSTED/i.test(msg) ? 'quota' : 'network';
       console.log('[live] connect failed:', reason, msg.slice(0, 160));
       return { ok: false, reason };
+    }
+  }
+
+  // ---- Session refresh (17 Dec item 3) ----
+  // The Live API slows down on long sessions (connection limit ~10 min,
+  // uncompressed audio-only session 15 min). Instead of blocking long calls,
+  // at ~8 min or on GoAway (whichever first) wait for a natural pause, open a
+  // NEW session with a new token, seed it with an app-built summary
+  // (turnComplete false, so Hannah does not speak), then close the old one.
+  // Session resumption stays for unplanned network drops only.
+  function armRefreshTimer() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (!wantConnected) return;
+      if (!connected) { armRefreshTimer(); return; }
+      requestRefresh('timer');
+    }, REFRESH_AFTER_MS);
+  }
+  function requestRefresh(reason) {
+    if (!wantConnected || !callStartedAt) return;
+    if (!refreshPending) refreshPending = reason;
+    tryRefresh();
+    if (refreshPending && !refreshPoll) {
+      refreshPoll = setInterval(() => {
+        if (!refreshPending || !wantConnected) { clearInterval(refreshPoll); refreshPoll = null; return; }
+        tryRefresh();
+      }, 500);
+    }
+  }
+  function canRefreshNow() {
+    if (!connected || connecting || refreshing) return false;
+    if (playing || pendingSec > 0 || expectAnswer || toolRunning > 0) return false;
+    if (lastState === 'speak' || lastState === 'think') return false;
+    if (vadActive || pttHeld) return false;
+    if (Date.now() - lastVisitorAt < REFRESH_PAUSE_MS) return false;
+    return true;
+  }
+  function tryRefresh() {
+    if (!refreshPending || !canRefreshNow()) return;
+    doRefresh(refreshPending);
+  }
+  function buildRefreshSummary() {
+    const M = window.AurumMap;
+    const UI = window.AurumUI;
+    const parts = [];
+    parts.push('CONTINUATION NOTE — the call is continuing on a new connection. Do not greet again, do not mention this note; carry on naturally as if nothing happened.');
+    if (M?.trail) {
+      const t = M.trail;
+      const leg = M.walk?.leg ?? 0;
+      const nx = leg < t.stops.length ? M.byId[t.stops[leg]] : null;
+      let dist = '';
+      if (nx) {
+        const L = t.legs?.[leg];
+        const left = L ? Math.max(0, Math.round(L.len - (M.walk?.d || 0))) : Math.round(M.dist(M.me, nx));
+        const mins = Math.max(1, Math.round(M.walkMin(left) * (nx.steep ? 1.25 : 1)));
+        dist = `, about ${left} m / ${mins} min away`;
+      }
+      parts.push(`Walk: "${t.title}" — stop ${Math.min(leg + 1, t.stops.length)} of ${t.stops.length}` + (nx ? `, next stop ${nx.n}${dist}.` : ', walk finished.'));
+    } else {
+      parts.push('No walk selected.');
+    }
+    if (M?.me) {
+      const near = (M.S || []).map((s) => ({ n: s.n, d: Math.round(M.dist(M.me, s)) })).sort((a, b) => a.d - b.d).slice(0, 3);
+      parts.push(`Visitor position${M.gpsFixed ? '' : ' (last known)'}: ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}. Nearest: ${near.map((x) => `${x.n} (${x.d} m)`).join(', ')}.`);
+    }
+    const hist = UI?.recentHistory ? UI.recentHistory(20) : [];
+    const text = hist.map((m) => m.t).join(' ');
+    const low = text.toLowerCase();
+    const mentioned = [];
+    for (const s of (M?.S || [])) {
+      if (s.n && low.includes(s.n.toLowerCase()) && !mentioned.includes(s.n)) mentioned.push(s.n);
+    }
+    if (mentioned.length) parts.push(`Places already talked about: ${mentioned.slice(0, 12).join(', ')}.`);
+    const last = hist.slice(-6);
+    if (last.length) parts.push('Last exchanges:\n' + last.map((m) => `${m.r === 'u' ? 'Visitor' : 'Hannah'}: ${String(m.t || '').slice(0, 300)}`).join('\n'));
+    const prefs = [];
+    const theme = UI?.getTheme?.();
+    if (theme && theme !== 'surprise') prefs.push(`theme: ${UI.themeName ? UI.themeName(theme) : theme}`);
+    if (/slow|gentle|step.?free|wheelchair|pushchair|buggy|pram/.test(low)) prefs.push('prefers gentle / step-free pace');
+    if (/veggie|vegan|vegetarian|gluten|allerg|dairy/.test(low)) prefs.push('dietary needs mentioned earlier');
+    if (window.AurumStore?.ptt) prefs.push('visitor uses hold-to-talk');
+    if (prefs.length) parts.push(`Preferences: ${prefs.join('; ')}.`);
+    return parts.join('\n');
+  }
+  async function doRefresh(reason) {
+    if (refreshing || !wantConnected || !callStartedAt) return;
+    refreshing = true;
+    refreshPending = null;
+    clearInterval(refreshPoll); refreshPoll = null;
+    refreshReason = reason;
+    refreshStartedAt = Date.now();
+    const oldSession = session;
+    flushUser(); flushGuide();
+    const summary = buildRefreshSummary();
+    try {
+      connecting = true;
+      pendingGen = connGen + 1;
+      const r = await openSession(lastSystemInstruction, { fresh: true, refresh: true, freshToken: true, gen: pendingGen });
+      if (!r.ok) {
+        pendingGen = 0;
+        connecting = false;
+        refreshing = false;
+        refreshPending = reason;
+        if (!refreshPoll) refreshPoll = setInterval(() => {
+          if (!refreshPending || !wantConnected) { clearInterval(refreshPoll); refreshPoll = null; return; }
+          tryRefresh();
+        }, 2000);
+        return;
+      }
+      if (!wantConnected) {
+        // Call ended while the new session was connecting.
+        try { r.session && r.session.close(); } catch (e) {}
+        pendingGen = 0; connecting = false; refreshing = false;
+        return;
+      }
+      try {
+        session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: summary }] }], turnComplete: false });
+        logSend('clientContent', { chars: summary.length, refresh: true });
+      } catch (e) {}
+      connGen = pendingGen; pendingGen = 0;
+      try { oldSession && oldSession.close(); } catch (e) {}
+      resumeHandle = null; usedResumeHandle = false;
+      expectAnswer = false; answerStartAt = 0; answerAudioSec = 0;
+      guideWords = '';
+      lastMsgAt = Date.now();
+      goAwayAt = 0;
+      const secs = Math.round((Date.now() - refreshStartedAt) / 100) / 10;
+      lastRefresh = { reason, secs, chars: summary.length };
+      try { window.AurumTelemetry?.log('refresh', { callId, reason, secs, chars: summary.length }); } catch (e) {}
+    } catch (e) {
+      connecting = false;
+      refreshPending = reason;
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -1828,6 +2000,9 @@
       wantConnected = false;
       callStartedAt = 0;
       resumeHandle = null; usedResumeHandle = false;
+      clearTimeout(refreshTimer); refreshTimer = null;
+      clearInterval(refreshPoll); refreshPoll = null;
+      refreshPending = null; refreshing = false; goAwayAt = 0;
       stopMic();
       stopBacklogSampler();
       stopRateWatch();
@@ -1872,6 +2047,9 @@
     abortToken();
     clearTimeout(reconnectTimer); reconnectTimer = null;
     clearTimeout(stallTimer); stallTimer = null;
+    clearTimeout(refreshTimer); refreshTimer = null;
+    clearInterval(refreshPoll); refreshPoll = null;
+    refreshPending = null; refreshing = false; goAwayAt = 0; pendingGen = 0;
     clearTimeout(userFlushTimer); clearTimeout(guideFlushTimer);
     flushUser(); flushGuide();
     stopPlayback();
@@ -1916,9 +2094,10 @@
     get reconnects() { return reconnects; },
     get prebuffered() { return prebuffered; },
     get bufferedSec() { return pendingSec; },
-    get busy() { return !!(playing || pendingSec > 0 || toolRunning > 0 || expectAnswer || connecting); },
+    get busy() { return !!(playing || pendingSec > 0 || toolRunning > 0 || expectAnswer || connecting || refreshing); },
     get lastVisitorAt() { return lastVisitorAt; },
     get pendingEndCall() { return pendingEndCall; },
+    get lastRefresh() { return lastRefresh; },
     get firstAudioMs() { return firstPlayedAt && answerTapAt ? firstPlayedAt - answerTapAt : null; },
     get bytesUp() { return bytesUp; },
     get bytesDown() { return bytesDown; },
