@@ -179,7 +179,7 @@ export default async function handler(req, res) {
       tools: LIVE_TOOLS,
       realtimeInputConfig: {
         automaticActivityDetection: {
-          silenceDurationMs: 2500,
+          silenceDurationMs: 1500,
           prefixPaddingMs: 300,
           startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
           endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
@@ -187,7 +187,7 @@ export default async function handler(req, res) {
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      contextWindowCompression: { slidingWindow: {} }
+      contextWindowCompression: { slidingWindow: {}, triggerTokens: '65536' }
     }
   };
   try {

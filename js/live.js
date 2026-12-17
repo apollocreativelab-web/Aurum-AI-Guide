@@ -462,7 +462,7 @@
     } catch (e) {}
   }
 
-  function scheduleChunk(f32) {
+  function scheduleChunk(f32, fresh) {
     const ctx = ensureCtx();
     const buf = ctx.createBuffer(1, f32.length, 24000);
     buf.copyToChannel(f32, 0);
@@ -470,7 +470,7 @@
     src.buffer = buf;
     src.connect(outGain || ctx.destination);
     const now = ctx.currentTime;
-    if (playTime < now) {
+    if (!fresh && playTime < now) {
       // Real underrun: a chunk of the SAME reply arrived after the previous
       // chunk finished playing. (A new reply goes through the pre-roll path
       // in playPcm, so it never lands here.)
@@ -482,8 +482,9 @@
       console.log(`[live] jitter underrun #${underruns}, lead now ${Math.round(leadSec * 1000)}ms`);
     }
     if (playTime < now + leadSec) playTime = now + leadSec;
-    if (!firstPlayedAt) firstPlayedAt = Date.now();
-    if (!turnFirstHeardAt && turnStartAt) turnFirstHeardAt = Date.now();
+    const startAt = Date.now() + Math.max(0, (playTime - now) * 1000);
+    if (!firstPlayedAt && !prebuffered) firstPlayedAt = startAt;
+    if (!turnFirstHeardAt && turnStartAt) { turnFirstHeardAt = startAt; turnHeardAt = startAt; }
     src.start(playTime);
     if (fadedOut && outGain && outGain.gain.value < 0.5) { fadeInQuick(); fadedOut = false; }
     playTime += buf.duration;
@@ -496,7 +497,8 @@
   function flushPending() {
     const chunks = pendingChunks;
     pendingChunks = []; pendingSec = 0;
-    for (const f32 of chunks) scheduleChunk(f32);
+    turnDone = false;
+    chunks.forEach((f32, i) => scheduleChunk(f32, i === 0));
     if (chunks.length) { playing = true; fadeInQuick(); }
   }
 
@@ -528,7 +530,7 @@
       const want = prebuffered ? Infinity : rate >= 1.3 ? 0.25 : rate >= 1.0 ? 0.6 : 2.5;
       // Hold until the larger of the adaptive pre-roll and the learned lead:
       // Math.min capped slow-rate answers at leadSec (0.8s) and caused underruns.
-      if (pendingSec >= Math.max(want, leadSec) || pendingSec >= 2.5) flushPending();
+      if (!prebuffered && (pendingSec >= Math.max(want, leadSec) || pendingSec >= 2.5)) flushPending();
       return;
     }
     scheduleChunk(f32);
@@ -633,7 +635,8 @@
   let vadPreRoll = [];
   let vadLastSendAt = 0;
   let micPackets = 0, micSent = 0;
-  let vadBg = 0;            // steady background level (slow EMA of non-speech RMS)
+  let vadBg = 0;            // background level: 10th percentile of window RMS over the last 10 s
+  let vadBgWin = [];        // { t, rms } samples while Hannah is silent and the visitor is not speaking
   let vadThresholdUsed = 0; // last threshold used (logged per call)
   let micRmsSum = 0, micRmsN = 0, micRmsMax = 0; // mic level diagnostics
   let pttHeld = false;      // hold-to-talk: mic sends only while held
@@ -641,18 +644,37 @@
   let pttReleaseUntil = 0;  // keep sending 500 ms after release (last word)
   let pttCancel = false;    // pointercancel: keep sending until 1.5 s silence
   let pttLastSpeechAt = 0;
+  let speechEndAt = 0;      // last 40 ms packet above the gate (visitor's real last word)
+  let turnSpeechEndAt = 0;  // speechEndAt captured for the current turn
+  let turnHeardAt = 0;      // when Hannah's first audio of this turn actually plays
+  let lastUsage = null;     // last usageMetadata token counts (context growth)
+  let refreshTimer = null;  // planned session refresh (item 3)
+  let refreshPending = null; // 'timer' | 'goAway' waiting for a natural pause
+  let refreshPoll = null;
+  let refreshing = false;
+  let refreshReason = null;
+  let refreshStartedAt = 0;
+  let goAwayAt = 0;
+  let lastRefresh = null;
+  const REFRESH_AFTER_MS = 8 * 60 * 1000;
+  const REFRESH_PAUSE_MS = 2000;
 
   function vadThreshold() {
     const speaking = lastState === 'speak';
-    // Keep the gate VERY low: quiet voices (older visitors, phone held away)
-    // were being gated out turn after turn. Background noise above this just
-    // means we send continuously — the server VAD does the real speech
-    // detection. Only near-silence is gated off.
-    const base = speaking
-      ? Math.max(0.005, vadBg * 1.3)
-      : Math.max(0.002, vadBg * 1.1);
-    vadThresholdUsed = Math.min(base, speaking ? 0.02 : 0.008);
+    // Outdoors the old 0.002 floor sat below wind and traffic, so the gate
+    // stayed open and Gemini had to find silence in street noise (17 Dec
+    // item 2). Threshold = max(0.006, 3 x background), where background is
+    // the rolling 10th percentile of window RMS over the last 10 s, learned
+    // only while Hannah is silent and the visitor is not speaking.
+    const base = Math.max(0.006, vadBg * 3);
+    vadThresholdUsed = Math.min(base, 0.03);
     return vadThresholdUsed;
+  }
+  function updateVadBg(now) {
+    vadBgWin = vadBgWin.filter((x) => now - x.t <= 10000);
+    if (vadBgWin.length < 5) return;
+    const sorted = vadBgWin.map((x) => x.rms).sort((a, b) => a - b);
+    vadBg = sorted[Math.floor(sorted.length * 0.1)];
   }
 
   function sendMicPacket(bytes, keepalive) {
@@ -694,7 +716,7 @@
         // Cap the calibrated floor: a noisy room must not raise the gate
         // above a quiet visitor's voice.
         vadFloor = Math.min(0.003, Math.max(0.0015, vadCalibSum / vadCalibN));
-        vadBg = vadFloor; vadCalibUntil = 0;
+        vadCalibUntil = 0;
       }
     }
     // Hold-to-talk: send while held, plus a 480 ms pre-roll ring on press
@@ -718,14 +740,14 @@
         if (now - pttLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false; pttCancel = false;
         sendAudioStreamEnd('ptt-cancel');
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
+        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0;
         return;
       }
       if (vadStreamOpen) {
         if (now < pttReleaseUntil) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false;
         sendAudioStreamEnd('ptt-release');
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
+        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0;
         return;
       }
       vadPreRoll.push(bytes);
@@ -741,14 +763,14 @@
     }
     const thr = vadThreshold();
     const isSpeech = rms > thr;
-    // Background estimate only while Hannah is silent: her own voice leaking
-    // into the mic must not raise vadBg turn after turn (it crept up until
-    // the visitor's speech was gated out completely).
+    // Background estimate only while Hannah is silent and the visitor is not
+    // speaking: her own voice leaking into the mic must not raise vadBg.
     if (!isSpeech && !vadActive && lastState !== 'speak') {
-      vadBg = vadBg * 0.98 + rms * 0.02;
-      vadBg = Math.min(vadBg, 0.004);
+      vadBgWin.push({ t: now, rms });
+      updateVadBg(now);
     }
     if (isSpeech) {
+      speechEndAt = now;
       if (!vadActive) {
         vadActive = true;
         for (const p of vadPreRoll) sendMicPacket(p);
@@ -768,16 +790,16 @@
       return;
     }
     if (vadActive) {
-      // 3 s hangover: a natural pause mid-sentence ("Are any of these …
-      // places open?") must not end the turn and cut the visitor off.
-      if (now - vadLastSpeechAt < 3000) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+      // 1.0 s hangover (17 Dec item 2): long enough for a natural breath,
+      // short enough that the gate closes and audioStreamEnd finalises the
+      // turn at once instead of waiting for silence in street noise.
+      if (now - vadLastSpeechAt < 1000) { sendMicPacket(bytes); vadLastSendAt = now; return; }
       vadActive = false;
       if (vadStreamOpen && session && connected) {
-        // Do NOT send audioStreamEnd here: the server's own VAD finalises the
-        // turn after silenceDurationMs. Sending it from the client cut the
-        // visitor off mid-sentence whenever the gate closed on a pause.
         vadStreamOpen = false;
-        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0;
+        sendAudioStreamEnd('gate-close');
+        turnStartAt = now; turnSpeechEndAt = speechEndAt || now;
+        turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0;
       }
       return;
     }
@@ -850,7 +872,7 @@
       workletNode = new AudioWorkletNode(ctx, 'pcm-capture');
       micSource.connect(workletNode);
       vadCalibUntil = Date.now() + 1000; vadCalibSum = 0; vadCalibN = 0;
-      vadFloor = 0.004; vadBg = 0; vadThresholdUsed = 0;
+      vadFloor = 0.004; vadBg = 0; vadBgWin = []; vadThresholdUsed = 0; speechEndAt = 0;
       micPackets = 0; micSent = 0; micRmsSum = 0; micRmsN = 0; micRmsMax = 0;
       vadActive = false; vadStreamOpen = false; vadPreRoll = []; vadLastSendAt = Date.now();
       pttMode = !!window.AurumStore?.ptt; pttHeld = false; pttCancel = false; pttReleaseUntil = 0;
