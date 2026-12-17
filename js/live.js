@@ -231,7 +231,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=150')
+      sdkPromise = import('/vendor/genai.js?v=151')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1706,6 +1706,17 @@
   // Unlock audio inside the tap gesture itself (capture phase, before any
   // async work) — mobile browsers only honour resume() from a gesture.
   document.addEventListener('pointerdown', () => unlockAudio(), { capture: true });
+
+  // Coming back from another app (e.g. Google Maps, 17 Dec item 6): resume
+  // the AudioContext if the browser suspended it while hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    try { outAudioEl && outAudioEl.play().catch(() => {}); } catch (e) {}
+    if (callStartedAt && wantConnected) {
+      try { window.AurumUI?.banner?.('Hannah is still on the call', 'Tap the mic to carry on talking', { ms: 5000 }); } catch (e) {}
+    }
+  });
 
   window.AurumLive = {
     get available() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.AudioWorkletNode); },
