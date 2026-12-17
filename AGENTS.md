@@ -5,7 +5,7 @@ Read this + HANDOVER.md first every session. Don't scan the whole project.
 ## What the app is
 Installable PWA: AI walking-tour guide "Hannah" for Bath, UK. Real map (Leaflet +
 MapLibre/OSM), GPS-triggered stop notifications, hands-free voice calls (Gemini
-Live), typed chat sharing one memory, photo Q&A, 185 layered POIs, 20 preset
+Live), typed chat sharing one memory, photo Q&A, 93 layered POIs, 20 preset
 walks + AI-built walks, 4 styles / 3 text sizes / 10 guide languages.
 Audience: older + international tourists. Minimal icon-only UI over full-screen map.
 
@@ -43,7 +43,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 ## Key files
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
 - `styles.css` — 4 themes, frosted glass, pill/mode styles, layer pin styles.
-- `js/data.js` — `window.AURUM_DATA`: 185 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos), 6 venues, START, 20 PRE walks, EX/GX, LANGS, STYLES, LAYERS.
+- `js/data.js` — `window.AURUM_DATA`: 93 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos; `checked` date on verified stories; `changeable` flag), 6 sample venues (sample:true, demo only), START, 20 PRE walks, EX/GX, LANGS, LAYERS.
 - `js/facts.json` — sourced Bath "nuggets" (id,lat,lng,title,fact,themes,kind,era,stop?,source,sourceUrl?,confidence,visible). Built by `scripts/facts/`; loaded lazily by `js/facts.js`, cached by SW for offline. Never put all facts in a prompt — retrieve via `AurumFacts.nearby/search` (max ~8–15).
 - `js/facts.js` — facts layer: lazy load, ~150 m grid index, token search, session told-list. Exposes `window.AurumFacts`.
 - `js/telemetry.js` — local-only field diagnostics (Mac testing): IndexedDB queue (cap 5000, probes dropped first), fetch wrapper in app.js (category/duration/status, 10% success sample), 30s `/api/ping` probes, call summaries from live.js, milestones/errors. Export via Settings → Copy/Download log (JSONL) to paste into the coding agent. Nothing uploaded. See "GDPR-sensitive logging" below.
@@ -54,7 +54,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call), Live-first with classic fallback. Exposes `window.AurumCall`.
 - `js/voice.js` — classic pipeline: SpeechRecognition STT, Edge TTS sentence-parallel playback, echo guard. Exposes `window.AurumVoice`.
 - `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
-- `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s185, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
+- `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s93, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
 - `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
 - `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry, 10-min new-session window for prefetch). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, find_food, set_theme.
 - `api/ping.js` — tiny no-store probe for signal RTT (session 08 item 0); client pings every 30s during walks, never during calls. Functions run in `lhr1` (vercel.json regions).
