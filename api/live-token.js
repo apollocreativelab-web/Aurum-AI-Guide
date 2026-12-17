@@ -4,10 +4,14 @@
 // server-side (model, voice, tools) via bidiGenerateContentSetup — the REST
 // name for liveConnectConstraints — so the browser cannot change them.
 // System instruction stays client-sent: it carries per-call context/history.
-import { sendJson } from './_lib.js';
+import { sendJson, readJson } from './_lib.js';
 
 export const LIVE_MODEL = 'gemini-4-live';
 const LIVE_VOICE = 'Kore';
+const LANG_CODES = {
+  en: 'en-GB', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT',
+  nl: 'nl-NL', pl: 'pl-PL', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR'
+};
 
 // Must mirror TOOLS in js/live.js — included here so the locked setup
 // carries the function declarations and tools keep working.
@@ -148,6 +152,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return sendJson(res, 500, { error: 'GEMINI_API_KEY not set' });
+  let lang = 'en';
+  try { lang = String((await readJson(req)).lang || 'en').toLowerCase(); } catch (e) {}
+  const languageCode = LANG_CODES[lang] || LANG_CODES.en;
   const now = Date.now();
   // fieldMask lists ONLY the locked fields: those come from this token's
   // setup, and everything else (systemInstruction, per-call context) is
@@ -166,7 +173,7 @@ export default async function handler(req, res) {
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: { prebuiltVoiceConfig: { voiceName: LIVE_VOICE } },
-          languageCode: 'en-GB'
+          languageCode
         }
       },
       tools: LIVE_TOOLS,
@@ -194,7 +201,7 @@ export default async function handler(req, res) {
       console.log('[live-token] failed', r.status, JSON.stringify(j).slice(0, 500));
       return sendJson(res, 502, { error: r.status === 429 || r.status === 503 ? 'busy' : 'failed' });
     }
-    return sendJson(res, 200, { token: j.name, model: LIVE_MODEL });
+    return sendJson(res, 200, { token: j.name, model: LIVE_MODEL, languageCode });
   } catch (e) {
     console.log('[live-token] error:', e.message);
     return sendJson(res, 502, { error: 'failed' });

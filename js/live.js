@@ -1370,10 +1370,15 @@
     const ctrl = new AbortController();
     tokenAbort = ctrl;
     const timer = setTimeout(() => ctrl.abort(), TOKEN_TIMEOUT_MS);
+    const lang = window.AurumStore?.lang || 'en';
     tokenInFlight = (async () => {
       try {
         const t0 = Date.now();
-        const r = await fetch('/api/live-token', { method: 'POST', signal: ctrl.signal });
+        const r = await fetch('/api/live-token', {
+          method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang })
+        });
         if (!r.ok) {
           let code = '';
           try { code = (await r.json()).error || ''; } catch (e) {}
@@ -1383,8 +1388,8 @@
         }
         const j = await r.json();
         if (!j.token) return { ok: false, reason: 'token' };
-        prefetchedToken = { token: j.token, model: j.model, at: Date.now() };
-        console.log(`[live] token fetched in ${Date.now() - t0}ms`);
+        prefetchedToken = { token: j.token, model: j.model, languageCode: j.languageCode || 'en-GB', lang, at: Date.now() };
+        console.log(`[live] token fetched in ${Date.now() - t0}ms (${prefetchedToken.languageCode})`);
         return { ok: true, token: prefetchedToken };
       } catch (e) {
         return { ok: false, reason: 'network' };
@@ -1398,11 +1403,13 @@
     tokenAbort = null; tokenInFlight = null;
   }
   async function prefetchToken() {
-    if (prefetchedToken && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return { ok: true, token: prefetchedToken };
+    const lang = window.AurumStore?.lang || 'en';
+    if (prefetchedToken && prefetchedToken.lang === lang && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return { ok: true, token: prefetchedToken };
     return fetchToken();
   }
   function takeToken() {
-    if (prefetchedToken && Date.now() - prefetchedToken.at < 9 * 60 * 1000) {
+    const lang = window.AurumStore?.lang || 'en';
+    if (prefetchedToken && prefetchedToken.lang === lang && Date.now() - prefetchedToken.at < 9 * 60 * 1000) {
       const t = prefetchedToken;
       prefetchedToken = null;
       return t;
@@ -1452,7 +1459,7 @@
         if (!res.ok) { connecting = false; return { ok: false, reason: res.reason || 'token' }; }
         tok = res.token;
       } else tokenMs = 0;
-      const { token, model } = tok;
+      const { token, model, languageCode } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
       const Modality = window.Modality || { AUDIO: 'AUDIO' };
       usedResumeHandle = !!resumeHandle;
@@ -1462,7 +1469,7 @@
           responseModalities: [Modality.AUDIO],
           tools: TOOLS,
           systemInstruction: systemInstruction || undefined,
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } }, languageCode: 'en-GB' },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } }, languageCode: languageCode || 'en-GB' },
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
