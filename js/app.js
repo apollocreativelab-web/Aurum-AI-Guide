@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '154';
+window.AurumVersion = '155';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -83,7 +83,7 @@ window.AurumVersion = '154';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings'];
+  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -115,6 +115,8 @@ window.AurumVersion = '154';
       if (M2?.trail && M2.walk.leg > 0 && M2.walk.leg < M2.trail.stops.length && !M2.walk.run && !M2.demo) {
         M2.continueWalk();
       }
+      // Last stop done: show the end-of-walk card (session 06 item 1).
+      if (M2?.trail && M2.walk.leg >= M2.trail.stops.length) setTimeout(showEndCard, 250);
     }
   }
   $('story')?.addEventListener('click', (e) => { if (e.target.id === 'story') closeModal('story'); });
@@ -422,7 +424,7 @@ window.AurumVersion = '154';
     }
     if (sheetMode === 'stop' && M.pendingBreak) { M.pendingBreak = false; openVenue(M.trail.venue, true); return; }
     closeModal('story');
-    if (M.walk.leg >= M.trail.stops.length) { banner('Walk complete', 'Thank you for walking with Hannah'); status(); M.fitTrail(); return; }
+    if (M.walk.leg >= M.trail.stops.length) { status(); M.fitTrail(); showEndCard(); return; }
     M.continueWalk();
   });
   // Single action on attraction cards: talk to the guide about this place.
@@ -597,6 +599,110 @@ window.AurumVersion = '154';
     closeModal('walkInfo');
     if (li.dataset.s) openStop(byId[li.dataset.s], false);
     else if (M.trail?.venue) openVenue(M.trail.venue, false);
+  });
+
+  // ---- End-of-walk card (session 06 item 1) ----
+  let endShownFor = null;
+  let endRating = 0;
+  function showEndCard() {
+    const t = M.trail;
+    if (!t || M.walk.leg < t.stops.length) return;
+    const key = t.title + '|' + t.stops.join(',') + '|' + (M.walk.startedAt || 0);
+    if (endShownFor === key) return;
+    endShownFor = key;
+    const sum = M.walkSummary ? M.walkSummary() : null;
+    if (!sum) return;
+    $('weTitle').textContent = sum.title;
+    const visitedN = sum.visited.length;
+    const meta = [`${visitedN} of ${sum.total} stop${sum.total === 1 ? '' : 's'} visited`];
+    if (sum.skipped.length) meta.push(`${sum.skipped.length} skipped`);
+    meta.push(km(sum.distanceM));
+    meta.push(fmt(sum.minutes));
+    $('weMeta').innerHTML = meta.map((x) => `<span>${esc(x)}</span>`).join('');
+    const th = $('weThumb');
+    if (th) {
+      th.innerHTML = '';
+      const c = M.walkThumb ? M.walkThumb(600, 300) : null;
+      if (c) th.appendChild(c);
+    }
+    const fb = $('weFact');
+    if (fb) {
+      if (sum.fact) {
+        fb.hidden = false;
+        $('weFactT').textContent = sum.fact.title || '';
+        $('weFactB').textContent = sum.fact.fact || '';
+      } else fb.hidden = true;
+    }
+    const rb = $('weRateBox'); if (rb) rb.hidden = true;
+    const rm = $('weRateMsg'); if (rm) rm.textContent = '';
+    const cm = $('weComment'); if (cm) cm.value = '';
+    endRating = 0;
+    document.querySelectorAll('#weStars button').forEach((b) => b.classList.remove('on'));
+    try { window.AurumTelemetry?.log('milestone', { name: 'walk-complete', title: sum.title, visited: visitedN, skipped: sum.skipped.length, metres: sum.distanceM, minutes: sum.minutes }); } catch (e) {}
+    openModal('walkEnd');
+  }
+  $('weX')?.addEventListener('click', () => closeModal('walkEnd'));
+  $('walkEnd')?.addEventListener('click', (e) => { if (e.target.id === 'walkEnd') closeModal('walkEnd'); });
+  $('weAnother')?.addEventListener('click', () => { closeModal('walkEnd'); openModal('menu'); });
+  $('weRate')?.addEventListener('click', () => {
+    const rb = $('weRateBox');
+    if (rb) { rb.hidden = false; rb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  });
+  $('weStars')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    endRating = Number(b.dataset.v) || 0;
+    document.querySelectorAll('#weStars button').forEach((x) => x.classList.toggle('on', Number(x.dataset.v) <= endRating));
+  });
+  $('weSend')?.addEventListener('click', () => {
+    const msg = $('weRateMsg');
+    if (!endRating) { if (msg) msg.textContent = 'Tap a star first.'; return; }
+    const sum = M.walkSummary ? M.walkSummary() : null;
+    const comment = ($('weComment')?.value || '').trim().slice(0, 500);
+    try {
+      // GDPR-SENSITIVE: free-text walk rating comment (full mode only)
+      window.AurumTelemetry?.log('walk_rated', { title: sum?.title || '', stars: endRating, visited: sum?.visited.length || 0, metres: sum?.distanceM || 0, minutes: sum?.minutes || 0 }, { comment });
+    } catch (e) {}
+    if (msg) msg.textContent = 'Thank you — your rating has been saved.';
+    const send = $('weSend'); if (send) send.disabled = true;
+  });
+  $('weShare')?.addEventListener('click', async () => {
+    const sum = M.walkSummary ? M.walkSummary() : null;
+    if (!sum) return;
+    const text = `${sum.title} — ${sum.visited.length} stops, ${km(sum.distanceM)}, ${fmt(sum.minutes)} with Hannah, my guide to Bath.${sum.fact ? ` Favourite fact: ${sum.fact.title} — ${sum.fact.fact}` : ''}`;
+    const canvas = M.walkThumb ? M.walkThumb(1080, 540) : null;
+    let file = null;
+    if (canvas && canvas.toBlob) {
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      if (blob && typeof File === 'function') {
+        try { file = new File([blob], 'hannah-walk.png', { type: 'image/png' }); } catch (e) {}
+      }
+    }
+    try {
+      if (navigator.share && file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title: sum.title, text, files: [file] });
+        try { window.AurumTelemetry?.log('milestone', { name: 'walk-shared', via: 'image' }); } catch (e) {}
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({ title: sum.title, text });
+        try { window.AurumTelemetry?.log('milestone', { name: 'walk-shared', via: 'text' }); } catch (e) {}
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    // No Web Share: download the image and copy the text.
+    if (canvas) {
+      try {
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'hannah-walk.png';
+        a.click();
+      } catch (e) {}
+    }
+    try { await navigator.clipboard.writeText(text); } catch (e) {}
+    banner('Walk summary saved', 'Image downloaded and text copied — paste it to share');
+    try { window.AurumTelemetry?.log('milestone', { name: 'walk-shared', via: 'download' }); } catch (e) {}
   });
 
   // ---- Single persistent guide memory (calls + chat + photos share one context) ----
@@ -1152,7 +1258,7 @@ window.AurumVersion = '154';
 
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
-    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner,
+    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, showEndCard,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },

@@ -206,6 +206,11 @@ textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:1
 .chips button[aria-pressed=true]::after{content:' ✓'}
 select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:1rem}
 .lbl{font-weight:600;margin:6px 0 -4px}
+.we-thumb{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#f4f1ea;aspect-ratio:2/1}
+.we-thumb canvas{width:100%;height:100%;display:block}
+.stars{display:flex;gap:6px}
+.stars button{flex:1;min-height:52px;font-size:1.9rem;line-height:1;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--mute)}
+.stars button.on{color:var(--gold-ink);border-color:var(--gold-ink)}
 
 /* One persistent Hannah pill (bottom-centre, above the credit line, always
    visible), three modes: idle = avatar(tap = chat)/call(green) only; call =

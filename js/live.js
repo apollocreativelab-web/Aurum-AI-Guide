@@ -239,7 +239,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=154')
+      sdkPromise = import('/vendor/genai.js?v=155')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1349,6 +1349,7 @@
           UI?.renderTrail?.(); UI?.status?.();
           M.saveWalk?.();
           const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
+          if (!next) setTimeout(() => UI?.showEndCard?.(), 400);
           return { ok: true, action, skipped: skippedName, next: next || null };
         }
         if (action === 'reroute_from_here') {

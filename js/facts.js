@@ -254,11 +254,24 @@
     return scored.filter((c) => c.s >= minScore).slice(0, limit).map((c) => ({ ...c.g, distM: c.d != null ? Math.round(c.d) : null }));
   }
 
+  // Best fact from a set of visited stops (end-of-walk card): prefers facts
+  // Hannah actually told, then the visitor's theme and high confidence.
+  function favouriteFor(stopIds, { theme = 'surprise' } = {}) {
+    if (!nuggets || !stopIds || !stopIds.length) return null;
+    const ids = new Set(stopIds);
+    const tags = themeTags(theme);
+    const cands = nuggets.filter((g) => g.stop && ids.has(g.stop) && g.confidence !== 'legend');
+    if (!cands.length) return null;
+    const score = (g) => (told.has(g.id) ? 100 : 0) + themeScore(g, tags) * 20 + (g.confidence === 'high' ? 10 : 0) + (g.visible ? 2 : 0);
+    cands.sort((a, b) => score(b) - score(a));
+    return cands[0];
+  }
+
   function markTold(id) { if (id) told.add(id); }
   function isTold(id) { return told.has(id); }
   function clearTold() { told.clear(); }
   function ready() { return !!nuggets; }
   function count() { return nuggets ? nuggets.length : 0; }
 
-  window.AurumFacts = { load, loadEvents, nearby, search, markTold, isTold, clearTold, ready, count, hav, THEME_TAGS, SYNONYMS };
+  window.AurumFacts = { load, loadEvents, nearby, search, favouriteFor, markTold, isTold, clearTold, ready, count, hav, THEME_TAGS, SYNONYMS };
 })();

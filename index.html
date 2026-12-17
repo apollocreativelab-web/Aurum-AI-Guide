@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=154">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=154">
-<link rel="modulepreload" href="/vendor/retry.js?v=154">
+<link rel="modulepreload" href="/vendor/genai.js?v=155">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=155">
+<link rel="modulepreload" href="/vendor/retry.js?v=155">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=154">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=154">
-<link rel="stylesheet" href="/styles.css?v=154">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=155">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=155">
+<link rel="stylesheet" href="/styles.css?v=155">
 </head>
 <body>
 
@@ -132,6 +132,31 @@
   </div>
 </div>
 
+<div class="modal" id="walkEnd" role="dialog" aria-modal="true" aria-labelledby="weH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="weH" class="grow" style="font-size:1.35rem">Walk complete</h2><button class="btn" id="weX">Done</button></div>
+      <div class="lede"><h2 id="weTitle"></h2><div class="meta" id="weMeta"></div></div>
+      <div class="we-thumb" id="weThumb"></div>
+      <div class="card" id="weFact" hidden><h3 style="margin:0">Hannah's favourite fact from your walk</h3><p class="note" id="weFactT" style="margin:0"></p><p class="story" id="weFactB" style="margin:0"></p></div>
+      <div class="btns">
+        <button class="btn pri" id="weShare">Share</button>
+        <button class="btn" id="weRate">Rate the walk</button>
+        <button class="btn" id="weAnother">Plan another walk</button>
+      </div>
+      <div class="card" id="weRateBox" hidden>
+        <h3 style="margin:0">How was your walk?</h3>
+        <div class="stars" id="weStars" role="group" aria-label="Rate the walk from 1 to 5 stars">
+          <button type="button" data-v="1" aria-label="1 star">★</button><button type="button" data-v="2" aria-label="2 stars">★</button><button type="button" data-v="3" aria-label="3 stars">★</button><button type="button" data-v="4" aria-label="4 stars">★</button><button type="button" data-v="5" aria-label="5 stars">★</button>
+        </div>
+        <textarea id="weComment" placeholder="Anything you'd like to tell us? (optional)" aria-label="Comment about the walk"></textarea>
+        <button class="btn pri" id="weSend">Send rating</button>
+        <p class="note" id="weRateMsg" role="status"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="story" role="dialog" aria-modal="true" aria-labelledby="sH">
   <div class="box">
     <div class="hero" id="sArt"><button class="x" id="sX" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -211,17 +236,17 @@
   <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=154"></script>
-<script src="/vendor/maplibre-gl.js?v=154"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=154"></script>
-<script src="/js/data.js?v=154"></script>
-<script src="/js/telemetry.js?v=154"></script>
-<script src="/js/facts.js?v=154"></script>
-<script src="/js/venues.js?v=154"></script>
-<script src="/js/map.js?v=154"></script>
-<script src="/js/voice.js?v=154"></script>
-<script src="/js/live.js?v=154"></script>
-<script src="/js/call.js?v=154"></script>
-<script src="/js/app.js?v=154"></script>
+<script src="/vendor/leaflet/leaflet.js?v=155"></script>
+<script src="/vendor/maplibre-gl.js?v=155"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=155"></script>
+<script src="/js/data.js?v=155"></script>
+<script src="/js/telemetry.js?v=155"></script>
+<script src="/js/facts.js?v=155"></script>
+<script src="/js/venues.js?v=155"></script>
+<script src="/js/map.js?v=155"></script>
+<script src="/js/voice.js?v=155"></script>
+<script src="/js/live.js?v=155"></script>
+<script src="/js/call.js?v=155"></script>
+<script src="/js/app.js?v=155"></script>
 </body>
 </html>

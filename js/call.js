@@ -641,9 +641,10 @@
         }
       }, navigator.onLine ? 3000 : 5000);
     }
+    const endNote = s && isLastStop(s) ? endOfWalkNote() : '';
     await liveOnlySay(
-      s ? `Tell the visitor about ${s.n}: ${spoken}` : 'Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
-      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.` : 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide. Hannah is your name, not the visitor\'s.'
+      s ? `Tell the visitor about ${s.n}: ${spoken}${endNote}` : 'Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
+      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.${endNote}` : 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide. Hannah is your name, not the visitor\'s.'
     );
     logCallDiag('answer');
   }
@@ -660,6 +661,19 @@
     if (s) window.AurumUI?.openStop(s, true);
   }
 
+  // End-of-walk goodbye (session 06 item 1): same content as the card.
+  function endOfWalkNote() {
+    const M = window.AurumMap;
+    const sum = M?.walkSummary ? M.walkSummary() : null;
+    if (!sum) return '';
+    const fact = sum.fact ? ` Hannah's favourite fact from the walk: ${sum.fact.title} — ${sum.fact.fact}` : '';
+    return `\n\nThis was the LAST stop of "${sum.title}". After telling its story, say a short warm goodbye: the walk name, ${sum.visited.length} of ${sum.total} stops visited, about ${Math.round(sum.distanceM / 100) * 100} metres (${(sum.distanceM / 1000).toFixed(1)} km), about ${sum.minutes} minutes.${fact} Then call end_call.`;
+  }
+  function isLastStop(s) {
+    const M = window.AurumMap;
+    return !!(M?.trail && M.walk.leg >= M.trail.stops.length && s && M.trail.stops[M.trail.stops.length - 1] === s.id);
+  }
+
   function arrivalInCall(s) {
     callStop = s;
     window.AurumVoice.stopSpeaking();
@@ -667,8 +681,9 @@
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       const M = window.AurumMap;
       const near = M?.S ? `\n\nNearest landmarks now:\n${nearestLandmarks(M, 25)}` : '';
-      if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}${near}`)) return;
-      if (!liveActive) await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has arrived at ${s.n}. Tell its story, then invite questions.`);
+      const endNote = isLastStop(s) ? endOfWalkNote() : '';
+      if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}${near}${endNote}`)) return;
+      if (!liveActive) await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has arrived at ${s.n}. Tell its story, then invite questions.${endNote}`);
     });
   }
 
@@ -682,8 +697,9 @@
     }
     const M = window.AurumMap;
     if (M.trail && M.walk.leg >= M.trail.stops.length) {
-      window.AurumUI?.banner('Walk complete', 'Thank you for walking with Hannah');
-      window.AurumUI?.status(); M.fitTrail(); return;
+      window.AurumUI?.status(); M.fitTrail();
+      window.AurumUI?.showEndCard?.();
+      return;
     }
     M.continueWalk();
   }
@@ -746,7 +762,10 @@
     // Hanging up must not stall the walk (item 1).
     const M = window.AurumMap;
     if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
-    if (wasActive && stopAtClose) afterStopCall();
+    if (wasActive && stopAtClose) {
+      if (M?.trail && M.walk.leg >= M.trail.stops.length) setTimeout(() => window.AurumUI?.showEndCard?.(), 600);
+      else afterStopCall();
+    }
   }
 
   // Voice chat ends when the visitor hangs up (button) or asks to end by voice.

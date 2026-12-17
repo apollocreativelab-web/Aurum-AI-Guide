@@ -91,7 +91,7 @@
   const meCircle = L.circle([START.lat, START.lng], { radius: 30, color: '#2f7cf6', weight: 1, fillColor: '#2f7cf6', fillOpacity: 0.12, interactive: false }).addTo(map);
 
   let trail = null;
-  let walk = { leg: 0, d: 0, run: false, last: 0 };
+  let walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
   let follow = false;
   let pendingBreak = false;
   let me = { lat: START.lat, lng: START.lng };
@@ -519,7 +519,7 @@
       mins: Math.max(15, Math.round(mins / 5) * 5), sf, steep, a: t.a || byId[ids[0]].a, origin,
       fixed: !!t.fixed, preset: !!t.preset, preview: isPreview(), approx: !!legs.approx, budgetMin: t.budgetMin || null
     };
-    walk = { leg: 0, d: 0, run: false, last: 0 };
+    walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
     venueReveal = false;
@@ -583,7 +583,7 @@
       localStorage.setItem('aurum-walk', JSON.stringify({
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
         brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
-        skipped: [...skipped], savedAt: Date.now()
+        startedAt: walk.startedAt || 0, skipped: [...skipped], savedAt: Date.now()
       }));
     } catch (e) {}
   }
@@ -607,6 +607,7 @@
     if (!ok || !trail) return false;
     walk.leg = Math.min(w.leg || 0, trail.stops.length);
     walk.run = !!w.run && walk.leg < trail.stops.length;
+    walk.startedAt = w.startedAt || 0;
     skipped = new Set((w.skipped || []).filter((i) => i < trail.stops.length));
     drawRoute(); drawPins();
     window.AurumUI?.renderTrail?.();
@@ -620,6 +621,7 @@
   // the simulated demo walk pauses at each stop as before.
   function arriveAt(i, via) {
     walk.d = 0; walk.last = 0;
+    if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     if (!DEMO) walk.run = true;
     drawRoute(); drawPins();
     saveWalk();
@@ -804,13 +806,14 @@
   function toggleWalk() {
     if (!trail) return;
     if (walk.leg >= trail.stops.length) {
-      walk = { leg: 0, d: 0, run: false, last: 0 };
+      walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
       skipped = new Set();
       if (!gpsFixed && trail.origin) { me = { lat: trail.origin.lat, lng: trail.origin.lng }; moveMe(); }
       drawRoute(); drawPins(); window.AurumUI?.renderTrail();
     }
     walk.run = !walk.run; walk.last = 0;
     if (walk.run) {
+      if (!walk.startedAt) walk.startedAt = nowDate().getTime();
       follow = true;
       // Prefer real GPS. Simulation only in demo mode (item 4) — never
       // silently when location is denied/unavailable.
@@ -826,6 +829,7 @@
 
   function continueWalk() {
     if (!trail || walk.leg >= trail.stops.length) return;
+    if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     walk.run = true; walk.last = 0; follow = true;
     if (!useGps) startGps();
     if (!useGps && DEMO) requestAnimationFrame(step);
@@ -837,7 +841,7 @@
 
   // Stop the walk entirely and clear it (pill Stop button)
   function stopWalk() {
-    walk = { leg: 0, d: 0, run: false, last: 0 };
+    walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     trail = null;
     pendingBreak = false;
     follow = false;
@@ -899,9 +903,93 @@
     };
   }
 
+  // End-of-walk summary (session 06 item 1): visited stops, distance walked,
+  // elapsed time and Hannah's favourite fact from the stops visited.
+  function walkSummary() {
+    if (!trail) return null;
+    const t = trail;
+    const visited = [], skippedNames = [];
+    t.stops.forEach((id, i) => {
+      if (skipped.has(i)) skippedNames.push(byId[id].n);
+      else if (i < walk.leg) visited.push(byId[id]);
+    });
+    let metres = 0;
+    for (let i = 0; i < Math.min(walk.leg, t.legs.length); i++) metres += t.legs[i].len;
+    const end = nowDate().getTime();
+    const start = walk.startedAt || end;
+    const minutes = Math.max(1, Math.round((end - start) / 60000));
+    let fact = null;
+    try {
+      const F = window.AurumFacts;
+      if (F?.ready?.() && F.favouriteFor) fact = F.favouriteFor(visited.map((s) => s.id), { theme: window.AurumStore?.theme || 'surprise' });
+    } catch (e) {}
+    if (!fact && visited.length) {
+      const s = visited[0];
+      const first = String(s.s || '').split(/(?<=[.!?])\s/)[0];
+      fact = { title: s.n, fact: first.length > 160 ? first.slice(0, 157).replace(/\s+\S*$/, '') + '…' : first };
+    }
+    return {
+      title: t.title, visited, skipped: skippedNames, total: t.stops.length,
+      distanceM: Math.round(metres), minutes, fact,
+      venue: t.venue ? t.venue.n : null
+    };
+  }
+
+  // Map thumbnail for the end-of-walk card and Share image: route polyline
+  // with numbered stops, drawn on a canvas so it works offline.
+  function walkThumb(w = 600, h = 300) {
+    if (!trail) return null;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const css = getComputedStyle(document.documentElement);
+    const brand = css.getPropertyValue('--brand').trim() || '#172D50';
+    const accent = css.getPropertyValue('--accent').trim() || '#1f8a96';
+    const gold = css.getPropertyValue('--gold').trim() || '#c9a227';
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, w, h);
+    const pts = [];
+    trail.legs.forEach((L) => (L.pts || []).forEach((p) => pts.push(p)));
+    trail.stops.forEach((id) => pts.push(byId[id]));
+    if (trail.origin) pts.push(trail.origin);
+    if (!pts.length) return c;
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    for (const p of pts) { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); }
+    const pad = 34;
+    const kx = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
+    const spanX = Math.max(1e-6, (maxLng - minLng) * kx), spanY = Math.max(1e-6, maxLat - minLat);
+    const sc = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanY);
+    const ox = (w - spanX * sc) / 2, oy = (h - spanY * sc) / 2;
+    const xy = (p) => [ox + (p.lng - minLng) * kx * sc, oy + (maxLat - p.lat) * sc];
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    trail.legs.forEach((L, i) => {
+      if (!L.pts || L.pts.length < 2) return;
+      g.beginPath();
+      L.pts.forEach((p, j) => { const [x, y] = xy(p); if (j) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.strokeStyle = i < walk.leg ? '#9aa1a7' : accent;
+      g.lineWidth = 6;
+      g.stroke();
+    });
+    trail.stops.forEach((id, i) => {
+      const s = byId[id];
+      const [x, y] = xy(s);
+      const done = i < walk.leg && !skipped.has(i);
+      g.beginPath(); g.arc(x, y, 13, 0, Math.PI * 2);
+      g.fillStyle = done ? brand : '#ffffff';
+      g.fill();
+      g.lineWidth = 3; g.strokeStyle = done ? brand : accent; g.stroke();
+      g.fillStyle = done ? '#ffffff' : brand;
+      g.font = '700 14px Inter, Arial, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(i + 1), x, y + 0.5);
+    });
+    g.fillStyle = gold; g.fillRect(0, h - 6, w, 6);
+    return c;
+  }
+
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime,
+    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime,
     get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },
