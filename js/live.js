@@ -1645,6 +1645,7 @@
     if (callStartedAt && !connected && !connecting) {
       wantConnected = false;
       callStartedAt = 0;
+      resumeHandle = null; usedResumeHandle = false;
       stopMic();
       stopBacklogSampler();
       stopRateWatch();
@@ -1685,6 +1686,7 @@
     wantConnected = false;
     prebuffered = false;
     expectAnswer = false;
+    resumeHandle = null; usedResumeHandle = false;
     abortToken();
     clearTimeout(reconnectTimer); reconnectTimer = null;
     clearTimeout(stallTimer); stallTimer = null;
