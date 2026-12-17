@@ -71,6 +71,7 @@
   let turnInterrupted = false;
   let turnFirstHeardAt = 0;
   let userTurnText = '';
+  let lastFeltDelayMs = null; // heardMs - speechEndMs for the last turn (overlay)
 
   function newWin() {
     return { t0: Date.now(), micPkts: 0, micSum: 0, micMax: 0, micN: 0, sentPkts: 0, sentBytes: 0 };
@@ -224,7 +225,7 @@
     const t = lastTrace;
     const pps = t ? Math.round((t.sent.packets / 2) * 10) / 10 : 0;
     const sinceSrv = lastSrvAt ? ((Date.now() - lastSrvAt) / 1000).toFixed(1) : '-';
-    txt.textContent = `${lastState} · gate ${open ? 'OPEN' : 'closed'} · ${pps} pkt/s · srv ${sinceSrv}s` + (pttMode ? ` · ptt ${pttHeld ? 'held' : 'up'}` : '');
+    txt.textContent = `${lastState} · gate ${open ? 'OPEN' : 'closed'} · ${pps} pkt/s · srv ${sinceSrv}s` + (lastFeltDelayMs != null ? ` · felt ${Math.round(lastFeltDelayMs)}ms` : '') + (pttMode ? ` · ptt ${pttHeld ? 'held' : 'up'}` : '');
   }
 
   function setState(s) {
@@ -1531,7 +1532,8 @@
               if (msg.toolCallCancellation) logSrv('toolCallCancellation', {});
               if (msg.usageMetadata) {
                 const u = msg.usageMetadata;
-                logSrv('usageMetadata', { promptTokens: u.promptTokenCount ?? null, responseTokens: u.responseTokenCount ?? null, totalTokens: u.totalTokenCount ?? null });
+                lastUsage = { promptTokens: u.promptTokenCount ?? null, responseTokens: u.responseTokenCount ?? null, totalTokens: u.totalTokenCount ?? null };
+                logSrv('usageMetadata', lastUsage);
               }
               if (msg.goAway) { logSrv('goAway', { timeLeft: msg.goAway.timeLeft || null }); scheduleReconnect(); }
               if (msg.sessionResumptionUpdate) {
@@ -1567,10 +1569,17 @@
                   logSrv('turnComplete', { queuedSec: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 100) / 100 : 0 });
                   expectAnswer = false;
                   if (turnStartAt) {
+                    const speechEndMs = turnSpeechEndAt || turnStartAt;
+                    const heardMs = turnHeardAt || turnFirstHeardAt || null;
+                    const feltDelayMs = heardMs ? heardMs - speechEndMs : null;
+                    if (feltDelayMs != null) lastFeltDelayMs = feltDelayMs;
                     try {
                       window.AurumTelemetry?.log('turn', {
                         callId,
                         userSpeechEndMs: turnStartAt,
+                        speechEndMs,
+                        heardMs,
+                        feltDelayMs,
                         firstReplyAudioMs: turnFirstAudioAt ? turnFirstAudioAt - turnStartAt : null,
                         gapToFirstHeardMs: turnFirstHeardAt ? turnFirstHeardAt - turnStartAt : null,
                         leadMs: Math.round(leadSec * 1000),
@@ -1579,14 +1588,20 @@
                         audioStreamEnd: lastAudioStreamEnd ? lastAudioStreamEnd.reason : null,
                         toolMs: turnToolMs || null,
                         audioSecondsReceived: Math.round(answerAudioSec * 10) / 10,
-                        secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10
+                        secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10,
+                        promptTokens: lastUsage?.promptTokens ?? null,
+                        totalTokens: lastUsage?.totalTokens ?? null
                       }, userTurnText ? { userText: userTurnText } : null);
                     } catch (e) {}
                     turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
-                    turnInterrupted = false; turnFirstHeardAt = 0; lastAudioStreamEnd = null; userTurnText = '';
+                    turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnSpeechEndAt = 0;
+                    lastAudioStreamEnd = null; userTurnText = '';
                   }
                   answerStartAt = 0; answerAudioSec = 0;
-                  if (pendingSec > 0 && !playing) flushPending();
+                  // While ringing (prebuffered) keep holding the opening audio
+                  // until Answer — flushing here set firstPlayedAt at ring time
+                  // and made firstAudioMs negative (17 Dec item 4).
+                  if (pendingSec > 0 && !playing && !prebuffered) flushPending();
                   flushUser(); flushGuide();
                   // Stay in 'speak' until the queued audio has actually played
                   // (17 Dec item 4); finishReply() then switches to 'listen'.
