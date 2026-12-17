@@ -18,17 +18,19 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - Syntax-check changed JS: `node --check <file>`.
 
 ## Environment variables (names only — values live in Vercel only)
-- `GEMINI_API_KEY` (required) · `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (optional, unused) · `GEMINI_TTS_VOICE` (optional)
+- `GEMINI_API_KEY` (required). (`ELEVENLABS_*` / `GEMINI_TTS_VOICE` are no longer used — `api/tts.js` removed in session 04.)
 
 ## Architecture (data flow)
 - GPS watch → arrival (radius clamp(accuracy×1.2, 30, 60)m; any later stop counts, passed ones marked skipped) → ringing pill → answer → Gemini Live session speaks story. Arrival keeps `walk.run=true` on real GPS (pause is user-only; demo `?demo=1` pauses at stops). Walk persists in `localStorage 'aurum-walk'` (<8h) and restores on load. Location denied/unavailable → next-stop card shows "I'm at [stop]" manual arrival; simulation only with `?demo=1`. >5 km from Bath Abbey → preview planned from Bath Spa station. GPS starts after the start-page tap (or at once if already granted).
 - Voice: browser mic (AudioWorklet, 16kHz PCM) → Live API → 24kHz PCM → hidden `<audio>` element.
 - Text chat + walk building + photos: `/api/chat`, `/api/photo` (Gemini text models).
 - Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`,
-  `get_my_surroundings`, `search_facts`, `set_theme`, `find_food`, `open_in_maps`
+  `get_my_surroundings`, `search_facts`, `set_theme`, `find_food`, `open_in_maps`, `end_call`, `walk_control`
   executed client-side against `AurumMap`/`AurumUI`/`AurumFacts`/`AurumVenues`; results returned to model.
   Tool declarations MUST be mirrored in `api/live-token.js` (locked setup) — see Gotchas.
   `open_place` falls back to a venue lookup; `open_in_maps` opens a Google Maps search for places not in the guide.
+  `end_call` closes the call after the goodbye audio finishes; `walk_control` (pause/resume/skip_next/reroute_from_here/end_walk/next_stop_info) drives `AurumMap`.
+- Voice call reliability (v153, session 04): `resumeHandle` is cleared on `stop()`/`resetCall()` so a new call never resumes the old conversation (only reconnects inside the same call use it). `AurumLive.start()` returns `{ok, reason}` (`mic-denied`/`mic-missing`/`token`/`network`/`quota`); `call.js` stops retrying on mic/quota with a clear banner, retries network with backoff 2/4/8/16/30 s max 6 ("Weak signal — still trying… Try N of 6"), then "Couldn't reach Hannah". `scheduleReconnect` uses the same backoff. Mic button in Live mode calls `AurumLive.interrupt()` (drops the rest of the answer, clears buffer, listens). Idle check: 45 s quiet → Hannah asks "Are you still there?"; 5 s after her question finishes with no visitor speech → she says "I'll let you explore — I'll call you at the next stop" and calls `end_call`; 45-minute hard cap. `IDLE_ASK_MS`/`IDLE_ANSWER_MS`/`CALL_MAX_MS` at top of `call.js`; milestones `call-idle-hangup`, `call-ended` (reason idle/cap), `call-failed`. After a stop call ends, `afterStopCall()` resumes the walk and shows "When you're ready, head towards X — About N min walk". `show_walk` takes `end_with` (coffee/food/wine/null) and the prompt asks duration first. `/api/live-token` accepts `{lang}` and locks the matching BCP-47 `languageCode` (en-GB, de-DE, fr-FR, es-ES, it-IT, nl-NL, pl-PL, zh-CN, ja-JP, ko-KR); the client sends `store.lang` and reuses a prefetched token only for the same language. If the model ignores `languageCode`, the prompt line "Always reply in X" still applies. Under Live, chat shows only transcripts (no canned text pushed). The Live prompt lists the 25 nearest landmarks with distance and compass direction, refreshed at each stop. Mic worklet posts 40 ms packets (640 samples at 16 kHz), averages samples before decimating, and keeps a fractional index across quanta (~25 messages/s). `scripts/check-text.mjs` (`npm run check-text`, pre-commit hook) fails on `??` or ` ? ` inside JS string literals.
 - One shared conversation memory (`localStorage 'aurum-memory'`, last 60 msgs);
   voice transcriptions + typed chat both feed it. Position captured once per conversation.
 - Routing: OSRM foot profile per leg via FOSSGIS (`routing.openstreetmap.de/routed-foot`, serialised ≤1 req/s — the public demo server ignores the profile and serves car routes); walks always start at current GPS (`walkStart()`). 8s fetch timeout → straight-line fallback flagged `trail.approx`.
@@ -51,15 +53,14 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `scripts/facts/` — laptop pipeline (not in app): `collect.mjs` (OSM/Wikidata/NHLE/Wikipedia), `ingest.mjs` (Mac-provided `facts-input.csv/.json` in repo root — PRIMARY source), `merge.mjs`, `write.mjs` (Gemini from source only; provided facts pass through), `check.mjs`, `build.mjs` (→ `js/facts.json` + coverage), `review.mjs` (→ `out/review.html`). Needs `GEMINI_API_KEY` in shell env for write/check.
 - `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation (demo-only). Exposes `window.AurumMap` (incl. `manualArrive`, `rerouteFromHere`, `addToWalk`, `restoreWalk`, `gpsPerm`, `skipped`, `demo`).
 - `js/live.js` — Gemini Live client: token connect, mic capture, PCM playback via `<audio>`, barge-in, tools executor, reconnect/resumption. Exposes `window.AurumLive`.
-- `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call), Live-first with classic fallback. Exposes `window.AurumCall`.
-- `js/voice.js` — classic pipeline: SpeechRecognition STT, Edge TTS sentence-parallel playback, echo guard. Exposes `window.AurumVoice`.
+- `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call, idle check, 45-min cap), Live-only. Exposes `window.AurumCall`.
+- `js/voice.js` — one-shot dictation for the chat box and walk builder only (SpeechRecognition). Exposes `window.AurumVoice` (`dictateTo`, `setLang`).
 - `js/app.js` — UI glue: settings store, chat+memory, walk builder UI, photo Q&A, cards. Exposes `window.AurumUI`.
 - `api/_lib.js` — server data loader (parses js/data.js), catalog s1..s93, `geminiText()` model routing + timing logs, walk JSON extraction/normalisation.
 - `api/chat.js` — modes build/chat/voice/intake; returns `{text, set_walk?, guide_to?}`.
-- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry, 10-min new-session window for prefetch). Setup LOCKED via `bidiGenerateContentSetup` (model, Kore+en-GB voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, find_food, set_theme.
+- `api/live-token.js` — mints ephemeral Live tokens (REST v1beta, single-use, 30-min expiry, 10-min new-session window for prefetch). Accepts `{lang}` and locks the matching BCP-47 `languageCode`. Setup LOCKED via `bidiGenerateContentSetup` (model, Kore voice, AUDIO, resumption) INCLUDING the tool declarations (mirrored from js/live.js TOOLS — a lock without tools silently drops them). System instruction stays client-sent (per-call context). Tools: show_walk, guide_to_place, open_place, clear_walk, get_my_surroundings, search_facts, find_food, set_theme, open_in_maps, end_call, walk_control.
 - `api/ping.js` — tiny no-store probe for signal RTT (session 08 item 0); client pings every 30s during walks, never during calls. Functions run in `lhr1` (vercel.json regions).
 - `api/photo.js` — vision Q&A with nearby places; never invents ratings/prices/hours.
-- `api/tts.js` — Edge TTS primary (fallback only), ElevenLabs/Gemini optional, else 501.
 - `api/translate.js` — story translation for non-English guide languages.
 - `sw.js` — PWA cache `aurum-vNN` (bump via `scripts/bump.mjs` every deploy); offline-first: navigation network-first with 3s timeout then cache (query-insensitive shell match), static stale-while-revalidate, tiles/photos cache-first, never cache `/api/*`. Precaches shell (with `?v=`) + vendored libs + 18 Wikimedia photos. Persistent caches `aurum-tiles-v1` (cap 3000, trims oldest 10%) and `aurum-photos-v1` survive deploys.
 - `vendor/` — vendored libs: `genai.js` (`@google/genai@1.52.0` ESM, 285KB), `leaflet/` (1.9.4 js+css+images+LICENSE), `maplibre-gl.js/.css` (4.7.1 + LICENSE), `leaflet-maplibre-gl.js` (0.1.3 + LICENSE). All loaded locally with `?v=` and precached by the SW — no CDN download on weak signal.
@@ -80,6 +81,7 @@ Before public launch: delete every marked block (grep must return nothing), keep
 - Guard DOM listeners with `?.` (cached HTML safety).
 - Minimal comments; comment only non-obvious code.
 - Commits end with `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+- Run `npm run check-text` (also a pre-commit hook) before committing JS; it fails on mojibake `??` / ` ? ` in string literals.
 - Free tiers only — no billing. API key only in Vercel env, never in browser/repo.
 
 ## Working rules (token economy)
@@ -92,8 +94,8 @@ Before public launch: delete every marked block (grep must return nothing), keep
 
 ## Known issues / gotchas
 - **Mobile audio:** never force AudioContext sampleRate (24kHz forced = silent on iOS). Play Live only via hidden `<audio playsinline>` fed by MediaStreamDestination; unlock on pointerdown capture. Two paths = double voice.
-- **Echo on loudspeaker:** inherent in browsers; headphones recommended. Classic pipeline has an echo guard in voice.js.
-- **Free-tier Live:** ~3–5 concurrent sessions/project; busy → classic fallback voice. Daily quotas per model.
+- **Echo on loudspeaker:** inherent in browsers; headphones recommended.
+- **Free-tier Live:** ~3–5 concurrent sessions/project; busy → "Hannah is very busy right now — try again in a minute." Daily quotas per model.
 - **Model chain:** ALL text calls Lite-first (`gemini-3.5-flash-lite` → `gemini-3.8-flash` fallback). Per-attempt 12s timeout; timing logged `[gemini] ...` in Vercel logs.
 - **Token constraints:** `liveConnectConstraints` is SDK-only; REST needs `bidiGenerateContentSetup`. A lock WITHOUT tool declarations silently drops client tools — always include them (mirrored in api/live-token.js).
 - **Live tools:** must be `behavior: BLOCKING` + response `scheduling: INTERRUPT` or the model may not call them.
@@ -107,13 +109,13 @@ Before public launch: delete every marked block (grep must return nothing), keep
 
 ## Decisions made (don't re-debate)
 - Gemini Live for voice (instant, interruptible, one voice) over STT→LLM→TTS chain.
-- One consistent voice per call: once Live drives a call, never fall back to Edge TTS mid-call. Calls are Live-only: if Live can't connect, chime + "Your guide will be with you in a moment" banner + retry every 4s (`liveOnlySay` in call.js). Edge TTS remains only for non-call read-aloud/dictation.
+- One consistent voice per call: calls are Live-only. If Live can't connect, chime + "Your guide will be with you in a moment" banner + retry with backoff 2/4/8/16/30 s max 6 (`liveOnlySay` in call.js); mic-denied/quota stop at once with a clear banner. No Edge TTS path remains.
 - Ephemeral tokens; API key never in browser. Token setup locked server-side WITH tool declarations included.
-- British female voice: Kore + `languageCode: "en-GB"`.
+- British female voice: Kore + `languageCode` from the visitor's guide language (en-GB default; pl-PL, de-DE, fr-FR, es-ES, it-IT, nl-NL, zh-CN, ja-JP, ko-KR).
 - Facts must be TRUE and SOURCED: Hannah uses only tool-returned nuggets for specifics (dates/names/numbers); if nothing covers it she says so. Legend-confidence nuggets are told as stories. Visitor themes (6 + Surprise-me default): roman-waters, georgian, austen, famous, hidden, legends-screen; internal tags also include medieval, spa-water, ww2, victorian-industrial, gardens-river, film-tv, food. One shared theme setting (`store.theme`): Settings picker, voice intake, `set_theme` tool, map chip. Chatty asides: off/occasional(default)/chatty, only during an active walk, never while speaking.
 - All-Lite text routing (Flash only as fallback): free-tier queueing made Flash-first replies take 24–42s.
 - Single persistent pill (idle/call/ring modes); settings inside hamburger menu; one small round map button above the zoom control (centre on me / show whole walk, hidden when no GPS fix and no walk).
-- No silence auto-hangup (cut users off) — hangup is manual or by voice goodbye.
+- Idle check (Mac, 15 Dec, replaces "No silence auto-hangup"): after 45 s with nobody speaking, Hannah asks "Are you still there?"; no answer within 5 s of her question finishing → she says "I'll let you explore — I'll call you at the next stop" and hangs up. Hard cap 45 minutes per call. Hangup is also manual or by voice goodbye (`end_call`).
 - Direct guidance (`guideTo`) must be direct: road-validated on-path POIs only.
 - PWA + Vercel Hobby (free) over native app; Leaflet/MapLibre + FOSSGIS/OSRM public servers (self-host at scale).
 - No pre-recorded story audio for now — Hannah's stories are spoken live (Mac, 15 Dec). On slow 4G the fixes are connect-while-rings buffering + story-card text fallback, never a second voice.
