@@ -146,6 +146,7 @@
       });
       if (ok) {
         liveActive = true;
+        syncMissBtn();
         window.AurumVoice.stopListening(); // Live owns the mic now
         return true;
       }
@@ -220,8 +221,13 @@
   // which was cutting visitors off mid-thought.
   function onLiveState(st) {
     if (!callActive) return;
+    syncMissBtn();
     if (st === 'user-speaking') return;
     tState(st);
+  }
+  function syncMissBtn() {
+    const b = $('tMiss');
+    if (b) b.hidden = !(callActive && window.AurumLive?.traceOn);
   }
 
   async function storyFor(s) {
@@ -646,6 +652,7 @@
       window.AurumUI?.pushMsg('g', pc.spoken);
       await window.AurumLive.answerPrebuffered();
       liveActive = true;
+      syncMissBtn();
       window.AurumVoice.stopListening();
       logCallDiag('ring-answer');
       return;
@@ -767,6 +774,7 @@
     window.AurumVoice.stopSpeaking();
     hideCallBars();
     tState('idle');
+    syncMissBtn();
     // Hanging up must not stall the walk (item 1).
     const M = window.AurumMap;
     if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
@@ -949,6 +957,12 @@
     yourTurn();
   });
   $('tEnd')?.addEventListener('click', closeTalk);
+  $('tMiss')?.addEventListener('click', () => {
+    if (window.AurumLive?.mark?.('missed')) {
+      const b = $('tMiss');
+      if (b) { b.textContent = 'Marked'; setTimeout(() => { b.textContent = 'Missed'; }, 1200); }
+    }
+  });
   $('tAnswer')?.addEventListener('click', answerCall);
   $('tDecline')?.addEventListener('click', declineCall);
   $('pillCall')?.addEventListener('click', startCall);

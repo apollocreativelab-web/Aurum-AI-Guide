@@ -236,8 +236,14 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 @keyframes spin{to{transform:rotate(360deg)}}
 .cbtn{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,0.16);background:color-mix(in srgb,var(--bg) 16%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);color:var(--ink);border:1px solid rgba(29,33,36,0.12);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);flex:none;line-height:0;padding:0}
 .cbtn svg{width:26px;height:26px;display:block}
-#tMic{display:grid!important;place-items:center}
+#tMic{display:grid!important;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #tMic svg{transform:none}
+#tMiss{width:auto;padding:0 12px;border-radius:999px;font-size:.78rem;font-weight:700;line-height:1}
+#callTrace{position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:999;background:#000c;color:#fff;font:11px/1.5 ui-monospace,monospace;padding:8px 10px;border-radius:10px;max-width:86vw;pointer-events:none}
+#callTrace .ct-row{display:flex;align-items:center;gap:6px}
+#callTrace .ct-bar{position:relative;flex:1;height:8px;background:#ffffff2a;border-radius:4px;overflow:hidden;min-width:120px}
+#callTrace .ct-bar i{position:absolute;left:0;top:0;bottom:0;background:#4ade80;width:0}
+#callTrace .ct-bar b{position:absolute;top:-2px;bottom:-2px;width:2px;background:#f87171}
 .cbtn.mic{background:var(--brand);color:#fff;border-color:transparent}
 #hannahPill[data-state=listen] .cbtn.mic{background:var(--gold)}
 .cbtn.end,.cbtn.dec{background:#e5484d;color:#fff;border-color:transparent}

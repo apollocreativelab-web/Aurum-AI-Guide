@@ -171,9 +171,9 @@
       installId,
       sessionId,
       appVersion,
-      ...fields,
-      net: netInfo()
+      ...fields
     };
+    if (type !== 'trace' && type !== 'srv') ev.net = netInfo();
     const pos = coarsePos();
     if (pos && (type === 'probe' || type === 'call' || fields.outcome === 'fail' || fields.outcome === 'timeout' || fields.outcome === 'network-error')) {
       ev.lat = pos.lat; ev.lng = pos.lng;
@@ -292,6 +292,21 @@
     return all.map((e) => JSON.stringify(e)).join('\n');
   }
 
+  // Last call only: trace/srv/mark/turn (+ call/send/mic) as JSONL.
+  async function exportLastCall() {
+    flush();
+    await new Promise((r) => setTimeout(r, 300));
+    const all = await idbAll();
+    all.sort((a, b) => String(a.t).localeCompare(String(b.t)));
+    let lastCallId = null;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (all[i].type === 'call' && all[i].callId) { lastCallId = all[i].callId; break; }
+    }
+    if (!lastCallId) return '';
+    const keep = new Set(['trace', 'srv', 'mark', 'turn', 'call', 'send', 'mic']);
+    return all.filter((e) => e.callId === lastCallId && keep.has(e.type)).map((e) => JSON.stringify(e)).join('\n');
+  }
+
   async function clearAll() {
     queue = [];
     await idbClear();
@@ -304,7 +319,7 @@
   }
 
   window.AurumTelemetry = {
-    init, log, setVersion, exportText, clearAll, count,
+    init, log, setVersion, exportText, exportLastCall, clearAll, count,
     get installId() { return installId; },
     get sessionId() { return sessionId; }
   };

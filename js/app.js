@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '145';
+window.AurumVersion = '146';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -41,7 +41,10 @@ window.AurumVersion = '145';
     set chatty(v) { store.chatty = v; save(); applyPrefs(); },
     // Noisy place: hold to talk (mic sends only while the mic button is held)
     get ptt() { return store.ptt === true; },
-    set ptt(v) { store.ptt = !!v; save(); applyPrefs(); }
+    set ptt(v) { store.ptt = !!v; save(); applyPrefs(); },
+    // Detailed call trace (17 Dec item 0): on by default while testing
+    get trace() { return store.trace !== false; },
+    set trace(v) { store.trace = !!v; save(); applyPrefs(); }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
@@ -933,6 +936,7 @@ window.AurumVersion = '145';
     $('themeOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.theme || 'surprise')));
     $('chattyOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === (store.chatty || 'occasional')));
     $('pttOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ptt === true)));
+    $('traceOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.trace !== false)));
     window.AurumVoice?.setLang(store.lang || 'en');
   }
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
@@ -961,6 +965,10 @@ window.AurumVersion = '145';
   if ($('pttOpt')) {
     $('pttOpt').innerHTML = '<button data-id="off">No, hands-free</button><button data-id="on">Yes, hold to talk</button>';
     $('pttOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.ptt = b.dataset.id === 'on'; save(); applyPrefs(); });
+  }
+  if ($('traceOpt')) {
+    $('traceOpt').innerHTML = '<button data-id="on">On</button><button data-id="off">Off</button>';
+    $('traceOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.trace = b.dataset.id === 'on'; save(); applyPrefs(); });
   }
   $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
   $('attrib')?.addEventListener('click', () => openModal('settings'));
@@ -1236,6 +1244,17 @@ window.AurumVersion = '145';
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       a.download = `hannah-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jsonl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) {}
+  });
+  $('diagTrace')?.addEventListener('click', async () => {
+    try {
+      const text = await window.AurumTelemetry?.exportLastCall?.();
+      if (!text) { banner('No call trace yet', 'Make a call with the trace on, then download it'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = `hannah-call-trace-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jsonl`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch (e) {}

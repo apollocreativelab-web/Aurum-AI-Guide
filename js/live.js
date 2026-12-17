@@ -30,6 +30,194 @@
   let onFragmentCb = null; // short stray utterance (strangers / background voices)
   let sdkPromise = null;
 
+  // ---- Call trace (17 Dec item 0): follow the visitor's voice end to end ----
+  // Logged only while the trace is on (Settings toggle, default on while
+  // testing; always on with ?debug=1). Debug-only URL flags are ignored
+  // without ?debug=1.
+  const QS = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const DEBUG = QS.get('debug') === '1';
+  const FLAGS = {
+    aec: !(DEBUG && QS.get('aec') === '0'),
+    ns: !(DEBUG && QS.get('ns') === '0'),
+    agc: !(DEBUG && QS.get('agc') === '0'),
+    gateOff: DEBUG && QS.get('gate') === 'off',
+    leadMs: DEBUG && QS.get('lead') ? Math.max(100, Math.min(2500, +QS.get('lead') || 0)) : null
+  };
+  const traceWanted = () => DEBUG || window.AurumStore?.trace !== false;
+  let traceOn = false;
+  let callId = null;
+  let traceTimer = null;
+  let traceWin = null;
+  let longTasks = [];
+  let longTaskObs = null;
+  let lastSrvAt = 0, lastSrvKind = '';
+  let lastSentAt = 0;
+  let srvAudioBytes = 0, srvAudioChunks = 0;
+  let traceMicTrack = null;
+  let traceMicHandlers = null;
+  let traceDevHandler = null;
+  let traceOverlay = null;
+  let traceOverlayTimer = null;
+  let lastTrace = null;
+  let lastMicRms = 0;
+  let lastAudioStreamEnd = null; // { reason, at } for the turn event
+  let turnInterrupted = false;
+  let turnFirstHeardAt = 0;
+  let userTurnText = '';
+
+  function newWin() {
+    return { t0: Date.now(), micPkts: 0, micSum: 0, micMax: 0, micN: 0, sentPkts: 0, sentBytes: 0 };
+  }
+  function logSend(kind, fields) {
+    if (!traceOn) return;
+    try { window.AurumTelemetry?.log('send', { callId, kind, ...(fields || {}) }); } catch (e) {}
+  }
+  function logSrv(kind, fields, sensitive) {
+    if (!traceOn) return;
+    lastSrvAt = Date.now(); lastSrvKind = kind;
+    try { window.AurumTelemetry?.log('srv', { callId, kind, ...(fields || {}) }, sensitive || null); } catch (e) {}
+  }
+  function detachMicTrack() {
+    if (traceMicTrack && traceMicHandlers) {
+      try {
+        traceMicTrack.removeEventListener('mute', traceMicHandlers.mute);
+        traceMicTrack.removeEventListener('unmute', traceMicHandlers.unmute);
+        traceMicTrack.removeEventListener('ended', traceMicHandlers.ended);
+      } catch (e) {}
+    }
+    traceMicTrack = null; traceMicHandlers = null;
+  }
+  function logMicTrack(reason) {
+    if (!traceOn || !micStream) return;
+    try {
+      const t = micStream.getAudioTracks()[0];
+      if (!t) return;
+      const s = t.getSettings ? t.getSettings() : {};
+      const info = {
+        reason, label: t.label || '',
+        sampleRate: s.sampleRate ?? null, channelCount: s.channelCount ?? null,
+        echoCancellation: s.echoCancellation ?? null, noiseSuppression: s.noiseSuppression ?? null,
+        autoGainControl: s.autoGainControl ?? null, deviceId: s.deviceId || null,
+        muted: !!t.muted, enabled: t.enabled !== false
+      };
+      // GDPR-SENSITIVE: mic device label/deviceId (full mode only)
+      window.AurumTelemetry?.log('mic', { callId, ...info }, { label: t.label || '', deviceId: s.deviceId || null });
+      if (traceMicTrack !== t) {
+        detachMicTrack();
+        traceMicTrack = t;
+        traceMicHandlers = {
+          mute: () => logMicTrack('mute'),
+          unmute: () => logMicTrack('unmute'),
+          ended: () => logMicTrack('ended')
+        };
+        t.addEventListener('mute', traceMicHandlers.mute);
+        t.addEventListener('unmute', traceMicHandlers.unmute);
+        t.addEventListener('ended', traceMicHandlers.ended);
+      }
+    } catch (e) {}
+  }
+  function logOutputDevices() {
+    if (!traceOn) return;
+    try {
+      navigator.mediaDevices?.enumerateDevices?.().then((list) => {
+        const outs = list.filter((d) => d.kind === 'audiooutput').map((d) => d.label || '(unlabelled)');
+        // GDPR-SENSITIVE: audio output device labels (full mode only)
+        window.AurumTelemetry?.log('mic', { callId, reason: 'outputs', outputs: outs }, { outputs: outs });
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  function startTrace() {
+    stopTrace();
+    traceOn = traceWanted();
+    if (!traceOn) return;
+    callId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    traceWin = newWin();
+    lastSrvAt = Date.now(); lastSrvKind = '';
+    lastSentAt = 0; srvAudioBytes = 0; srvAudioChunks = 0;
+    longTasks = [];
+    try {
+      if (window.PerformanceObserver) {
+        longTaskObs = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) longTasks.push({ t: Date.now(), d: e.duration });
+        });
+        longTaskObs.observe({ entryTypes: ['longtask'] });
+      }
+    } catch (e) {}
+    traceTimer = setInterval(traceTick, 2000);
+    try {
+      traceDevHandler = () => logMicTrack('devicechange');
+      navigator.mediaDevices?.addEventListener?.('devicechange', traceDevHandler);
+    } catch (e) {}
+    if (DEBUG) startTraceOverlay();
+  }
+  function stopTrace() {
+    if (traceTimer) { clearInterval(traceTimer); traceTimer = null; }
+    if (longTaskObs) { try { longTaskObs.disconnect(); } catch (e) {} longTaskObs = null; }
+    if (traceDevHandler) { try { navigator.mediaDevices?.removeEventListener?.('devicechange', traceDevHandler); } catch (e) {} traceDevHandler = null; }
+    detachMicTrack();
+    stopTraceOverlay();
+    traceOn = false;
+  }
+  function traceTick() {
+    if (!traceOn) return;
+    const now = Date.now();
+    const w = traceWin || newWin();
+    const ctx = audioCtx;
+    const queued = ctx ? Math.max(0, playTime - ctx.currentTime) : 0;
+    const lt = longTasks.filter((x) => x.t >= w.t0);
+    const ltMs = lt.reduce((a, x) => a + x.d, 0);
+    let buffered = null;
+    try { const n = session?.conn?.bufferedAmount ?? session?._conn?.bufferedAmount; if (typeof n === 'number') buffered = n; } catch (e) {}
+    let heapMB = null;
+    try { if (performance.memory?.usedJSHeapSize) heapMB = Math.round(performance.memory.usedJSHeapSize / 1048576 * 10) / 10; } catch (e) {}
+    const ev = {
+      callId,
+      state: lastState, pttMode, pttHeld,
+      mic: { rmsAvg: w.micN ? Math.round((w.micSum / w.micN) * 10000) / 10000 : null, rmsMax: Math.round(w.micMax * 10000) / 10000, packets: w.micPkts },
+      gate: { thr: Math.round(vadThresholdUsed * 10000) / 10000, vadBg: Math.round(vadBg * 10000) / 10000, vadActive, sentPct: w.micPkts ? Math.round((w.sentPkts / w.micPkts) * 100) : null, sent: w.sentPkts, dropped: Math.max(0, w.micPkts - w.sentPkts) },
+      sent: { packets: w.sentPkts, bytes: w.sentBytes, buffered, msSinceLast: lastSentAt ? now - lastSentAt : null },
+      server: { msSinceLast: lastSrvAt ? now - lastSrvAt : null, lastKind: lastSrvKind || null },
+      playback: { ctxState: ctx ? ctx.state : 'none', ctxRate: ctx ? ctx.sampleRate : 0, queuedSec: Math.round(queued * 100) / 100, leadSec: Math.round(leadSec * 1000) / 1000, playing },
+      main: { longTasks: lt.length, longTaskMs: Math.round(ltMs), heapMB }
+    };
+    lastTrace = ev;
+    try { window.AurumTelemetry?.log('trace', ev); } catch (e) {}
+    if (srvAudioChunks) {
+      try { window.AurumTelemetry?.log('srv', { callId, kind: 'audio', chunks: srvAudioChunks, bytes: srvAudioBytes }); } catch (e) {}
+      srvAudioChunks = 0; srvAudioBytes = 0;
+    }
+    traceWin = newWin();
+    longTasks = longTasks.filter((x) => x.t >= now - 10000);
+  }
+  function startTraceOverlay() {
+    if (traceOverlay) return;
+    const el = document.createElement('div');
+    el.id = 'callTrace';
+    el.innerHTML = '<div class="ct-row"><span>mic</span><div class="ct-bar"><i id="ctMic"></i><b id="ctThr"></b></div></div><div id="ctTxt"></div>';
+    document.body.appendChild(el);
+    traceOverlay = el;
+    traceOverlayTimer = setInterval(renderTraceOverlay, 250);
+  }
+  function stopTraceOverlay() {
+    if (traceOverlayTimer) { clearInterval(traceOverlayTimer); traceOverlayTimer = null; }
+    if (traceOverlay) { try { traceOverlay.remove(); } catch (e) {} traceOverlay = null; }
+  }
+  function renderTraceOverlay() {
+    if (!traceOverlay) return;
+    const mic = document.getElementById('ctMic');
+    const thr = document.getElementById('ctThr');
+    const txt = document.getElementById('ctTxt');
+    if (!mic || !thr || !txt) return;
+    const scale = 0.02;
+    mic.style.width = Math.min(100, (lastMicRms / scale) * 100) + '%';
+    thr.style.left = Math.min(100, (vadThresholdUsed / scale) * 100) + '%';
+    const open = FLAGS.gateOff || (pttMode ? pttHeld : vadActive);
+    const t = lastTrace;
+    const pps = t ? Math.round((t.sent.packets / 2) * 10) / 10 : 0;
+    const sinceSrv = lastSrvAt ? ((Date.now() - lastSrvAt) / 1000).toFixed(1) : '-';
+    txt.textContent = `${lastState} · gate ${open ? 'OPEN' : 'closed'} · ${pps} pkt/s · srv ${sinceSrv}s` + (pttMode ? ` · ptt ${pttHeld ? 'held' : 'up'}` : '');
+  }
+
   function setState(s) {
     lastState = s;
     try { onStateCb && onStateCb(s); } catch (e) {}
@@ -39,7 +227,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=145')
+      sdkPromise = import('/vendor/genai.js?v=146')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -318,6 +506,7 @@
   function flushUser() {
     const t = userTextBuf.trim();
     userTextBuf = '';
+    if (t) userTurnText = (userTurnText ? userTurnText + ' ' : '') + t;
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('u', t);
     // GDPR-SENSITIVE: visitor speech transcript (full mode only)
     if (t) try { window.AurumTelemetry?.log('transcript', { side: 'user' }, { text: t }); } catch (e) {}
@@ -401,18 +590,32 @@
     return vadThresholdUsed;
   }
 
-  function sendMicPacket(bytes) {
+  function sendMicPacket(bytes, keepalive) {
     if (!session || !connected) return;
     bytesUp += bytes.length;
     micSent++;
+    if (traceWin) { traceWin.sentPkts++; traceWin.sentBytes += bytes.length; }
+    lastSentAt = Date.now();
     try {
       session.sendRealtimeInput({ audio: { data: bytesToB64(bytes), mimeType: 'audio/pcm;rate=16000' } });
+      if (keepalive) logSend('keepalive', { bytes: bytes.length });
     } catch (err) {}
+  }
+
+  function sendAudioStreamEnd(reason) {
+    if (!session || !connected) return;
+    try {
+      session.sendRealtimeInput({ audioStreamEnd: true });
+      lastAudioStreamEnd = { reason, at: Date.now() };
+      logSend('audioStreamEnd', { reason });
+    } catch (e) {}
   }
 
   function handleMicPacket(bytes, rms) {
     micPackets++;
     micRmsSum += rms; micRmsN++; if (rms > micRmsMax) micRmsMax = rms;
+    lastMicRms = rms;
+    if (traceWin) { traceWin.micPkts++; traceWin.micSum += rms; traceWin.micN++; if (rms > traceWin.micMax) traceWin.micMax = rms; }
     const now = Date.now();
     if (now < vadCalibUntil && lastState !== 'speak') {
       vadCalibSum += rms; vadCalibN++;
@@ -430,9 +633,16 @@
         sendMicPacket(bytes); vadLastSendAt = now;
       } else if (vadStreamOpen) {
         vadStreamOpen = false; vadActive = false;
-        if (session && connected) { try { session.sendRealtimeInput({ audioStreamEnd: true }); } catch (e) {} }
+        sendAudioStreamEnd('ptt-release');
         turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
       }
+      return;
+    }
+    if (FLAGS.gateOff) {
+      // Debug-only: send the mic continuously (no client gate).
+      if (!vadStreamOpen) { vadStreamOpen = true; vadActive = true; }
+      vadLastSpeechAt = now;
+      sendMicPacket(bytes); vadLastSendAt = now;
       return;
     }
     const thr = vadThreshold();
@@ -474,7 +684,7 @@
     vadPreRoll.push(bytes);
     if (vadPreRoll.length > 12) vadPreRoll.shift();
     if (now - vadLastSendAt > 20000 && session && connected) {
-      sendMicPacket(new Uint8Array(1280)); // 40ms of silence
+      sendMicPacket(new Uint8Array(1280), true); // 40ms of silence
       vadLastSendAt = now;
     }
   }
@@ -483,9 +693,11 @@
     if (micStream) return true;
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+        audio: { echoCancellation: FLAGS.aec, noiseSuppression: FLAGS.ns, autoGainControl: FLAGS.agc, channelCount: 1 }
       });
     } catch (e) { return false; }
+    logMicTrack('start');
+    logOutputDevices();
     const ctx = ensureCtx();
     try {
       const code = `
@@ -545,6 +757,7 @@
   }
 
   function stopMic() {
+    detachMicTrack();
     try { workletNode && workletNode.disconnect(); } catch (e) {}
     try { micSource && micSource.disconnect(); } catch (e) {}
     try { micStream && micStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
@@ -962,7 +1175,10 @@
       try { window.AurumTelemetry?.log('tool', { tool: fc.name }, { args: fc.args || {}, result }); } catch (e) {}
       functionResponses.push({ name: fc.name, id: fc.id, response: { result, scheduling: 'INTERRUPT' } });
     }
-    try { session.sendToolResponse({ functionResponses }); } catch (e) {}
+    try {
+      session.sendToolResponse({ functionResponses });
+      logSend('toolResponse', { tools: functionResponses.map((r) => r.name) });
+    } catch (e) {}
   }
 
   // ---- Token prefetch (session 08 item 2a) ----
@@ -1094,35 +1310,61 @@
           onmessage: (msg) => {
             try {
               lastMsgAt = Date.now();
-              if (msg.toolCall) { handleToolCall(msg.toolCall); return; }
+              if (msg.toolCall) { logSrv('toolCall', { calls: (msg.toolCall.functionCalls || []).map((c) => c.name) }); handleToolCall(msg.toolCall); return; }
+              if (msg.toolCallCancellation) logSrv('toolCallCancellation', {});
+              if (msg.usageMetadata) {
+                const u = msg.usageMetadata;
+                logSrv('usageMetadata', { promptTokens: u.promptTokenCount ?? null, responseTokens: u.responseTokenCount ?? null, totalTokens: u.totalTokenCount ?? null });
+              }
+              if (msg.goAway) { logSrv('goAway', { timeLeft: msg.goAway.timeLeft || null }); scheduleReconnect(); }
+              if (msg.sessionResumptionUpdate) {
+                const u = msg.sessionResumptionUpdate;
+                logSrv('sessionResumptionUpdate', { resumable: !!u.resumable, hasHandle: !!u.newHandle });
+                if (u.resumable && u.newHandle) resumeHandle = u.newHandle;
+              }
               const sc = msg.serverContent;
               if (sc) {
-                if (sc.interrupted) { stopPlayback(); setState('listen'); }
+                if (sc.interrupted) { logSrv('interrupted', {}); turnInterrupted = true; stopPlayback(); setState('listen'); }
                 if (sc.inputTranscription?.text) {
+                  // GDPR-SENSITIVE: visitor speech transcript (full mode only)
+                  logSrv('inputTranscription', { chars: sc.inputTranscription.text.length }, { text: sc.inputTranscription.text });
                   userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
                   try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
                 }
                 if (sc.outputTranscription?.text) {
+                  // GDPR-SENSITIVE: Hannah speech transcript (full mode only)
+                  logSrv('outputTranscription', { chars: sc.outputTranscription.text.length }, { text: sc.outputTranscription.text });
                   guideTextBuf += sc.outputTranscription.text; scheduleFlush('g');
                   guideWords += sc.outputTranscription.text;
                 }
                 const parts = sc.modelTurn?.parts || [];
                 for (const p of parts) {
-                  if (p.inlineData?.data) playPcm(p.inlineData.data);
+                  if (p.inlineData?.data) {
+                    srvAudioChunks++; srvAudioBytes += Math.floor(p.inlineData.data.length * 0.75);
+                    playPcm(p.inlineData.data);
+                  }
                 }
                 if (sc.turnComplete) {
+                  logSrv('turnComplete', { queuedSec: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 100) / 100 : 0 });
                   expectAnswer = false;
                   if (turnStartAt) {
                     try {
                       window.AurumTelemetry?.log('turn', {
+                        callId,
                         userSpeechEndMs: turnStartAt,
                         firstReplyAudioMs: turnFirstAudioAt ? turnFirstAudioAt - turnStartAt : null,
+                        gapToFirstHeardMs: turnFirstHeardAt ? turnFirstHeardAt - turnStartAt : null,
+                        leadMs: Math.round(leadSec * 1000),
+                        interrupted: turnInterrupted,
+                        queuedAudioSecAtTurnComplete: audioCtx ? Math.round(Math.max(0, playTime - audioCtx.currentTime) * 10) / 10 : 0,
+                        audioStreamEnd: lastAudioStreamEnd ? lastAudioStreamEnd.reason : null,
                         toolMs: turnToolMs || null,
                         audioSecondsReceived: Math.round(answerAudioSec * 10) / 10,
                         secondsElapsed: Math.round((Date.now() - turnStartAt) / 100) / 10
-                      });
+                      }, userTurnText ? { userText: userTurnText } : null);
                     } catch (e) {}
                     turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
+                    turnInterrupted = false; turnFirstHeardAt = 0; lastAudioStreamEnd = null; userTurnText = '';
                   }
                   answerStartAt = 0; answerAudioSec = 0;
                   if (pendingSec > 0 && !playing) flushPending();
@@ -1130,11 +1372,8 @@
                   if (connected && !prebuffered) setState('listen');
                   try { onTurnCb && onTurnCb(); } catch (e) {}
                 }
+                if (sc.generationComplete) logSrv('generationComplete', {});
               }
-              if (msg.sessionResumptionUpdate?.resumable && msg.sessionResumptionUpdate?.newHandle) {
-                resumeHandle = msg.sessionResumptionUpdate.newHandle;
-              }
-              if (msg.goAway) scheduleReconnect();
             } catch (e) {}
           },
           onerror: () => { connected = false; connecting = false; if (wantConnected) { noteDrop(); scheduleReconnect(); } },
@@ -1202,6 +1441,9 @@
   function logCallSummary(endReason) {
     try {
       window.AurumTelemetry?.log('call', {
+        callId,
+        trace: traceOn,
+        flags: { aec: FLAGS.aec, ns: FLAGS.ns, agc: FLAGS.agc, gateOff: FLAGS.gateOff, leadMs: FLAGS.leadMs },
         endReason: endReason || 'hangup',
         durationMs: callStartedAt ? Date.now() - callStartedAt : null,
         tokenMs, wsOpenMs,
@@ -1249,6 +1491,7 @@
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
+    startTrace();
     unlockAudio();
     const micOk = await startMic();
     if (!micOk) { wantConnected = false; callStartedAt = 0; return false; }
@@ -1277,6 +1520,7 @@
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
+    startTrace();
     unlockAudio();
     const ok = await connect(systemInstruction);
     if (!ok) { prebuffered = false; wantConnected = false; return false; }
@@ -1312,6 +1556,7 @@
       stopMic();
       stopBacklogSampler();
       stopRateWatch();
+      stopTrace();
     }
   }
 
@@ -1336,6 +1581,7 @@
       } else {
         session.sendRealtimeInput({ text });
       }
+      logSend('clientContent', { chars: text.length });
       return true;
     } catch (e) { return false; }
   }
@@ -1357,6 +1603,7 @@
     stopBacklogSampler();
     stopRateWatch();
     if (wasActive) logCallSummary('hangup');
+    stopTrace();
     callStartedAt = 0;
     setState('idle');
   }
@@ -1388,6 +1635,14 @@
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) { pttHeld = !!v; },
+    mark(reason) {
+      if (!traceOn) return false;
+      try { window.AurumTelemetry?.log('mark', { callId, reason: reason || 'missed', state: lastState, pttMode, pttHeld }); } catch (e) {}
+      return true;
+    },
+    get traceOn() { return traceOn; },
+    get callId() { return callId; },
+    get debug() { return DEBUG; },
     setState
   };
 })();
