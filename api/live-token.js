@@ -130,10 +130,16 @@ export default async function handler(req, res) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return sendJson(res, 500, { error: 'GEMINI_API_KEY not set' });
   const now = Date.now();
+  // fieldMask lists ONLY the locked fields: those come from this token's
+  // setup, and everything else (systemInstruction, per-call context) is
+  // taken from the browser's Live connection setup. Without a mask the
+  // connection setup is ignored entirely, which silently dropped the
+  // client's turn-detection settings (17 Dec item 2).
   const body = {
     uses: 1,
     expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
     newSessionExpireTime: new Date(now + 10 * 60 * 1000).toISOString(),
+    fieldMask: 'model,generationConfig,tools,sessionResumption,realtimeInputConfig,inputAudioTranscription,outputAudioTranscription,contextWindowCompression',
     bidiGenerateContentSetup: {
       model: 'models/' + LIVE_MODEL,
       sessionResumption: {},
@@ -144,7 +150,18 @@ export default async function handler(req, res) {
           languageCode: 'en-GB'
         }
       },
-      tools: LIVE_TOOLS
+      tools: LIVE_TOOLS,
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          silenceDurationMs: 2500,
+          prefixPaddingMs: 300,
+          startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
+        }
+      },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      contextWindowCompression: { slidingWindow: {} }
     }
   };
   try {

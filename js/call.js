@@ -124,6 +124,15 @@
       extra || ''
     ].filter(Boolean).join('\n\n');
   }
+  // Debug-only canary (?debug=1&canary=1): if Hannah does not start her
+  // reply with "Righto", the client setup is being ignored (17 Dec item 2).
+  function withCanary(si) {
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.get('debug') === '1' && q.get('canary') === '1') return si + '\n\nStart every reply with the word "Righto".';
+    } catch (e) {}
+    return si;
+  }
 
   let fragmentCount = 0;
   let pttSuggested = false;
@@ -139,7 +148,7 @@
   async function startLive(extra) {
     if (!window.AurumLive?.available) return false;
     try {
-      const ok = await window.AurumLive.start(liveSystemInstruction(extra), {
+      const ok = await window.AurumLive.start(withCanary(liveSystemInstruction(extra)), {
         onState: (st) => { if (callActive) onLiveState(st); },
         onWeakAudio: (info) => switchToText(info),
         onFragment: () => onFragment()
@@ -592,7 +601,7 @@
     const spoken = en ? `${s.n}. ${story} Ask me anything about it.` : story;
     const prompt = `Tell the visitor about ${s.n}: ${spoken}`;
     const extra = `The visitor has arrived at ${s.n} and their phone is ringing. Tell its story now, then invite questions.`;
-    const promise = window.AurumLive.preconnect(liveSystemInstruction(extra), prompt, {
+    const promise = window.AurumLive.preconnect(withCanary(liveSystemInstruction(extra)), prompt, {
       onState: (st) => { if (callActive) onLiveState(st); },
       onWeakAudio: (info) => switchToText(info),
       onFragment: () => onFragment()
