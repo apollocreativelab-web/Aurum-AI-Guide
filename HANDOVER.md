@@ -1,5 +1,22 @@
 # Handover — Hannah (Bath guide PWA)
 
+## Session 06 — End-of-walk card + practical help (17 Dec) (PLAN)
+Two new features, built one at a time, one commit per step, `node scripts/bump.mjs` each step.
+
+### Item 1 — End-of-walk card
+- Track `walk.startedAt` (set when a walk first runs, persisted in `aurum-walk`); summary helper `AurumMap.walkSummary()` → `{title, visited, skipped, distanceM, minutes, fact}` (distance = sum of completed legs; time = now − startedAt, fake clock aware; fact = `AurumFacts.favouriteFor(visitedIds)` preferring told/high-confidence/theme, fallback to first visited stop's story).
+- New modal `#walkEnd` in index.html: walk name, stops visited, distance, time, canvas-drawn map thumbnail (route polyline + numbered stops, works offline), "Hannah's favourite fact from your walk", buttons: Share (Web Share API with PNG file, fallback download/copy), Rate the walk (1–5 stars + optional comment → telemetry `walk_rated`, comment GDPR-SENSITIVE), Plan another walk (opens menu).
+- Shown once per trail when the last stop is done: closing the last stop's story card, "Finish walk", `walk_control skip_next` reaching the end, or a call ending after the last stop. Reset on new trail / restart.
+- Hannah's goodbye: when the last stop is reached in a call (`arrivalInCall` / `answerCall`), the prompt asks her to tell the story then say a short goodbye with the same content (walk name, stops visited, distance, time, favourite fact) and call `end_call`.
+- Telemetry milestones `walk-complete`, `walk-shared`, `walk-rated`.
+
+### Item 2 — Practical help: toilets, cafés, benches, the way back
+- `scripts/amenities/fetch.mjs`: Overpass API (mirror fallback) for the Bath centre bbox → `data/amenities.json` (`{generated, bbox, source, items:[{id,kind,lat,lng,n?,wheelchair?,opening?,fee?}]}`); kinds `toilets`, `drinking_water`, `benches`, `pharmacy`, `taxi`, `step_free_entrance`. Refresh by re-running the script.
+- `js/amenities.js` (`window.AurumAmenities`): lazy load, `nearby(me, kind, limit)` with distance + compass direction; precached by SW.
+- Live tool `find_nearby(kind)` in `js/live.js` TOOLS + mirrored in `api/live-token.js` LIVE_TOOLS; prompt line PRACTICAL HELP; returns nearest 3 with distance/direction/wheelchair/hours note.
+- Station target for `guideTo`: synthetic `Bath Spa station` entry in `map.js` `byId` (not in the 93 POIs), matched by `findPlaceByName` (live) and `findPlace` (offline) so "Take me back to the station" routes there.
+- Offline chat (`offline()` in app.js): toilets, drinking water, benches, pharmacy, taxi rank, cafés (venues), and the way back to the station answered from `AurumAmenities` / venues / `guideRequest`.
+
 ## Session 05 — Hannah slows down in long calls (17 Dec) (DONE in code, v154; device tests pending)
 Brief: `Hannah slows down in long calls 17 Dec.txt`. One commit per item; `node --check` passed on every changed JS file; `TOOLS` in `js/live.js` and `LIVE_TOOLS` in `api/live-token.js` verified identical (whitespace-normalised compare); `npm run check-text` clean.
 - **Items 0, 1, 2 of "Voice cut-off fixes 17 Dec" — already in code before this session** (the 17 Dec log was from v145, before those commits): item 0 call trace `229b31f` (v146), item 1 underrun/lead `213d214` (v147), item 2 fieldMask `a0a2061` (v148). Verified in `js/live.js` / `api/live-token.js`. Hardened here: first chunk of a new reply never counts as an underrun (`scheduleChunk(f32, fresh)`); `triggerTokens: '65536'` (half of the 131,072-token window) added to the token's `contextWindowCompression`; `silenceDurationMs` 1500 in both setups.
