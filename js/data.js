@@ -35,12 +35,13 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 2,
    "a": "abbey",
-   "s": "Edgar, the first king of all England, was crowned on this site in 973. Building of the present Abbey began in 1499 after Bishop Oliver King dreamed of angels climbing a ladder to heaven. Look at the west front: the angels are carved on stone ladders either side of the great door, and some are climbing down.",
+   "s": "Edgar, king of the English, was crowned on this site in 973. Building of the present Abbey began in 1499 after Bishop Oliver King dreamed of angels climbing a ladder to heaven. Look at the west front: the angels are carved on stone ladders either side of the great door, and some are climbing down.",
    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg/960px-Bath_Abbey_Nave_Fan_Vaulting%2C_Somerset%2C_UK_-_Diliff.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
    "imgCredit": "Diliff",
    "imgTitle": "File:Bath Abbey Nave Fan Vaulting, Somerset, UK - Diliff.jpg",
    "layer": 1,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "pulteney",
@@ -115,12 +116,13 @@ window.AURUM_DATA = {
    "p": 6,
    "sf": false,
    "a": "terrace",
-   "s": "Jane Austen lived in Bath from 1801 to 1806, including at 25 Gay Street, just up the hill. Bath is a setting in Northanger Abbey and Persuasion. The centre tells the story of her time here, with costumed guides and a Regency tea room.",
+   "s": "Jane Austen lived in Bath from 1801 to 1806, including at 25 Gay Street, just up the hill from here. Bath is a setting in Northanger Abbey and Persuasion. The centre, at No. 40, tells the story of her time here, with costumed guides and a Regency tea room.",
    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Jane_Austen_Centre.jpg/960px-Jane_Austen_Centre.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
    "imgCredit": "Fahdshariff at English Wikipedia",
    "imgTitle": "File:Jane Austen Centre.jpg",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "assembly",
@@ -374,9 +376,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 34,
    "a": "park",
-   "s": "Bath's oldest pleasure gardens, laid out in 1795. Jane Austen lived across the road and walked here daily. Look for the stone obelisk and the little temple by the canal. Austen's neighbourhood across the canal.",
+   "s": "The last surviving Georgian pleasure gardens in England, laid out in the 1790s. Jane Austen lived across the road and often walked here. Look for the stone obelisk and the little temple by the canal.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "kennet",
@@ -409,9 +412,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 36,
    "a": "terrace",
-   "s": "A village within the city: independent shops, pubs and the famous Widcombe Festival in summer. The steep little streets feel a world away from the centre. Home of the Widcombe Festival each summer.",
+   "s": "A village within the city: independent shops, pubs and the famous Widcombe Festival in summer. The steep little streets feel a world away from the centre.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "camden",
@@ -426,10 +430,11 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 23,
    "a": "terrace",
-   "s": "A sweeping Georgian crescent on the hill above the city, built 1788-1793. Its dramatic curve and views back over Bath make it a favourite with photographers. A quiet Georgian crescent near Camden, mentioned in Austen's Bath. Peaceful and residential.",
+   "s": "A sweeping Georgian crescent on the hill above the city, begun in 1788 by John Eveleigh. Its east end was never finished after a landslide, and its curve and views back over Bath make it a favourite with photographers. Jane Austen mentions Camden Place in Persuasion.",
    "layer": 2,
    "zone": "centre",
-   "steep": true
+   "steep": true,
+   "checked": "2026-12-16"
   },
   {
    "id": "lansdown",
@@ -549,9 +554,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 20,
    "a": "bridge",
-   "s": "The old Midland Railway terminus of 1870, now a market hall and cycle hub. Its great glass roof once sheltered trains to Bristol and London. Every Saturday, Green Park Station fills with Somerset producers: cheese, cider, flowers and street food. A real local ritual.",
+   "s": "The old Midland Railway terminus of 1870, now a market hall and cycle hub. Its great glass roof once sheltered trains towards Bristol and the Midlands, and via the Somerset & Dorset line to Bournemouth. Every Saturday, Green Park Station fills with Somerset producers: cheese, cider, flowers and street food. A real local ritual.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "avon",
@@ -565,9 +571,10 @@ window.AURUM_DATA = {
    "m": 6,
    "p": 30,
    "a": "bridge",
-   "s": "The horseshoe weir below Pulteney Bridge was built to raise the river level for boats. In spring, herons fish here and kingfishers flash past. The path below Grand Parade to the weir — herons, kingfishers and the classic bridge view.",
+   "s": "The horseshoe weir below Pulteney Bridge was built to raise the river level for boats. In spring, herons fish here and kingfishers flash past.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "stjohns",
@@ -582,9 +589,10 @@ window.AURUM_DATA = {
    "m": 6,
    "p": 32,
    "a": "abbey",
-   "s": "Bath's Catholic church of 1861-67, designed by Charles Hansom. Its tall spire is a landmark, and inside are fine stained glass and a peaceful interior.",
+   "s": "Bath's Catholic church, built 1861?63 to Charles Hansom's design, with its tall spire added in 1867. Inside are fine stained glass and a peaceful interior.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "ststephens",
@@ -598,9 +606,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 33,
    "a": "abbey",
-   "s": "A handsome Georgian church on Lansdown Road, built 1820-22 for the new suburbs. Its clock tower was a landmark for arriving visitors.",
+   "s": "A handsome church on Lansdown Road, built 1840?1845 to James Wilson's design for the growing north-east suburbs. It was not consecrated until 1881.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "combedown",
@@ -614,10 +623,11 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 24,
    "a": "bridge",
-   "s": "Beneath this village runs a 1,829-metre canal tunnel, among the longest in Britain. The Two Tunnels Greenway now lets walkers and cyclists pass through. The stone village above the canal tunnels, built for quarrymen who cut Bath stone from the hillside.",
+   "s": "Beneath this village runs the Combe Down railway tunnel, 1,829 yards (about 1,672 metres) long, on the old Somerset & Dorset line. Once the longest tunnel in Britain without intermediate ventilation, it is now part of the Two Tunnels Greenway for walkers and cyclists. The stone village above grew for quarrymen who cut Bath stone from the hillside.",
    "layer": 2,
    "zone": "edge",
-   "steep": true
+   "steep": true,
+   "checked": "2026-12-16"
   },
   {
    "id": "bathwickhill",
@@ -648,9 +658,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 31,
    "a": "park",
-   "s": "A Victorian garden cemetery of 1855 with Gothic chapels and fine views. Many notable Bathonians are buried here. The Victorian cemetery's chapels and terraces.",
+   "s": "A Victorian garden cemetery of 1855 with Gothic chapels and fine views. Many notable Bathonians are buried here.",
    "layer": 2,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "sallylunn",
@@ -664,9 +675,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 145,
    "a": "venue",
-   "s": "Bath's oldest tea shop, in a house of about 1482. The Sally Lunn bun — a cross between a muffin and a brioche — has been served here since the 1680s.",
+   "s": "A tea shop in a house said to date from about 1482. The Sally Lunn bun ? a cross between a muffin and a brioche ? was first recorded in Bath in 1780; legend says a Huguenot refugee named Sally Lunn baked it here.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "pump",
@@ -712,9 +724,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 101,
    "a": "terrace",
-   "s": "Named for the hot spring that once fed public baths here. Look for the old pump house and the plaque marking where Bath's healing waters were first bottled.",
+   "s": "Named for the hot spring that once fed public baths here. The Hot Bath, built in the 1770s to John Wood the Younger's design, still stands on the corner and is now part of Thermae Bath Spa.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "stallst",
@@ -728,9 +741,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 154,
    "a": "terrace",
-   "s": "One of Bath's oldest streets, running from the Abbey to the station. The name comes from the market stalls that once lined it.",
+   "s": "One of Bath's oldest streets, running from the Abbey towards the station. Its name most likely comes from the church of St Mary de Stall that once stood here.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "northparade",
@@ -744,9 +758,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 130,
    "a": "terrace",
-   "s": "A graceful Georgian terrace facing the river, built in 1740 by John Wood the Elder as part of his Abbey Orchard scheme. Oliver Goldsmith stayed at No. 11 in 1771, and Edmund Burke in 1797.",
+   "s": "A graceful Georgian terrace facing the river, built around 1741 by John Wood the Elder as part of his Royal Forum scheme. No. 11 was home to Edmund Burke and Oliver Goldsmith in 1771.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "grandparade",
@@ -776,9 +791,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 37,
    "a": "terrace",
-   "s": "Jane Austen lived at No. 25 Gay Street from 1805 to 1806. The house is now part of the Jane Austen Centre — look for the blue plaque.",
+   "s": "Jane Austen lived at No. 25 Gay Street from 1805 to 1806. The house is a few doors up the hill from the Jane Austen Centre at No. 40 ? look for the plaque.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "sydneyplace",
@@ -792,9 +808,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 38,
    "a": "terrace",
-   "s": "Austen's Bath home from 1801 to 1804, overlooking Sydney Gardens. She wrote much of her early work here.",
+   "s": "The Austen family's Bath home from 1801 to 1804, overlooking Sydney Gardens. Look for the plaque on the house.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "gravelwalk",
@@ -814,7 +831,7 @@ window.AURUM_DATA = {
   },
   {
    "id": "milsomplace",
-   "n": "Milsom Place & the Old Post Office",
+   "n": "Milsom Place",
    "lat": 51.3838,
    "lng": -2.3598,
    "t": [
@@ -824,15 +841,16 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 125,
    "a": "terrace",
-   "s": "The old post office of 1822 on Milsom Street, where Bath's letters were sorted. The courtyard behind is a hidden Georgian pocket.",
+   "s": "A hidden Georgian courtyard off Milsom Street, now a small shopping quarter. Milsom Street itself was built from 1762 and appears in Jane Austen's Northanger Abbey and Persuasion.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "oldbridge",
    "n": "Old Bridge & the City Wall",
-   "lat": 51.38255,
-   "lng": -2.36094,
+   "lat": 51.3778,
+   "lng": -2.3605,
    "t": [
     "history",
     "river"
@@ -840,9 +858,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 132,
    "a": "bridge",
-   "s": "Near Pulteney Bridge stood Bath's medieval bridge and city wall. Fragments of the old wall survive in the riverside path.",
+   "s": "Bath's medieval Old Bridge, dedicated to St Lawrence, crossed the Avon here at the foot of Southgate Street. It was rebuilt in 1754 and replaced by Churchill Bridge in 1966. A stretch of the old city wall still stands on Upper Borough Walls, to the north.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "avonst",
@@ -856,9 +875,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 40,
    "a": "bridge",
-   "s": "Once Bath's industrial riverside: sawmills, wharves and boat yards served the canal trade. Now quiet towpath and herons. Plaques along Avon Street tell of sawmills, wharves and the working river.",
+   "s": "Once Bath's industrial riverside: sawmills, wharves and boat yards served the canal trade. Now quiet towpath and herons.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "widcombecres",
@@ -872,9 +892,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 181,
    "a": "terrace",
-   "s": "A pretty Georgian crescent above the Kennet & Avon Canal, built for the new suburb of Widcombe in the late 18th century.",
+   "s": "A pretty Georgian crescent above the Kennet & Avon Canal, built in 1808 to Thomas Baldwin's design. Sir James Brooke, the first White Rajah of Sarawak, lived at No. 1 in the 1830s.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "clavel",
@@ -888,9 +909,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 76,
    "a": "temple",
-   "s": "A Victorian pumping station where a beam engine lifts water from the Avon to the canal — powered by the river itself. A working piece of engineering history. The beam engine that lifts canal water using the river's own power.",
+   "s": "A Georgian pumping station, built about 1810?1813 to John Rennie's design, where a great waterwheel lifts water from the Avon to the canal ? powered by the river itself. A working piece of engineering history.",
    "layer": 3,
-   "zone": "edge"
+   "zone": "edge",
+   "checked": "2026-12-16"
   },
   {
    "id": "dundas",
@@ -905,9 +927,10 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 86,
    "a": "bridge",
-   "s": "John Rennie's elegant three-arch aqueduct of 1805 carries the canal over the Avon. One of the finest canal structures in England. The riverside path from Bath to Bradford-on-Avon, through meadows, locks and weirs. The classic view of Rennie's aqueduct from the towpath.",
+   "s": "John Rennie's elegant three-arch aqueduct of 1805 carries the canal over the Avon. One of the finest canal structures in England ? the classic view is from the towpath.",
    "layer": 3,
-   "zone": "edge"
+   "zone": "edge",
+   "checked": "2026-12-16"
   },
   {
    "id": "limpley",
@@ -922,9 +945,10 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 111,
    "a": "park",
-   "s": "Where the canal and river wind through wooded hills — Bath's green escape. The valley inspired many artists. The village where the canal climbs through locks beside the river — a classic Bath walk. The bend in the valley where canal, river and railway meet — Bath's prettiest transport junction. Locks and aqueduct where canal and river run side by side through the valley. The valley village below the aqueduct. Locks, aqueduct and river in one view.",
+   "s": "Where the canal and river wind through wooded hills ? Bath's green escape. The valley inspired many artists, and the village of Limpley Stoke lies just over the Wiltshire border. Locks, aqueduct and river in one view.",
    "layer": 3,
-   "zone": "edge"
+   "zone": "edge",
+   "checked": "2026-12-16"
   },
   {
    "id": "monkton",
@@ -1099,9 +1123,10 @@ window.AURUM_DATA = {
    "m": 5,
    "p": 106,
    "a": "bridge",
-   "s": "An old mill site on the Avon at Lambridge, where corn was ground for centuries. The mill leat still runs quietly. The mill stream at Lambridge.",
+   "s": "An old mill site on the Avon at Lambridge, where corn was ground for centuries. The mill leat still runs quietly.",
    "layer": 3,
-   "zone": "edge"
+   "zone": "edge",
+   "checked": "2026-12-16"
   },
   {
    "id": "bathwickmill",
@@ -1114,9 +1139,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 50,
    "a": "bridge",
-   "s": "A former cloth mill on the canal at Bathwick, part of the city's industrial past before tourism took over. The old mill leat at Bathwick.",
+   "s": "A former cloth mill on the canal at Bathwick, part of the city's industrial past before tourism took over.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "somersetshire",
@@ -1130,9 +1156,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 149,
    "a": "terrace",
-   "s": "A handsome Georgian terrace on The Paragon, built for wealthy visitors taking the waters.",
+   "s": "A handsome Georgian terrace at the top of Milsom Street, built for wealthy visitors taking the waters.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "paragon",
@@ -1177,9 +1204,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 117,
    "a": "bridge",
-   "s": "Once the site of Bath's gasworks, lighting the Georgian streets. Now a quiet corner near the river.",
+   "s": "Once the site of Bath's gasworks, which lit the city's streets in the 19th century. Now a quiet corner near the river.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "englishcombe",
@@ -1209,10 +1237,11 @@ window.AURUM_DATA = {
    "m": 8,
    "p": 169,
    "a": "temple",
-   "s": "The university campus on Claverton Down, with the American Museum nearby and fine views over the valley. The campus on the hill.",
+   "s": "The university campus on Claverton Down, with the American Museum nearby and fine views over the valley.",
    "layer": 3,
    "zone": "edge",
-   "steep": true
+   "steep": true,
+   "checked": "2026-12-16"
   },
   {
    "id": "american",
@@ -1227,10 +1256,11 @@ window.AURUM_DATA = {
    "m": 10,
    "p": 39,
    "a": "park",
-   "s": "America's heritage in a Georgian manor above Bath: period rooms, gardens and views over the Limpley Stoke valley. The manor and gardens above the valley.",
+   "s": "America's heritage in a Georgian manor above Bath: period rooms, gardens and views over the Limpley Stoke valley.",
    "layer": 3,
    "zone": "edge",
-   "steep": true
+   "steep": true,
+   "checked": "2026-12-16"
   },
   {
    "id": "midford",
@@ -1260,9 +1290,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 103,
    "a": "terrace",
-   "s": "A quiet Georgian square west of the centre, built in the 1720s for visitors arriving by coach.",
+   "s": "A quiet Georgian square laid out by John Strahan in the 1730s, just outside the old West Gate.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "beauford",
@@ -1298,7 +1329,7 @@ window.AURUM_DATA = {
   },
   {
    "id": "bargates",
-   "n": "Bargates & the Old City Walls",
+   "n": "Quiet Street & the Old City Walls",
    "lat": 51.3832,
    "lng": -2.3611,
    "t": [
@@ -1308,13 +1339,14 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 46,
    "a": "terrace",
-   "s": "Where Bath's medieval walls and gates once stood — the city's old defensive line. A short, elegant street off Milsom Street, named for the quiet it promised its residents.",
+   "s": "A short, elegant street off Milsom Street, named for the quiet it promised its residents. It lies within the line of Bath's medieval walls, near where the old city gates once stood.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "westgate",
-   "n": "Westgate Buildings & the Old Bridge",
+   "n": "Westgate Buildings & the West Gate",
    "lat": 51.38077,
    "lng": -2.36235,
    "t": [
@@ -1324,9 +1356,10 @@ window.AURUM_DATA = {
    "m": 4,
    "p": 176,
    "a": "bridge",
-   "s": "The old crossing point of the Avon before Pulteney Bridge — Bath's first bridge stood here.",
+   "s": "Westgate Buildings stand on the line of Bath's old city wall, near the site of the West Gate, which was demolished in 1776. Bath's medieval Old Bridge crossed the Avon at the foot of Southgate Street, further east.",
    "layer": 3,
-   "zone": "centre"
+   "zone": "centre",
+   "checked": "2026-12-16"
   },
   {
    "id": "widcombehill",
@@ -1789,8 +1822,8 @@ window.AURUM_DATA = {
    "br": "food",
    "fixed": 1,
    "a": "bridge",
-   "km": 1900,
-   "mins": 71
+   "km": 2200,
+   "mins": 76
   },
   {
    "title": "Canal & River Walk",
