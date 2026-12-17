@@ -768,12 +768,16 @@
   }
 
   async function startMic() {
-    if (micStream) return true;
+    if (micStream) return { ok: true };
+    if (!navigator.mediaDevices?.getUserMedia) return { ok: false, reason: 'mic-missing' };
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: FLAGS.aec, noiseSuppression: FLAGS.ns, autoGainControl: FLAGS.agc, channelCount: 1 }
       });
-    } catch (e) { return false; }
+    } catch (e) {
+      const n = e && e.name;
+      return { ok: false, reason: (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') ? 'mic-denied' : 'mic-missing' };
+    }
     logMicTrack('start');
     logOutputDevices();
     const ctx = ensureCtx();
@@ -828,9 +832,9 @@
         if (!session || !connected) return;
         handleMicPacket(new Uint8Array(e.data.buf), e.data.rms || 0);
       };
-      return true;
+      return { ok: true };
     } catch (e) {
-      return false;
+      return { ok: false, reason: 'mic-missing' };
     }
   }
 
@@ -1276,13 +1280,21 @@
       try {
         const t0 = Date.now();
         const r = await fetch('/api/live-token', { method: 'POST', signal: ctrl.signal });
-        if (!r.ok) return null;
+        if (!r.ok) {
+          let code = '';
+          try { code = (await r.json()).error || ''; } catch (e) {}
+          const reason = r.status === 429 || code === 'quota' || code === 'busy' ? 'quota' : 'token';
+          console.log(`[live] token failed: ${r.status} ${code || ''} -> ${reason}`);
+          return { ok: false, reason };
+        }
         const j = await r.json();
-        if (!j.token) return null;
+        if (!j.token) return { ok: false, reason: 'token' };
         prefetchedToken = { token: j.token, model: j.model, at: Date.now() };
         console.log(`[live] token fetched in ${Date.now() - t0}ms`);
-        return prefetchedToken;
-      } catch (e) { return null; }
+        return { ok: true, token: prefetchedToken };
+      } catch (e) {
+        return { ok: false, reason: 'network' };
+      }
       finally { clearTimeout(timer); tokenInFlight = null; tokenAbort = null; }
     })();
     return tokenInFlight;
@@ -1292,7 +1304,7 @@
     tokenAbort = null; tokenInFlight = null;
   }
   async function prefetchToken() {
-    if (prefetchedToken && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return prefetchedToken;
+    if (prefetchedToken && Date.now() - prefetchedToken.at < 8 * 60 * 1000) return { ok: true, token: prefetchedToken };
     return fetchToken();
   }
   function takeToken() {
@@ -1331,19 +1343,20 @@
   }
 
   async function connect(systemInstruction) {
-    if (connected || connecting) return connected;
+    if (connected || connecting) return { ok: connected, reason: connected ? 'ok' : 'network' };
     connecting = true;
     connectStartedAt = Date.now();
     setState('think');
     try {
       const GoogleGenAI = await loadSdk();
-      if (!GoogleGenAI) { connecting = false; return false; }
+      if (!GoogleGenAI) { connecting = false; return { ok: false, reason: 'network' }; }
       let tok = takeToken();
       if (!tok) {
         const t0 = Date.now();
-        tok = await fetchToken();
+        const res = await fetchToken();
         tokenMs = Date.now() - t0;
-        if (!tok) { connecting = false; return false; }
+        if (!res.ok) { connecting = false; return { ok: false, reason: res.reason || 'token' }; }
+        tok = res.token;
       } else tokenMs = 0;
       const { token, model } = tok;
       ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
@@ -1466,26 +1479,40 @@
           }
         }
       });
-      return true;
+      return { ok: true, reason: 'ok' };
     } catch (e) {
       connecting = false;
-      return false;
+      const msg = String(e && e.message || e);
+      const reason = /429|quota|RESOURCE_EXHAUSTED/i.test(msg) ? 'quota' : 'network';
+      console.log('[live] connect failed:', reason, msg.slice(0, 160));
+      return { ok: false, reason };
     }
   }
 
   let resumePromptPending = false;
-  let reconnectDelay = 1500;
+  let reconnectDelay = 2000;
+  let reconnectTries = 0;
+  const RECONNECT_DELAYS = [2000, 4000, 8000, 16000, 30000];
+  const RECONNECT_MAX = 6;
 
   function scheduleReconnect(immediate) {
     if (!wantConnected || reconnectTimer) return;
+    if (reconnectTries >= RECONNECT_MAX) {
+      console.log('[live] reconnect gave up after', reconnectTries, 'tries');
+      try { window.AurumTelemetry?.log('milestone', { name: 'live-reconnect-gave-up', tries: reconnectTries }); } catch (e) {}
+      try { window.AurumUI?.banner?.('Weak signal — still trying…', 'Couldn\'t reach Hannah — tap to try again', { ms: 8000, onTap: () => { reconnectTries = 0; scheduleReconnect(true); } }); } catch (e) {}
+      return;
+    }
     reconnects++;
+    reconnectTries++;
     if (expectAnswer && guideWords.trim()) resumePromptPending = true;
-    const delay = immediate ? 300 : reconnectDelay;
-    reconnectDelay = Math.min(8000, Math.round(reconnectDelay * 1.6));
-    reconnectTimer = setTimeout(() => {
+    const delay = immediate ? 300 : (RECONNECT_DELAYS[Math.min(reconnectTries - 1, RECONNECT_DELAYS.length - 1)] || 30000);
+    reconnectTimer = setTimeout(async () => {
       reconnectTimer = null;
-      reconnectDelay = 1500;
-      if (wantConnected && !connected && !connecting) connect(lastSystemInstruction);
+      if (!wantConnected || connected || connecting) return;
+      const r = await connect(lastSystemInstruction);
+      if (r && r.ok) { reconnectTries = 0; reconnectDelay = 2000; }
+      else if (wantConnected) scheduleReconnect();
     }, delay);
   }
 
@@ -1558,12 +1585,12 @@
     if (callStartedAt && wantConnected) {
       if (connected) {
         if (prebuffered) await answerPrebuffered();
-        return true;
+        return { ok: true, reason: 'ok' };
       }
-      if (connecting) return false;
-      const ok = await connect(systemInstruction || lastSystemInstruction);
-      if (ok && prebuffered) await answerPrebuffered();
-      return ok;
+      if (connecting) return { ok: false, reason: 'network' };
+      const r = await connect(systemInstruction || lastSystemInstruction);
+      if (r.ok && prebuffered) await answerPrebuffered();
+      return r;
     }
     lastSystemInstruction = systemInstruction;
     onStateCb = opts.onState || null;
@@ -1572,6 +1599,7 @@
     onFragmentCb = opts.onFragment || null;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
+    reconnectTries = 0; reconnectDelay = 2000;
     resumeHandle = null; usedResumeHandle = false;
     turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
@@ -1583,14 +1611,22 @@
     startTrace();
     startLeadWatch();
     unlockAudio();
-    const micOk = await startMic();
-    if (!micOk) { wantConnected = false; callStartedAt = 0; return false; }
-    const ok = await connect(systemInstruction);
-    if (!ok) { wantConnected = false; callStartedAt = 0; stopMic(); return false; }
+    const mic = await startMic();
+    if (!mic.ok) {
+      wantConnected = false; callStartedAt = 0;
+      try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason: mic.reason }); } catch (e) {}
+      return { ok: false, reason: mic.reason || 'mic-missing' };
+    }
+    const r = await connect(systemInstruction);
+    if (!r.ok) {
+      wantConnected = false; callStartedAt = 0; stopMic();
+      try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason: r.reason }); } catch (e) {}
+      return r;
+    }
     startBacklogSampler();
     startRateWatch();
     try { window.AurumTelemetry?.log('milestone', { name: 'call-connected' }); } catch (e) {}
-    return true;
+    return { ok: true, reason: 'ok' };
   }
 
   // Connect-while-rings (item 2b): open the session and buffer the opening
@@ -1615,12 +1651,12 @@
     startTrace();
     startLeadWatch();
     unlockAudio();
-    const ok = await connect(systemInstruction);
-    if (!ok) { prebuffered = false; wantConnected = false; return false; }
+    const r = await connect(systemInstruction);
+    if (!r.ok) { prebuffered = false; wantConnected = false; callStartedAt = 0; return r; }
     startBacklogSampler();
     startRateWatch();
     if (promptText) sendClientContent(promptText);
-    return true;
+    return { ok: true, reason: 'ok' };
   }
 
   // Visitor answered: play the buffered opening at once, then start the mic.
@@ -1628,10 +1664,10 @@
     prebuffered = false;
     answerTapAt = Date.now();
     unlockAudio();
-    const micOk = await startMic();
+    const mic = await startMic();
     if (pendingSec > 0) flushPending();
-    if (!micOk) console.log('[live] prebuffered answer: mic failed, audio still plays');
-    return true;
+    if (!mic.ok) console.log('[live] prebuffered answer: mic failed, audio still plays');
+    return mic;
   }
 
   function discardPrebuffer() {

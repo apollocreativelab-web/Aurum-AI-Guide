@@ -154,22 +154,25 @@
   }
 
   async function startLive(extra) {
-    if (!window.AurumLive?.available) return false;
+    if (!window.AurumLive?.available) return { ok: false, reason: 'mic-missing' };
     try {
-      const ok = await window.AurumLive.start(withCanary(liveSystemInstruction(extra)), {
+      const r = await window.AurumLive.start(withCanary(liveSystemInstruction(extra)), {
         onState: (st) => { if (callActive) onLiveState(st); },
         onWeakAudio: (info) => switchToText(info),
         onFragment: () => onFragment()
       });
-      if (ok) {
+      if (r && r.ok) {
         liveActive = true;
         syncMissBtn();
         window.AurumVoice.stopListening(); // Live owns the mic now
-        return true;
+        return { ok: true, reason: 'ok' };
       }
-    } catch (e) {}
-    liveActive = false;
-    return false;
+      liveActive = false;
+      return { ok: false, reason: (r && r.reason) || 'network' };
+    } catch (e) {
+      liveActive = false;
+      return { ok: false, reason: 'network' };
+    }
   }
 
   function stopLive() {
@@ -187,7 +190,7 @@
       await new Promise((r) => setTimeout(r, 700));
       if (window.AurumLive?.connected) { window.AurumLive.sendClientContent(text); return true; }
     }
-    if (callActive && await startLive('Continue the conversation naturally.')) {
+    if (callActive && (await startLive('Continue the conversation naturally.')).ok) {
       window.AurumLive.sendClientContent(text);
       return true;
     }
@@ -196,35 +199,74 @@
 
   // Live-only speech for call entry points: the tourist must only ever hear
   // the Live voice. If Live cannot connect, play a soft chime (no speech),
-  // show a friendly banner, and keep retrying quietly in the background.
+  // show a friendly banner, and retry with backoff (2, 4, 8, 16, 30 s; max 6).
   let liveRetryTimer = null;
   function chime() { tone(0.25, 0.15, 2, 660, 880, 0.06); }
-  // Cap retries at ~20s: after that say so plainly and stop, leaving the
-  // map and walk fully usable. The visitor can tap to try again.
+  const RETRY_DELAYS = [2000, 4000, 8000, 16000, 30000];
+  const RETRY_MAX = 6;
+  function failCall(reason, extra) {
+    clearTimeout(liveRetryTimer); liveRetryTimer = null;
+    try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason }); } catch (e) {}
+    if (reason === 'mic-denied' || reason === 'mic-missing') {
+      window.AurumUI?.banner('Hannah needs your microphone', 'Tap the lock icon in the address bar, allow the microphone, then tap Call again.', {
+        ms: 12000,
+        buttons: [
+          { label: 'Type instead', onClick: () => { closeTalk(); window.AurumUI?.openChat?.(); } },
+          { label: 'Try again', onClick: () => { closeTalk(); startCall(); } }
+        ]
+      });
+      closeTalk();
+      return;
+    }
+    if (reason === 'quota') {
+      window.AurumUI?.banner('Hannah is very busy right now', 'Try again in a minute.', { ms: 8000 });
+      closeTalk();
+      return;
+    }
+    window.AurumUI?.banner('Couldn\'t reach Hannah', 'Tap to try again', { ms: 8000, onTap: () => { closeTalk(); startCall(); } });
+    closeTalk();
+  }
   async function liveOnlySay(text, extra) {
     if (!callActive) return;
-    if (await startLive(extra)) {
+    const first = await startLive(extra);
+    if (first.ok) {
       window.AurumLive.sendClientContent(text);
+      return;
+    }
+    if (first.reason === 'mic-denied' || first.reason === 'mic-missing' || first.reason === 'quota') {
+      failCall(first.reason, extra);
       return;
     }
     chime();
     window.AurumUI?.banner('Your guide will be with you in a moment', 'Connecting…');
-    const deadline = Date.now() + 20000;
-    clearInterval(liveRetryTimer);
-    liveRetryTimer = setInterval(async () => {
-      if (!callActive) { clearInterval(liveRetryTimer); return; }
-      if (await startLive(extra)) {
-        clearInterval(liveRetryTimer);
-        window.AurumLive.sendClientContent(text);
+    let tries = 1;
+    clearTimeout(liveRetryTimer);
+    const attempt = async () => {
+      if (!callActive) return;
+      if (tries >= RETRY_MAX) {
+        wasWeak = true;
+        milestone('call-retry-gave-up', { tries });
+        failCall('network', extra);
         return;
       }
-      if (Date.now() >= deadline) {
-        clearInterval(liveRetryTimer);
-        wasWeak = true;
-        milestone('call-retry-gave-up');
-        window.AurumUI?.banner('No signal here. Tap to try again', 'The map and your walk still work — Hannah will join when you have signal');
-      }
-    }, 4000);
+      const delay = RETRY_DELAYS[Math.min(tries - 1, RETRY_DELAYS.length - 1)];
+      liveRetryTimer = setTimeout(async () => {
+        if (!callActive) return;
+        tries++;
+        const r = await startLive(extra);
+        if (r.ok) {
+          window.AurumLive.sendClientContent(text);
+          return;
+        }
+        if (r.reason === 'mic-denied' || r.reason === 'mic-missing' || r.reason === 'quota') {
+          failCall(r.reason, extra);
+          return;
+        }
+        window.AurumUI?.banner('Weak signal — still trying…', `Try ${tries} of ${RETRY_MAX}`, { ms: 6000 });
+        attempt();
+      }, delay);
+    };
+    attempt();
   }
 
   function yourTurn() {
@@ -667,7 +709,11 @@
     if (pc && window.AurumLive?.prebuffered) {
       // Buffered opening plays at once; mic starts now (item 2b).
       window.AurumUI?.pushMsg('g', pc.spoken);
-      await window.AurumLive.answerPrebuffered();
+      const mic = await window.AurumLive.answerPrebuffered();
+      if (mic && mic.ok === false) {
+        failCall(mic.reason || 'mic-missing');
+        return;
+      }
       liveActive = true;
       syncMissBtn();
       window.AurumVoice.stopListening();
@@ -782,8 +828,7 @@
     callActive = false; callStop = null; intake = null;
     ringPreconnect = null;
     fragmentCount = 0; pttSuggested = false;
-    clearInterval(liveRetryTimer); liveRetryTimer = null;
-    clearInterval(liveRetryTimer); liveRetryTimer = null;
+    clearTimeout(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     demoRun++; clearTimeout(silT);
     stopLive();
