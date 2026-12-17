@@ -28,6 +28,11 @@
   let onStateCb = null;
   let onTurnCb = null; // (userText, guideText) completed turn -> memory
   let onFragmentCb = null; // short stray utterance (strangers / background voices)
+  let onEndCallCb = null; // end_call tool: goodbye audio finished -> close the call
+  let pendingEndCall = false;
+  let toolRunning = 0;
+  let lastVisitorAt = 0; // last visitor speech activity (transcript or mic level)
+  let speechAboveSince = 0;
   let sdkPromise = null;
 
   // ---- Call trace (17 Dec item 0): follow the visitor's voice end to end ----
@@ -407,6 +412,10 @@
     turnDone = false;
     playTime = 0;
     if (connected && !prebuffered) setState('listen');
+    if (pendingEndCall) {
+      pendingEndCall = false;
+      try { onEndCallCb && onEndCallCb(); } catch (e) {}
+    }
   }
   function watchReply() {
     if (replyWatch) return;
@@ -673,6 +682,12 @@
     lastMicRms = rms;
     if (traceWin) { traceWin.micPkts++; traceWin.micSum += rms; traceWin.micN++; if (rms > traceWin.micMax) traceWin.micMax = rms; }
     const now = Date.now();
+    // Visitor activity for the idle check: mic level above a threshold for
+    // 300 ms counts as an answer (a cough or "mm" counts).
+    if (rms > 0.012) {
+      if (!speechAboveSince) speechAboveSince = now;
+      if (now - speechAboveSince >= 300) lastVisitorAt = now;
+    } else speechAboveSince = 0;
     if (now < vadCalibUntil && lastState !== 'speak') {
       vadCalibSum += rms; vadCalibN++;
       if (vadCalibN >= 25) {
@@ -965,6 +980,24 @@
           },
           required: ['query']
         }
+      },
+      {
+        name: 'end_call',
+        behavior: 'BLOCKING',
+        description: 'Call when the visitor says goodbye or clearly wants to stop talking, or after the idle check gets no answer. Say one short goodbye first.',
+        parameters: { type: 'OBJECT', properties: {} }
+      },
+      {
+        name: 'walk_control',
+        behavior: 'BLOCKING',
+        description: 'Control the visitor\'s walk. Use when the visitor says things like "let\'s skip that one", "pause the walk", "resume", "where next?", "we\'re lost", or "end the walk".',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            action: { type: 'STRING', description: 'One of: pause, resume, skip_next, reroute_from_here, end_walk, next_stop_info' }
+          },
+          required: ['action']
+        }
       }
     ]
   }];
@@ -1247,6 +1280,53 @@
         const ok = UI?.setTheme?.(args.theme);
         return ok ? { ok: true, theme: UI.themeName(args.theme) } : { ok: false, error: 'Unknown theme. Use one of: surprise, roman-waters, georgian, austen, famous, hidden, legends-screen.' };
       }
+      if (name === 'end_call') {
+        pendingEndCall = true;
+        return { ok: true, ending: true };
+      }
+      if (name === 'walk_control') {
+        const action = String(args.action || '');
+        if (!M?.trail) return { ok: false, error: 'No walk is active.' };
+        if (action === 'pause') {
+          if (M.walk.run) M.toggleWalk();
+          return { ok: true, action, running: !!M.walk.run };
+        }
+        if (action === 'resume') {
+          if (!M.walk.run) M.continueWalk();
+          return { ok: true, action, running: !!M.walk.run };
+        }
+        if (action === 'skip_next') {
+          const leg = M.walk.leg;
+          if (leg >= M.trail.stops.length) return { ok: false, error: 'The walk is finished.' };
+          const skippedName = M.byId[M.trail.stops[leg]]?.n || '';
+          M.skipped.add(leg);
+          M.walk.leg = leg + 1;
+          M.walk.d = 0;
+          M.drawRoute(); M.drawPins();
+          UI?.renderTrail?.(); UI?.status?.();
+          M.saveWalk?.();
+          const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
+          return { ok: true, action, skipped: skippedName, next: next || null };
+        }
+        if (action === 'reroute_from_here') {
+          const ok = await M.rerouteFromHere();
+          return ok ? { ok: true, action } : { ok: false, error: 'Could not re-route from here.' };
+        }
+        if (action === 'end_walk') {
+          M.stopWalk();
+          return { ok: true, action };
+        }
+        if (action === 'next_stop_info') {
+          const leg = M.walk.leg;
+          if (leg >= M.trail.stops.length) return { ok: true, action, finished: true };
+          const s = M.byId[M.trail.stops[leg]];
+          const L = M.trail.legs?.[leg];
+          const left = L ? Math.max(0, Math.round(L.len - (M.walk.d || 0))) : Math.round(M.dist(M.me, s));
+          const mins = Math.max(1, Math.round(M.walkMin(left) * (s.steep ? 1.25 : 1)));
+          return { ok: true, action, next: s.n, metres: left, minutes: mins, stopOf: `${leg + 1} of ${M.trail.stops.length}` };
+        }
+        return { ok: false, error: 'Unknown walk_control action.' };
+      }
       return { ok: false, error: 'Unknown tool' };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -1259,7 +1339,10 @@
     const functionResponses = [];
     for (const fc of tc.functionCalls) {
       const tt0 = Date.now();
-      const result = await executeTool(fc.name, fc.args || {});
+      toolRunning++;
+      let result;
+      try { result = await executeTool(fc.name, fc.args || {}); }
+      finally { toolRunning = Math.max(0, toolRunning - 1); }
       turnToolMs += Date.now() - tt0;
       // GDPR-SENSITIVE: tool name, arguments and result (full mode only)
       try { window.AurumTelemetry?.log('tool', { tool: fc.name }, { args: fc.args || {}, result }); } catch (e) {}
@@ -1429,6 +1512,7 @@
                   // GDPR-SENSITIVE: visitor speech transcript (full mode only)
                   logSrv('inputTranscription', { chars: sc.inputTranscription.text.length }, { text: sc.inputTranscription.text });
                   userTextBuf += sc.inputTranscription.text; scheduleFlush('u');
+                  lastVisitorAt = Date.now();
                   try { onStateCb && onStateCb('user-speaking'); } catch (e) {}
                 }
                 if (sc.outputTranscription?.text) {
@@ -1605,6 +1689,8 @@
     onTurnCb = opts.onTurn || null;
     onWeakAudioCb = opts.onWeakAudio || null;
     onFragmentCb = opts.onFragment || null;
+    onEndCallCb = opts.onEndCall || null;
+    pendingEndCall = false; toolRunning = 0; lastVisitorAt = Date.now(); speechAboveSince = 0;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     reconnectTries = 0; reconnectDelay = 2000;
@@ -1646,6 +1732,8 @@
     onTurnCb = opts.onTurn || null;
     onWeakAudioCb = opts.onWeakAudio || null;
     onFragmentCb = opts.onFragment || null;
+    onEndCallCb = opts.onEndCall || null;
+    pendingEndCall = false; toolRunning = 0; lastVisitorAt = Date.now(); speechAboveSince = 0;
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
@@ -1743,6 +1831,7 @@
     stopBacklogSampler();
     stopRateWatch();
     stopLeadWatch();
+    pendingEndCall = false; toolRunning = 0;
     if (wasActive) logCallSummary('hangup');
     stopTrace();
     callStartedAt = 0;
@@ -1777,6 +1866,9 @@
     get reconnects() { return reconnects; },
     get prebuffered() { return prebuffered; },
     get bufferedSec() { return pendingSec; },
+    get busy() { return !!(playing || pendingSec > 0 || toolRunning > 0 || expectAnswer || connecting); },
+    get lastVisitorAt() { return lastVisitorAt; },
+    get pendingEndCall() { return pendingEndCall; },
     get firstAudioMs() { return firstPlayedAt && answerTapAt ? firstPlayedAt - answerTapAt : null; },
     get bytesUp() { return bytesUp; },
     get bytesDown() { return bytesDown; },

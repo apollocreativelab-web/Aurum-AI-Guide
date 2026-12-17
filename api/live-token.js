@@ -121,6 +121,24 @@ const LIVE_TOOLS = [{
         },
         required: ['query']
       }
+    },
+    {
+      name: 'end_call',
+      behavior: 'BLOCKING',
+      description: 'Call when the visitor says goodbye or clearly wants to stop talking, or after the idle check gets no answer. Say one short goodbye first.',
+      parameters: { type: 'OBJECT', properties: {} }
+    },
+    {
+      name: 'walk_control',
+      behavior: 'BLOCKING',
+      description: 'Control the visitor\'s walk. Use when the visitor says things like "let\'s skip that one", "pause the walk", "resume", "where next?", "we\'re lost", or "end the walk".',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          action: { type: 'STRING', description: 'One of: pause, resume, skip_next, reroute_from_here, end_walk, next_stop_info' }
+        },
+        required: ['action']
+      }
     }
   ]
 }];

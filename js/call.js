@@ -33,6 +33,19 @@
     return list[Math.floor(Math.random() * list.length)] || GREETS.en[0];
   }
 
+  // Idle check (Mac, 15 Dec): after 45 s with nobody speaking Hannah asks
+  // "Are you still there?"; no answer within 5 s -> she says goodbye and hangs up.
+  const IDLE_ASK_MS = 45000;
+  const IDLE_ANSWER_MS = 5000;
+  const CALL_MAX_MS = 45 * 60000;
+  let idlePhase = 'idle'; // idle | asking | waiting
+  let idleSince = 0;
+  let idleAskAt = 0;
+  let idleWaitStart = 0;
+  let idleSpoke = false;
+  let lastStopSpeakAt = 0;
+  let callEndReason = null;
+
   let callActive = false;
   let callStop = null;
   let callTimer = null, callStart = 0;
@@ -76,8 +89,70 @@
   }
   function stopRing() { clearInterval(ringT); ringT = null; vib(0); }
 
-  function tick() { /* timer kept for internal use; pill shows no text */ }
-  function startTimer() { callStart = Date.now(); clearInterval(callTimer); callTimer = setInterval(tick, 1000); }
+  function tick() {
+    if (!callActive) return;
+    const now = Date.now();
+    if (callStart && now - callStart >= CALL_MAX_MS && !callEndReason) {
+      callEndReason = 'cap';
+      milestone('call-cap', { minutes: 45 });
+      window.AurumLive?.sendClientContent?.('Say briefly: "Let me hang up and call you back at the next stop." Then call end_call.');
+      setTimeout(() => { if (callActive) closeTalk('cap'); }, 9000);
+      return;
+    }
+    if (!liveActive || !window.AurumLive?.connected) return;
+    if (idlePhase === 'idle') {
+      if (isQuiet(now)) {
+        if (!idleSince) idleSince = now;
+        if (now - idleSince >= IDLE_ASK_MS) {
+          idlePhase = 'asking'; idleAskAt = now; idleSpoke = false;
+          window.AurumLive.sendClientContent('The visitor has been quiet for a while. Ask briefly, in their language, if they\'re still there.');
+        }
+      } else idleSince = 0;
+      return;
+    }
+    if (idlePhase === 'asking') {
+      const st = window.AurumLive?.state;
+      if (st === 'speak') idleSpoke = true;
+      if (idleSpoke && st === 'listen' && !window.AurumLive?.busy) {
+        idlePhase = 'waiting'; idleWaitStart = now;
+      } else if (now - idleAskAt > 20000) {
+        idlePhase = 'waiting'; idleWaitStart = now;
+      }
+      return;
+    }
+    if (idlePhase === 'waiting') {
+      if (visitorSpokeSince(idleAskAt)) { idlePhase = 'idle'; idleSince = 0; return; }
+      if (now - idleWaitStart >= IDLE_ANSWER_MS) {
+        idlePhase = 'idle'; idleSince = 0;
+        callEndReason = 'idle';
+        milestone('call-idle-hangup', { askMs: IDLE_ASK_MS, answerMs: IDLE_ANSWER_MS });
+        window.AurumLive.sendClientContent('The visitor did not answer. Say exactly: "I\'ll let you explore — I\'ll call you at the next stop." Then call end_call.');
+        setTimeout(() => { if (callActive) closeTalk('idle'); }, 9000);
+      }
+    }
+  }
+  function isQuiet(now) {
+    if (!liveActive || !window.AurumLive?.connected) return false;
+    if (window.AurumLive.busy) return false;
+    if (now - lastStopSpeakAt < 10000) return false;
+    const chat = $('chat');
+    if (chat?.classList.contains('on')) {
+      const inp = $('gin');
+      if (inp && (document.activeElement === inp || inp.value.trim())) return false;
+    }
+    return true;
+  }
+  function visitorSpokeSince(t) {
+    const L = window.AurumLive;
+    if (!L) return false;
+    if ((L.lastVisitorAt || 0) > t) return true;
+    return false;
+  }
+  function startTimer() {
+    callStart = Date.now(); callEndReason = null;
+    idlePhase = 'idle'; idleSince = 0; idleAskAt = 0; idleWaitStart = 0; idleSpoke = false;
+    clearInterval(callTimer); callTimer = setInterval(tick, 1000);
+  }
 
   function resetCall() { heard = ''; partial = ''; }
   // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
@@ -125,6 +200,8 @@
       `LANGUAGE RULES: Always speak ${langName}, the guide language chosen in Settings. Do NOT switch language just because you hear other languages around the visitor (tour groups, TV, passers-by). Switch only if the visitor asks you to, or speaks two clear sentences directly to you in another language — and then ASK first: "Would you like me to speak Spanish?" (in ${langName}). Only switch after they say yes.`,
       'STRANGERS AND FRAGMENTS: You are in a busy public place. Ignore voices that are not talking to you — background conversations, tour guides, announcements, TV, radio, people passing by. If you hear a stray word or two that does not fit the conversation (for example "archivo"), do not answer it and do not change topic or language. At most say "Sorry, was that for me?" and wait. Never reply to a fragment as if it were a question.',
       'PLACES NOT IN YOUR GUIDE: If the visitor wants a place that isn\'t a landmark or venue (a leisure centre, a pharmacy, a hotel, a shop, a station), say you can\'t guide them there yourself but can open it in their maps app, then call open_in_maps with what they asked for. Never say a place is "not in my guide system" and stop there — always offer the maps link.',
+      'WALK CONTROL: Use walk_control when the visitor says things like "let\'s skip that one", "pause the walk", "resume", "where next?", "we\'re lost", or "end the walk". After a stop call ends, when you\'re ready, tell them to head towards the next stop — about N minutes — using next_stop_info.',
+      'ENDING A CALL: When the visitor says goodbye or clearly wants to stop talking, say one short goodbye and call end_call. If the visitor has been quiet for a while, ask briefly if they\'re still there; if there\'s no answer, say "I\'ll let you explore — I\'ll call you at the next stop" and call end_call.',
       'REVIEWS AND RATINGS: If asked about reviews or ratings, you can\'t read them out, but offer to open the venue\'s card (open_place), which links to its reviews online when it has a link. Never summarise or hint at what reviews say, and never invent ratings or scores.',
       ctx ? `Context: ${ctx}` : '',
       hist ? `Conversation so far:\n${hist}` : '',
@@ -159,7 +236,8 @@
       const r = await window.AurumLive.start(withCanary(liveSystemInstruction(extra)), {
         onState: (st) => { if (callActive) onLiveState(st); },
         onWeakAudio: (info) => switchToText(info),
-        onFragment: () => onFragment()
+        onFragment: () => onFragment(),
+        onEndCall: () => { if (callActive) closeTalk(callEndReason || 'goodbye'); }
       });
       if (r && r.ok) {
         liveActive = true;
@@ -282,7 +360,21 @@
     if (!callActive) return;
     syncMissBtn();
     if (st === 'user-speaking') return;
+    if (st === 'speak' && callStop) lastStopSpeakAt = Date.now();
     tState(st);
+  }
+  // After a stop call ends, make sure the walk is running and Hannah says
+  // "When you're ready, head towards X — about N minutes".
+  function afterStopCall() {
+    const M = window.AurumMap;
+    if (!M?.trail || M.walk.leg >= M.trail.stops.length) return;
+    if (!M.walk.run && !M.demo) M.continueWalk();
+    const s = M.byId[M.trail.stops[M.walk.leg]];
+    if (!s) return;
+    const L = M.trail.legs?.[M.walk.leg];
+    const left = L ? Math.max(0, Math.round(L.len - (M.walk.d || 0))) : Math.round(M.dist(M.me, s));
+    const mins = Math.max(1, Math.round(M.walkMin(left) * (s.steep ? 1.25 : 1)));
+    window.AurumUI?.banner?.(`When you're ready, head towards ${s.n}`, `About ${mins} min walk`);
   }
   function syncMissBtn() {
     const b = $('tMiss');
@@ -654,7 +746,8 @@
     const promise = window.AurumLive.preconnect(withCanary(liveSystemInstruction(extra)), prompt, {
       onState: (st) => { if (callActive) onLiveState(st); },
       onWeakAudio: (info) => switchToText(info),
-      onFragment: () => onFragment()
+      onFragment: () => onFragment(),
+      onEndCall: () => { if (callActive) closeTalk(callEndReason || 'goodbye'); }
     }).catch(() => false);
     return { stop: s, spoken, promise };
   }
@@ -824,12 +917,15 @@
     } catch (e) {}
   }
 
-  function closeTalk() {
+  function closeTalk(reason) {
+    const wasActive = callActive;
+    const stopAtClose = callStop;
     callActive = false; callStop = null; intake = null;
     ringPreconnect = null;
     fragmentCount = 0; pttSuggested = false;
     clearTimeout(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
+    idlePhase = 'idle'; idleSince = 0;
     demoRun++; clearTimeout(silT);
     stopLive();
     window.AurumVoice.stopListening();
@@ -837,9 +933,14 @@
     hideCallBars();
     tState('idle');
     syncMissBtn();
+    if (wasActive && (reason === 'idle' || reason === 'cap')) {
+      try { window.AurumTelemetry?.log('milestone', { name: 'call-ended', reason }); } catch (e) {}
+      window.AurumUI?.banner?.('Hannah hung up', 'Tap to call her back', { ms: 8000, onTap: () => startCall() });
+    }
     // Hanging up must not stall the walk (item 1).
     const M = window.AurumMap;
     if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
+    if (wasActive && stopAtClose) afterStopCall();
   }
 
   // ---- Hands-free turn handling (called from voice.js) ----
@@ -890,10 +991,10 @@
     if (!callActive) return;
     tState('speak');
     if (liveActive && window.AurumLive?.connected) {
-      window.AurumLive.sendClientContent('Say a warm goodbye and wish them well in Bath.');
-      await new Promise((r) => setTimeout(r, 2500));
+      window.AurumLive.sendClientContent('Say a warm goodbye and wish them well in Bath, then call end_call.');
+      return;
     }
-    closeTalk();
+    closeTalk('goodbye');
   }
 
   // Photo taken mid-call: Aurum describes it aloud and asks what you'd like to know.
@@ -1023,7 +1124,7 @@
     if (!window.AurumVoice.hasSTT) { window.AurumUI?.banner('Voice input not supported', 'This browser does not support speech recognition'); return; }
     yourTurn();
   });
-  $('tEnd')?.addEventListener('click', closeTalk);
+  $('tEnd')?.addEventListener('click', () => closeTalk('hangup'));
   $('tMiss')?.addEventListener('click', () => {
     if (window.AurumLive?.mark?.('missed')) {
       const b = $('tMiss');
