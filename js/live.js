@@ -925,7 +925,7 @@
       {
         name: 'guide_to_place',
         behavior: 'BLOCKING',
-        description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place.',
+        description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place. If the place they name matches a landmark in the list even partially (e.g. "Combe Down" matches "Combe Down & the Tunnels"), use this tool — not open_in_maps.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -1002,7 +1002,7 @@
       {
         name: 'open_in_maps',
         behavior: 'BLOCKING',
-        description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
+        description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use ONLY when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. If a landmark in the list matches what they asked for, use guide_to_place instead. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -1174,6 +1174,14 @@
         const t = M.trail;
         const it = M.itinerary ? M.itinerary() : null;
         const displayed = (t?.stops || ids).map((id) => M.byId[id]?.n || id);
+        // applyTrail silently filters edge-zone and steep stops; report every
+        // dropped stop in `missing` with the reason (17 Dec log).
+        for (const id of ids) {
+          if ((t?.stops || []).includes(id)) continue;
+          const s = M.byId[id];
+          const why = s?.zone === 'edge' ? 'outside the walkable centre' : (args.step_free && s?.steep) ? 'too steep for step-free' : 'not on this walk';
+          missing.push(`${s?.n || id} (${why})`);
+        }
         const result = {
           ok: missing.length === 0,
           title: t?.title || args.title,
@@ -1198,6 +1206,9 @@
         if (!s) return { ok: false, error: 'Place not recognised. Use an exact name from the landmark list.' };
         const ok = await M.guideTo(s.id);
         if (!ok) return { ok: false, error: 'Could not plan a route there.' };
+        // Start the walk so GPS arrivals ring on the way (17 Dec log: arrival
+        // triggers never fired on guide_to_place walks).
+        if (!M.walk.run) M.continueWalk();
         try { UI?.status?.(); } catch (e) {}
         return { ok: true, destination: s.n, route: (M.trail?.stops || []).map((id) => M.byId[id]?.n || id) };
       }

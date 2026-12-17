@@ -41,7 +41,7 @@ const LIVE_TOOLS = [{
     {
       name: 'guide_to_place',
       behavior: 'BLOCKING',
-      description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place.',
+      description: 'Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place. If the place they name matches a landmark in the list even partially (e.g. "Combe Down" matches "Combe Down & the Tunnels"), use this tool — not open_in_maps.',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -118,7 +118,7 @@ const LIVE_TOOLS = [{
     {
       name: 'open_in_maps',
       behavior: 'BLOCKING',
-      description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
+      description: 'Open a place in the visitor\'s maps app (Google Maps in a new tab). Use ONLY when the visitor wants a place that is NOT a landmark or venue in Hannah\'s guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. If a landmark in the list matches what they asked for, use guide_to_place instead. Say you can\'t guide them there yourself, but you can open it in their maps app, then call this tool.',
       parameters: {
         type: 'OBJECT',
         properties: {
