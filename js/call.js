@@ -176,6 +176,21 @@
   // One Live session per call: instant replies, server barge-in, one voice.
   // System instruction carries persona + position/walk context + recent
   // conversation + landmark stories, so Live and typed chat share one memory.
+  function nearestLandmarks(M, limit) {
+    const me = M.me || { lat: 0, lng: 0 };
+    const r = Math.PI / 180;
+    const brg = (a, b) => {
+      const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+      const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+      return (Math.atan2(y, x) / r + 360) % 360;
+    };
+    const dir = (d) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(d / 45) % 8];
+    return [...M.S]
+      .sort((a, b) => M.dist(me, a) - M.dist(me, b))
+      .slice(0, limit)
+      .map((s) => `${s.n} (${Math.round(M.dist(me, s))} m ${dir(brg(me, s))}): ${s.s}${s.changeable ? ' [check before you go]' : ''}`)
+      .join('\n');
+  }
   function liveSystemInstruction(extra) {
     const lg = lang();
     const langName = { en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', nl: 'Dutch', pl: 'Polish', zh: 'Chinese', ja: 'Japanese', ko: 'Korean' }[lg] || 'English';
@@ -185,10 +200,7 @@
     // Nearest 25 landmarks only (session 08 item 2d): smaller setup = faster
     // first audio on slow 4G. Full stories stay available via tools/cards.
     const M = window.AurumMap;
-    const stories = M?.S
-      ? [...M.S].sort((a, b) => M.dist(M.me, a) - M.dist(M.me, b)).slice(0, 25)
-          .map((s) => `${s.n}: ${s.s}${s.changeable ? ' [check before you go]' : ''}`).join('\n')
-      : '';
+    const stories = M?.S ? nearestLandmarks(M, 25) : '';
     return [
       `You are Hannah — that is YOUR name. You are a warm, gracious and knowledgeable walking guide for visitors to Bath, UK, speaking live by voice. The person you are talking to is your visitor: they are NOT Hannah, and you must never greet them as Hannah or call them Hannah. Introduce yourself as Hannah, their guide, ONLY at the very start of the call — once is enough. After that, never repeat your name or say "Hannah here" again; just answer naturally. Many visitors are older or from abroad: use clear, simple language and short sentences. Be historically accurate; if unsure, say so. Always reply in ${langName}.`,
       'Keep spoken answers to 2-4 natural sentences. No lists, no headings, no links, no emoji. Never assume the visitor is at a place unless the context says so.',
@@ -666,7 +678,9 @@
     storyFor(s).then(async (story) => {
       turnSent = true;
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
-      if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`)) return;
+      const M = window.AurumMap;
+      const near = M?.S ? `\n\nNearest landmarks now:\n${nearestLandmarks(M, 25)}` : '';
+      if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}${near}`)) return;
       if (!liveActive) await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has arrived at ${s.n}. Tell its story, then invite questions.`);
     });
   }
