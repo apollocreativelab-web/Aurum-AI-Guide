@@ -13,6 +13,9 @@
     bathuni2: 'bathuni', clavel3: 'american', quietst: 'bargates'
   };
   for (const [a, t] of Object.entries(ALIAS)) if (byId[t]) byId[a] = byId[t];
+  // Bath Spa station is the walk start, not one of the 93 POIs; add it as a
+  // routable target so "take me back to the station" works (session 06 item 2).
+  if (!byId.bathspa) byId.bathspa = { id: 'bathspa', n: 'Bath Spa station', lat: START.lat, lng: START.lng, t: ['station'], m: 0, p: 0, a: 'station', s: 'Bath Spa station — the city\'s main railway station, a short walk from the Abbey and the Roman Baths.', zone: 'centre', layer: 1 };
   const normId = (i) => ALIAS[i] || i;
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

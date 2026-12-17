@@ -144,6 +144,18 @@ const LIVE_TOOLS = [{
         },
         required: ['action']
       }
+    },
+    {
+      name: 'find_nearby',
+      behavior: 'BLOCKING',
+      description: 'Find practical amenities near the visitor: toilets, drinking water, benches, pharmacies, taxi ranks or step-free entrances. Use whenever the visitor asks where the nearest toilet, bench, pharmacy, taxi rank, drinking water or step-free entrance is. Returns up to 3 nearest with distance, compass direction, wheelchair access and opening hours if known. Say "check before you go" for opening hours. If nothing is found nearby, say so and offer open_in_maps.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          kind: { type: 'STRING', description: 'One of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance' }
+        },
+        required: ['kind']
+      }
     }
   ]
 }];

@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '155';
+window.AurumVersion = '156';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -806,7 +806,10 @@ window.AurumVersion = '155';
   const GUIDE_RE = /\b(take me|guide me|lead me|get me|direct me|show me the way|how do i get|how to get|navigate|directions? to)\b/i;
   function findPlace(q) {
     const low = q.toLowerCase();
-    return S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
+    const hit = S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
+    if (hit) return hit;
+    if (/\b(station|train|railway)\b/.test(low) && byId.bathspa) return byId.bathspa;
+    return null;
   }
   // Old merged ids still resolve in saved walks / AI replies.
   const normId = (i) => M.normId ? M.normId(i) : i;
@@ -821,6 +824,47 @@ window.AurumVersion = '155';
     if (!ok || !M.trail) return null;
     const names = M.trail.stops.map((i) => byId[i].n);
     return `Of course — I've put a route on the map from where you are to ${s.n}${names.length > 1 ? ', passing ' + names.slice(0, -1).join(', ') : ''}. Press Start on the pill when you're ready.`;
+  }
+
+  // Practical help offline (session 06 item 2): toilets, water, benches,
+  // pharmacies, taxis, step-free entrances, cafés and the way back to the station.
+  function offlinePractical(q) {
+    const low = q.toLowerCase();
+    const A = window.AurumAmenities;
+    const kindRe = [
+      ['toilets', /\b(toilet|toilets|loo|wc|restroom|bathroom|public conveniences?)\b/],
+      ['drinking_water', /\b(drinking water|water fountain|fountain|refill|tap water|drink water)\b/],
+      ['benches', /\b(bench|benches|sit down|somewhere to sit|seating|rest my legs)\b/],
+      ['pharmacy', /\b(pharmacy|pharmacies|chemist|medicine|medication|prescription)\b/],
+      ['taxi', /\b(taxi|taxis|cab|taxi rank)\b/],
+      ['step_free_entrance', /\b(step.?free|wheelchair|accessible entrance|ramp)\b/]
+    ];
+    for (const [kind, re] of kindRe) {
+      if (!re.test(low)) continue;
+      if (!A?.ready?.()) return null;
+      const list = A.nearby(M.me, kind, 3);
+      if (!list.length) return `I don't have any ${A.label(kind)} listed near here. Try asking again when you have signal, or check your maps app.`;
+      const lines = list.map((x) => A.describe(x));
+      return `Nearest ${A.label(kind)}: ${lines.join('; ')}.${kind === 'toilets' || kind === 'pharmacy' ? ' Check before you go.' : ''}`;
+    }
+    // Cafés / a sit-down drink: real venues from the local list.
+    if (/\b(cafe|café|coffee|tea room|tearoom|somewhere for a drink|cup of tea)\b/.test(low)) {
+      const Vv = window.AurumVenues;
+      if (Vv?.ready?.()) {
+        const list = Vv.all().filter((v) => (v.kinds || []).includes('cafe'))
+          .map((v) => ({ v, d: M.dist(M.me, v) })).sort((a, b) => a.d - b.d).slice(0, 3);
+        if (list.length) return `Cafés nearby: ${list.map((x) => `${x.v.n} (${Math.round(x.d)} m, ${x.v.band || '££'})`).join('; ')}. Opening hours can change — check before you go.`;
+      }
+    }
+    // The way back to the station.
+    if (/\b(back to the station|to the station|bath spa station|train station|get the train|catch the train|back to bath spa)\b/.test(low)) {
+      if (byId.bathspa) {
+        const d = Math.round(M.dist(M.me, byId.bathspa));
+        const mins = Math.max(1, Math.round(walkMin(d * 1.3)));
+        return `Bath Spa station is about ${km(d)} away — roughly ${mins} min walk. Tap "Take me there" or ask me to guide you when you have signal, and I'll put the route on the map.`;
+      }
+    }
+    return null;
   }
 
   function offline(q) {
@@ -846,6 +890,8 @@ window.AurumVersion = '155';
       const left = Math.max(1, Math.round(m));
       return `About ${left} minutes left on "${M.trail.title}" (${Math.max(0, M.trail.stops.length - leg)} stop${M.trail.stops.length - leg === 1 ? '' : 's'} to go).`;
     }
+    const practical = offlinePractical(q);
+    if (practical) return practical;
     if (s && !GUIDE_RE.test(q)) return s.s;
     if (/walk|trail|route|plan/i.test(q)) {
       if (M.trail && !noWalkRunning()) {
@@ -1416,6 +1462,8 @@ window.AurumVersion = '155';
   setTimeout(() => { window.AurumLive?.prefetchToken?.().catch(() => {}); }, 4000);
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.
   window.AurumFacts?.load?.().catch(() => {});
+  // Practical amenities (toilets, benches, pharmacies…) likewise.
+  window.AurumAmenities?.load?.().catch(() => {});
   // Real venues likewise (demo samples only with ?demo=1); redraw pins when ready.
   window.AurumVenues?.load?.().then(() => M.drawPins()).catch(() => {});
   if (!store.onboarded) {

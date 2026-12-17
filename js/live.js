@@ -239,7 +239,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=155')
+      sdkPromise = import('/vendor/genai.js?v=156')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1028,6 +1028,18 @@
           },
           required: ['action']
         }
+      },
+      {
+        name: 'find_nearby',
+        behavior: 'BLOCKING',
+        description: 'Find practical amenities near the visitor: toilets, drinking water, benches, pharmacies, taxi ranks or step-free entrances. Use whenever the visitor asks where the nearest toilet, bench, pharmacy, taxi rank, drinking water or step-free entrance is. Returns up to 3 nearest with distance, compass direction, wheelchair access and opening hours if known. Say "check before you go" for opening hours. If nothing is found nearby, say so and offer open_in_maps.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            kind: { type: 'STRING', description: 'One of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance' }
+          },
+          required: ['kind']
+        }
       }
     ]
   }];
@@ -1037,10 +1049,14 @@
     if (!M || !name) return null;
     const low = String(name).toLowerCase().trim();
     const all = M.S || [];
-    return all.find((s) => s.n.toLowerCase() === low)
+    const hit = all.find((s) => s.n.toLowerCase() === low)
       || all.find((s) => s.n.toLowerCase().replace(/^the /, '') === low.replace(/^the /, ''))
       || all.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || s.n.toLowerCase().includes(low))
       || null;
+    if (hit) return hit;
+    // "Take me back to the station" → Bath Spa station (session 06 item 2).
+    if (/\b(station|train|railway)\b/.test(low) && M.byId?.bathspa) return M.byId.bathspa;
+    return null;
   }
   function findVenueByName(name) {
     const Vv = window.AurumVenues;
@@ -1317,6 +1333,21 @@
             return `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, ${onWalk ? `about ${mins(d)} min detour` : `about ${mins(d)} min walk`}): ${v.d} Hours: ${h.text}`;
           }),
           note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + farNote
+        };
+      }
+      if (name === 'find_nearby') {
+        const A = window.AurumAmenities;
+        if (!A?.ready?.()) return { ok: false, error: 'Amenities list still loading. Say you are not sure and suggest asking again in a moment.' };
+        try { M.refreshPosition?.(); } catch (e) {}
+        const kind = A.normKind(args.kind);
+        if (!kind) return { ok: false, error: 'Unknown kind. Use one of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance.' };
+        const list = A.nearby(M.me, kind, 3);
+        if (!list.length) return { ok: true, kind, results: [], note: `No ${A.label(kind)} found in central Bath in Hannah's list. Say so honestly and offer open_in_maps.` };
+        return {
+          ok: true,
+          kind,
+          results: list.map((x) => A.describe(x)),
+          note: 'Describe only from this list. For opening hours add "check before you go".'
         };
       }
       if (name === 'set_theme') {
