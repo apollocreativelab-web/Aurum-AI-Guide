@@ -227,7 +227,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=147')
+      sdkPromise = import('/vendor/genai.js?v=149')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -617,6 +617,9 @@
   let micRmsSum = 0, micRmsN = 0, micRmsMax = 0; // mic level diagnostics
   let pttHeld = false;      // hold-to-talk: mic sends only while held
   let pttMode = false;      // noisy-place setting (store.ptt)
+  let pttReleaseUntil = 0;  // keep sending 500 ms after release (last word)
+  let pttCancel = false;    // pointercancel: keep sending until 1.5 s silence
+  let pttLastSpeechAt = 0;
 
   function vadThreshold() {
     const speaking = lastState === 'speak';
@@ -667,16 +670,39 @@
         vadBg = vadFloor; vadCalibUntil = 0;
       }
     }
-    // Hold-to-talk: only send while the mic button is held.
+    // Hold-to-talk: send while held, plus a 480 ms pre-roll ring on press
+    // and 500 ms after release so the first and last words aren't lost.
     if (pttMode) {
       if (pttHeld) {
-        if (!vadStreamOpen) { vadStreamOpen = true; vadActive = true; }
+        if (!vadStreamOpen) {
+          vadStreamOpen = true; vadActive = true; pttCancel = false;
+          for (const p of vadPreRoll) sendMicPacket(p);
+          vadPreRoll = [];
+        }
+        pttLastSpeechAt = now;
         sendMicPacket(bytes); vadLastSendAt = now;
-      } else if (vadStreamOpen) {
+        return;
+      }
+      if (pttCancel && vadStreamOpen) {
+        // pointercancel (thumb moved / long press): don't stop — keep
+        // sending until 1.5 s of silence, then end the turn.
+        const thr = vadThreshold();
+        if (rms > thr) { pttLastSpeechAt = now; sendMicPacket(bytes); vadLastSendAt = now; return; }
+        if (now - pttLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
+        vadStreamOpen = false; vadActive = false; pttCancel = false;
+        sendAudioStreamEnd('ptt-cancel');
+        turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+        return;
+      }
+      if (vadStreamOpen) {
+        if (now < pttReleaseUntil) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false;
         sendAudioStreamEnd('ptt-release');
         turnStartAt = now; turnFirstAudioAt = 0; turnToolMs = 0;
+        return;
       }
+      vadPreRoll.push(bytes);
+      if (vadPreRoll.length > 12) vadPreRoll.shift();
       return;
     }
     if (FLAGS.gateOff) {
@@ -793,7 +819,7 @@
       vadFloor = 0.004; vadBg = 0; vadThresholdUsed = 0;
       micPackets = 0; micSent = 0; micRmsSum = 0; micRmsN = 0; micRmsMax = 0;
       vadActive = false; vadStreamOpen = false; vadPreRoll = []; vadLastSendAt = Date.now();
-      pttMode = !!window.AurumStore?.ptt; pttHeld = false;
+      pttMode = !!window.AurumStore?.ptt; pttHeld = false; pttCancel = false; pttReleaseUntil = 0;
       workletNode.port.onmessage = (e) => {
         if (!session || !connected) return;
         handleMicPacket(new Uint8Array(e.data.buf), e.data.rms || 0);
@@ -1695,7 +1721,13 @@
     start, stop, sendText, sendClientContent, stopPlayback, unlockAudio,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
-    setPttHeld(v) { pttHeld = !!v; },
+    setPttHeld(v) {
+      const was = pttHeld;
+      pttHeld = !!v;
+      if (pttHeld) pttCancel = false;
+      else if (was) pttReleaseUntil = Date.now() + 500;
+    },
+    setPttCancel() { pttCancel = true; pttHeld = false; pttLastSpeechAt = Date.now(); },
     mark(reason) {
       if (!traceOn) return false;
       try { window.AurumTelemetry?.log('mark', { callId, reason: reason || 'missed', state: lastState, pttMode, pttHeld }); } catch (e) {}

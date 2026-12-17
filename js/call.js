@@ -45,6 +45,10 @@
     const p = $('hannahPill'); if (p) p.dataset.state = st;
     const live = $('pillLive');
     if (live) live.textContent = ({ listen: 'Listening', speak: 'Hannah is speaking', think: 'Hannah is thinking', idle: '' })[st] || '';
+    const ptt = $('pillPtt');
+    if (ptt) ptt.hidden = !(callActive && window.AurumStore?.ptt);
+    const lbl = $('tMicLbl');
+    if (lbl) lbl.hidden = !(callActive && window.AurumStore?.ptt);
   }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
@@ -82,6 +86,10 @@
     if (p) p.dataset.mode = mode;
     const live = $('pillLive');
     if (live) live.textContent = mode === 'ring' ? 'Hannah is calling you' : mode === 'call' ? 'Call with Hannah' : '';
+    const ptt = $('pillPtt');
+    if (ptt) ptt.hidden = !(mode === 'call' && window.AurumStore?.ptt);
+    const lbl = $('tMicLbl');
+    if (lbl) lbl.hidden = !(mode === 'call' && window.AurumStore?.ptt);
   }
   function showCall(ringing) { setPillMode(ringing ? 'ring' : 'call'); }
   function hideCallBars() { setPillMode('idle'); }
@@ -943,18 +951,23 @@
   }
 
   // ---- Wire up ----
-  // Hold-to-talk (noisy place): mic sends only while the button is held.
+  // Hold-to-talk (noisy place): mic sends while the button is held, with a
+  // 480 ms pre-roll on press and 500 ms tail on release (17 Dec item 3).
+  // Pointer capture + touch-action:none stop Android cancelling the pointer
+  // on a tiny thumb movement; pointercancel keeps sending until 1.5 s quiet.
   const pttDown = (e) => {
     if (!window.AurumStore?.ptt || !liveActive) return;
     e.preventDefault();
+    try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch (err) {}
     window.AurumLive?.setPttHeld?.(true);
     tState('listen');
   };
   const pttUp = () => { if (window.AurumStore?.ptt) window.AurumLive?.setPttHeld?.(false); };
+  const pttCancel = () => { if (window.AurumStore?.ptt) window.AurumLive?.setPttCancel?.(); };
   $('tMic')?.addEventListener('pointerdown', pttDown);
   $('tMic')?.addEventListener('pointerup', pttUp);
-  $('tMic')?.addEventListener('pointercancel', pttUp);
-  $('tMic')?.addEventListener('pointerleave', pttUp);
+  $('tMic')?.addEventListener('pointercancel', pttCancel);
+  $('tMic')?.addEventListener('contextmenu', (e) => e.preventDefault());
   $('tMic')?.addEventListener('click', () => {
     if (window.AurumStore?.ptt && liveActive) return; // hold-to-talk handles it
     if (liveActive) { window.AurumLive?.stopPlayback(); tState('listen'); return; }
