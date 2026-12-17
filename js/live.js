@@ -39,7 +39,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=143')
+      sdkPromise = import('/vendor/genai.js?v=144')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -328,9 +328,35 @@
       try { onFragmentCb && onFragmentCb(t); } catch (e) {}
     }
   }
+  // Facts returned by tools but not yet spoken: marked told only when Hannah's
+  // transcript actually uses them (so the nearby pool does not run dry).
+  const offeredFacts = new Map();
+  function offerFacts(list) {
+    for (const g of list) if (g && g.id && g.fact) offeredFacts.set(g.id, g.fact);
+    if (offeredFacts.size > 60) {
+      const drop = offeredFacts.size - 60;
+      let n = 0;
+      for (const k of offeredFacts.keys()) { offeredFacts.delete(k); if (++n >= drop) break; }
+    }
+  }
+  function markUsedFacts(text) {
+    const F = window.AurumFacts;
+    if (!F?.markTold || !text) return;
+    const words = String(text).toLowerCase().match(/[a-z0-9']+/g) || [];
+    if (!words.length) return;
+    const set = new Set(words);
+    for (const [id, fact] of [...offeredFacts]) {
+      const fw = (String(fact).toLowerCase().match(/[a-z0-9']+/g) || []).filter((w) => w.length >= 4);
+      if (!fw.length) continue;
+      let hit = 0;
+      for (const w of new Set(fw)) if (set.has(w)) hit++;
+      if (hit / new Set(fw).size >= 0.4) { F.markTold(id); offeredFacts.delete(id); }
+    }
+  }
   function flushGuide() {
     const t = guideTextBuf.trim();
     guideTextBuf = '';
+    if (t) markUsedFacts(t);
     if (t && window.AurumUI?.pushMsg) window.AurumUI.pushMsg('g', t);
     // GDPR-SENSITIVE: Hannah speech transcript (full mode only)
     if (t) try { window.AurumTelemetry?.log('transcript', { side: 'guide' }, { text: t }); } catch (e) {}
@@ -715,9 +741,10 @@
       const F = window.AurumFacts;
       const UI = window.AurumUI;
       if (F?.ready?.()) {
-        nearbyFacts = F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading })
-          .map((g) => `${g.title} — ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${g.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`);
-        for (const g of F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading })) F.markTold(g.id);
+        const near = F.nearby(me, { radiusM: 120, limit: 8, theme: UI?.getTheme?.() || 'surprise', heading });
+        offerFacts(near);
+        nearbyFacts = near
+          .map((g) => `${g.title} ? ${g.distM} m: ${g.fact}${g.confidence === 'legend' ? ' [legend ? tell as a story]' : ''}${g.verified === false ? ' [unverified ? medium confidence, do not stress exact dates/numbers]' : ''}`);
       }
     } catch (e) {}
     return {
@@ -837,7 +864,7 @@
         if (!F?.ready?.()) return { ok: false, error: 'Facts database still loading. Answer from the landmark stories you have, and say you are not sure of specifics.' };
         try { M.refreshPosition?.(); } catch (e) {}
         const hits = F.search(args.query || '', { nearMe: !!args.near_me, me: M.me, theme: UI?.getTheme?.() || 'surprise', limit: 5 });
-        for (const h of hits) F.markTold(h.id);
+        offerFacts(hits);
         return {
           ok: true,
           results: hits.map((h) => `${h.title}${h.distM != null ? ` (${h.distM} m away)` : ''}: ${h.fact}${h.confidence === 'legend' ? ' [legend — tell as a story]' : ''}${h.verified === false ? ' [unverified — medium confidence, do not stress exact dates/numbers]' : ''}`),

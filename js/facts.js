@@ -21,7 +21,7 @@
   const SEASONAL = [
     { tags: ['christmas'], months: [11, 0] }, // late Nov–Jan
     { tags: ['halloween'], months: [9] }, // October
-    { tags: ['regency-days'], months: [6] }, // Jane Austen Festival (July)
+    { tags: ['regency-days'], months: [8] }, // Jane Austen Festival (September)
     { tags: ['festivals'], months: [4, 5] }, // Bath Festival season (May–June)
     { tags: ['spring'], months: [2, 3, 4] },
     { tags: ['summer'], months: [5, 6, 7] },
@@ -77,6 +77,7 @@
   function nearby(me, { radiusM = 120, limit = 8, theme = 'surprise', heading = null, includeTold = false } = {}) {
     if (!nuggets || !me) return [];
     const tags = themeTags(theme);
+    const seasonal = seasonalTags();
     const ci = Math.floor(me.lat / CELL), cj = Math.floor(me.lng / CELL);
     const span = Math.max(1, Math.ceil(radiusM / 110));
     const cands = [];
@@ -95,8 +96,8 @@
             let diff = Math.abs(((brg - heading + 540) % 360) - 180);
             ahead = diff <= 60 ? 1 : 0;
           }
-          const seasonal = (g.themes || []).some((t) => seasonalTags().includes(t)) ? 30 : 0;
-          const score = themeScore(g, tags) * 100 + seasonal + (g.visible ? 20 : 0) + (g.confidence === 'high' ? 10 : g.confidence === 'medium' ? 4 : 0) + ahead * 15 - d / 20;
+          const seasonBoost = (g.themes || []).some((t) => seasonal.includes(t)) ? 30 : 0;
+          const score = themeScore(g, tags) * 100 + seasonBoost + (g.visible ? 20 : 0) + (g.confidence === 'high' ? 10 : g.confidence === 'medium' ? 4 : 0) + ahead * 15 - d / 20;
           cands.push({ g, d: Math.round(d), score });
         }
       }
@@ -136,6 +137,7 @@
     garden: ['park', 'gardens'],
     park: ['garden', 'gardens']
   };
+  const STOP = new Set(['a','an','the','and','or','of','to','in','on','at','for','with','is','are','was','were','be','been','being','am','do','does','did','have','has','had','i','me','my','we','our','you','your','he','she','it','its','they','them','their','this','that','these','those','what','which','who','whom','whose','when','where','why','how','tell','say','said','about','please','can','could','would','should','will','shall','may','might','must','not','no','yes','there','here','from','by','as','but','if','so','than','then','too','very','just','some','any','all','more','most','much','many','also','up','out','over','under','again','once','only','own','same','such','both','each','few','other','into','onto','upon','during','before','after','above','below','between','through','against','without','within','along','across','behind','beyond','near','around','off','down','back','still','even','ever','never','now','today','know','want','like','give','get','got','let','us','something','anything','everything','nothing','someone','anyone','everyone','thing','things']);
   function stem(w) {
     let s = String(w).toLowerCase();
     if (s.length > 4 && s.endsWith('ies')) s = s.slice(0, -3) + 'y';
@@ -176,7 +178,7 @@
     }
   }
   function expandQuery(query) {
-    const raw = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
+    const raw = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2 && !STOP.has(t));
     const out = new Set();
     for (const t of raw) {
       out.add(stem(t));
