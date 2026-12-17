@@ -807,34 +807,37 @@
     try {
       const code = `
         class PcmCapture extends AudioWorkletProcessor {
-          constructor() { super(); this.buf = []; this.have = 0; }
+          constructor() {
+            super();
+            this.ratio = sampleRate / 16000;
+            this.pos = 0;          // fractional read position across quanta
+            this.acc = 0;          // sum of samples in the current step
+            this.cnt = 0;          // samples in the current step
+            this.out = new Int16Array(640);
+            this.n = 0;
+            this.sum = 0;
+          }
           process(inputs) {
             const ch = inputs[0] && inputs[0][0];
             if (!ch || !ch.length) return true;
-            const ratio = sampleRate / 16000;
-            const outLen = Math.floor(ch.length / ratio);
-            const out = new Int16Array(outLen);
-            let sum = 0;
-            for (let i = 0; i < outLen; i++) {
-              const idx = Math.floor(i * ratio);
-              const v = Math.max(-1, Math.min(1, ch[idx] || 0));
-              out[i] = Math.round(v * 32767);
-              sum += v * v;
-            }
-            const rms = Math.sqrt(sum / Math.max(1, outLen));
-            this.buf.push(out.buffer); this.have += outLen;
-            // 40ms packets (640 samples at 16kHz)
-            while (this.have >= 640) {
-              let need = 640; const parts = [];
-              while (need > 0) {
-                const head = new Int16Array(this.buf[0]);
-                if (head.length <= need) { parts.push(head); need -= head.length; this.buf.shift(); }
-                else { parts.push(head.subarray(0, need)); this.buf[0] = head.subarray(need).buffer; need = 0; }
+            const r = this.ratio;
+            for (let i = 0; i < ch.length; i++) {
+              this.acc += ch[i]; this.cnt++;
+              this.pos += 1;
+              if (this.pos >= r) {
+                this.pos -= r;
+                const v = Math.max(-1, Math.min(1, this.acc / this.cnt));
+                this.acc = 0; this.cnt = 0;
+                this.out[this.n++] = Math.round(v * 32767);
+                this.sum += v * v;
+                if (this.n === 640) {
+                  const rms = Math.sqrt(this.sum / 640);
+                  const buf = this.out.buffer;
+                  this.port.postMessage({ buf, rms }, [buf]);
+                  this.out = new Int16Array(640);
+                  this.n = 0; this.sum = 0;
+                }
               }
-              const merged = new Int16Array(640); let off = 0;
-              for (const p of parts) { merged.set(p, off); off += p.length; }
-              this.have -= 640;
-              this.port.postMessage({ buf: merged.buffer, rms }, [merged.buffer]);
             }
             return true;
           }
