@@ -399,7 +399,6 @@
     if (!callActive) return;
     const en = lang() === 'en';
     const spoken = en ? `${s.n}. ${story} Ask me anything about it — just talk, you can interrupt me.` : story;
-    window.AurumUI?.pushMsg('g', spoken);
     await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has tapped to hear about ${s.n}. Begin by telling its story naturally, then invite questions.`);
   }
 
@@ -465,8 +464,6 @@
     setTimeout(async () => {
       if (!callActive) return;
       startTimer();
-      const greet = pickGreet();
-      window.AurumUI?.pushMsg('g', greet);
       await liveOnlySay('Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide to Bath, and ask what they would like to know. Do not use a stock phrase. Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
     }, 1500);
   }
@@ -613,7 +610,6 @@
     ringPreconnect = null;
     if (pc && window.AurumLive?.prebuffered) {
       // Buffered opening plays at once; mic starts now (item 2b).
-      window.AurumUI?.pushMsg('g', pc.spoken);
       const mic = await window.AurumLive.answerPrebuffered();
       if (mic && mic.ok === false) {
         failCall(mic.reason || 'mic-missing');
@@ -630,7 +626,6 @@
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
     const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : pickGreet();
-    window.AurumUI?.pushMsg('g', spoken);
     // Slow first audio: show the story card text at once (item 6). No other
     // voice — Hannah picks up from the story when she joins. Offline (or
     // still nothing after 5s) the card carries the "will join" note.
@@ -671,7 +666,6 @@
     storyFor(s).then(async (story) => {
       turnSent = true;
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
-      window.AurumUI?.pushMsg('g', spoken);
       if (await liveSay(`The visitor has arrived at ${s.n}. Tell them about it naturally: ${spoken}`)) return;
       if (!liveActive) await liveOnlySay(`Tell the visitor about ${s.n}: ${spoken}`, `The visitor has arrived at ${s.n}. Tell its story, then invite questions.`);
     });
@@ -815,7 +809,6 @@
     window.AurumVoice.stopSpeaking();
     const en = lang() === 'en';
     const spoken = en ? `${text} What would you like to know about it?` : text;
-    window.AurumUI?.pushMsg('g', spoken);
     if (await liveSay(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`)) return;
     if (!liveActive) await liveOnlySay(spoken, 'Describe the photo naturally, then ask what they would like to know.');
   }
