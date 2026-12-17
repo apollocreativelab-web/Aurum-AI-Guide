@@ -50,8 +50,6 @@
   let callStop = null;
   let callTimer = null, callStart = 0;
   let ringTO = null, ringT = null, actx = null;
-  let heard = '', partial = '', silT = null, turnSent = false, talkBusy = false;
-  let demoRun = 0;
 
   function lang() { return window.AurumStore?.lang || 'en'; }
   function tState(st) {
@@ -154,7 +152,7 @@
     clearInterval(callTimer); callTimer = setInterval(tick, 1000);
   }
 
-  function resetCall() { heard = ''; partial = ''; }
+  function resetCall() {}
   // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
   function setPillMode(mode) {
     const p = $('hannahPill');
@@ -169,7 +167,6 @@
   function showCall(ringing) { setPillMode(ringing ? 'ring' : 'call'); }
   function hideCallBars() { setPillMode('idle'); }
 
-  let speakGen = 0;
   let liveActive = false; // Gemini Live session driving this call (only voice in calls)
 
   // ---- Gemini Live (native voice) ----
@@ -359,15 +356,6 @@
     attempt();
   }
 
-  function yourTurn() {
-    if (!callActive) return;
-    heard = ''; partial = ''; turnSent = false;
-    tState('listen');
-    if (window.AurumVoice.hasSTT) window.AurumVoice.startListening();
-  }
-
-  // Calls end manually (hangup button / voice goodbye) — no silence timer,
-  // which was cutting visitors off mid-thought.
   function onLiveState(st) {
     if (!callActive) return;
     syncMissBtn();
@@ -676,7 +664,6 @@
     callStop = s;
     window.AurumVoice.stopSpeaking();
     storyFor(s).then(async (story) => {
-      turnSent = true;
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       const M = window.AurumMap;
       const near = M?.S ? `\n\nNearest landmarks now:\n${nearestLandmarks(M, 25)}` : '';
@@ -746,7 +733,6 @@
     clearTimeout(liveRetryTimer); liveRetryTimer = null;
     stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
     idlePhase = 'idle'; idleSince = 0;
-    demoRun++; clearTimeout(silT);
     stopLive();
     window.AurumVoice.stopListening();
     window.AurumVoice.stopSpeaking();
@@ -763,50 +749,7 @@
     if (wasActive && stopAtClose) afterStopCall();
   }
 
-  // ---- Hands-free turn handling (called from voice.js) ----
-  // Barge-in: any speech recognised while Aurum talks stops her instantly.
-  // The visitor's words so far are kept and sent when they pause.
-  function onBargeIn(text) {
-    if (!callActive || liveActive) return; // Live handles interruption itself
-    speakGen++; // invalidate the pending speakThen continuation
-    window.AurumVoice.stopSpeaking();
-    tState('listen');
-    turnSent = false;
-    talkBusy = false;
-    partial = text;
-    bumpSilence();
-  }
-  function onPartial(t) {
-    if (!callActive || liveActive) return;
-    // Echo filtering happens in voice.js; anything reaching here while
-    // Aurum speaks is genuine visitor speech.
-    if (window.AurumVoice.isSpeaking() && t.trim().length > 1) { onBargeIn(t); return; }
-    partial = t;
-    bumpSilence();
-  }
-  function onFinal(t) {
-    if (!callActive || liveActive) return;
-    heard = (heard + ' ' + t).trim(); partial = '';
-    bumpSilence();
-  }
-  function bumpSilence() {
-    clearTimeout(silT);
-    silT = setTimeout(endTurn, 700); // short pause = end of turn (hands-free, fast like Gemini)
-  }
-  function endTurn() {
-    clearTimeout(silT);
-    if (!callActive || turnSent || talkBusy) return;
-    const q = (heard + ' ' + partial).trim();
-    if (!q) return;
-    sendTurn(q);
-  }
-  function onMicDenied() {
-    if (!callActive) return;
-    window.AurumUI?.banner('Microphone not allowed', 'Please allow the mic in browser settings');
-  }
-
   // Voice chat ends when the visitor hangs up (button) or asks to end by voice.
-  const END_PHRASES = /^\W*(goodbye|bye|that'?s all|that is all|end (the )?(call|conversation|chat)|stop (the )?(call|conversation|chat)|hang up|i'?m done|thanks,? (that'?s all|bye)|no thanks,? (that'?s all|bye))\b/i;
   async function endConversationByVoice() {
     if (!callActive) return;
     tState('speak');
@@ -825,89 +768,6 @@
     const spoken = en ? `${text} What would you like to know about it?` : text;
     if (await liveSay(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`)) return;
     if (!liveActive) await liveOnlySay(spoken, 'Describe the photo naturally, then ask what they would like to know.');
-  }
-
-  async function sendTurn(q) {
-    if (turnSent || talkBusy) return;
-    turnSent = true; talkBusy = true; clearTimeout(silT);
-    if (END_PHRASES.test(q)) {
-      talkBusy = false;
-      endConversationByVoice();
-      return;
-    }
-    if (callStop && /^\W*(carry on|continue|next|let'?s go|move on|go on)\b/i.test(q)) {
-      talkBusy = false; continueWalk(); return;
-    }
-    demoRun++;
-    tState('think');
-    window.AurumUI?.pushMsg('u', q);
-    const replyIdx = window.AurumUI?.pushMsg('g', '…');
-    let text = '';
-    try {
-      if (!navigator.onLine) throw new Error('offline');
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25000);
-      const ctx = window.AurumUI?.freshContext ? await window.AurumUI.freshContext() : window.AurumUI?.context();
-      const r = await fetch('/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'voice', message: q, lang: lang(),
-          context: ctx,
-          history: window.AurumUI?.recentHistory(20)
-        }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (r.ok) {
-        const j = await r.json();
-        text = j.text || '';
-        if (j.guide_to && window.AurumUI?.noWalkRunning?.()) {
-          const g = await window.AurumUI.guideRequest('take me to ' + j.guide_to);
-          if (g) text = g;
-        } else if (j.set_walk) {
-          await window.AurumMap.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops, br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null }, true);
-        }
-      }
-    } catch (e) {}
-    if (!text) {
-      const g = window.AurumUI?.guideRequest ? await window.AurumUI.guideRequest(q) : null;
-      text = g || window.AurumUI?.offline(q) || 'Sorry, I missed that. Could you say it again?';
-    }
-    window.AurumUI?.setMsg(replyIdx, text);
-    talkBusy = false;
-    if (!callActive) return;
-    await liveOnlySay(text, 'Answer the visitor naturally in your own words.');
-  }
-
-  // ---- Scripted sample call (works anywhere, no mic needed) ----
-  const SCRIPT = [
-    ['v', "Hello! What's this big curved building in front of me?"],
-    ['s', "You're standing at the Royal Crescent. John Wood the Younger built these thirty houses between 1767 and 1774. Here's a fun detail: buyers paid only for the grand front, then built whatever they liked behind it, so the back is a real jumble."],
-    ['v', "How lovely. Is there somewhere nearby for a coffee?"],
-    ['s', "Yes, Brock and Bun is two minutes away, back along Brock Street towards the Circus. They do warm buns and a very good flat white. It's a sample venue in this demo."],
-    ['v', "Perfect. And what should I see after that?"],
-    ['s', "Carry on to the Circus, a perfect ring of Georgian houses. Look up at the carvings above the columns: there are hundreds of little symbols to spot. Shall I add it to your walk?"]
-  ];
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function playDemo() {
-    const run = ++demoRun;
-    window.AurumVoice.stopSpeaking(); window.AurumVoice.stopListening();
-    for (const [who, text] of SCRIPT) {
-      if (run !== demoRun) return;
-      if (who === 'v') {
-        tState('listen');
-        await wait(900);
-      } else {
-        tState('speak');
-        const sp = window.AurumVoice.speak(text, 'en');
-        await wait(text.length * 55);
-        await sp;
-        await wait(500);
-      }
-    }
-    if (run !== demoRun) return;
-    if (window.AurumVoice.hasSTT) { tState('idle'); window.AurumVoice.startListening(); }
-    else { tState('listen'); }
   }
 
   // ---- Wire up ----
@@ -930,13 +790,7 @@
   $('tMic')?.addEventListener('contextmenu', (e) => e.preventDefault());
   $('tMic')?.addEventListener('click', () => {
     if (window.AurumStore?.ptt && liveActive) return; // hold-to-talk handles it
-    if (liveActive) { window.AurumLive?.interrupt?.(); tState('listen'); return; }
-    const st = $('hannahPill')?.dataset.state;
-    if (st === 'listen') { endTurn(); return; }
-    if (st === 'speak') { window.AurumVoice.stopSpeaking(); yourTurn(); return; }
-    if (st === 'think') return;
-    if (!window.AurumVoice.hasSTT) { window.AurumUI?.banner('Voice input not supported', 'This browser does not support speech recognition'); return; }
-    yourTurn();
+    if (liveActive) { window.AurumLive?.interrupt?.(); tState('listen'); }
   });
   $('tEnd')?.addEventListener('click', () => closeTalk('hangup'));
   $('tMiss')?.addEventListener('click', () => {
@@ -960,8 +814,8 @@
   });
 
   window.AurumCall = {
-    startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice, playDemo,
-    onPartial, onFinal, onBargeIn, onMicDenied, onSignalDrop, refreshCallIcon, signalBack,
+    startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
+    onSignalDrop, refreshCallIcon, signalBack,
     isActive: () => callActive,
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }

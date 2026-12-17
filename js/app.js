@@ -110,7 +110,6 @@ window.AurumVersion = '152';
       modalReturn = null;
     }
     if (id === 'story') {
-      window.AurumVoice?.stopSpeaking();
       // Closing a story card after an arrival resumes the walk (item 1).
       const M2 = window.AurumMap;
       if (M2?.trail && M2.walk.leg > 0 && M2.walk.leg < M2.trail.stops.length && !M2.walk.run && !M2.demo) {
@@ -1192,7 +1191,6 @@ window.AurumVersion = '152';
     if (level === 'off') return;
     if (!M.trail || !M.walk?.run) return; // only during an active walk
     if (window.AurumCall?.isActive?.() && window.AurumLive?.state === 'speak') return; // never while Hannah speaks
-    if (window.AurumVoice?.isSpeaking?.()) return; // never over a story
     const gap = level === 'chatty' ? 90000 : 210000; // ~90 s / ~3.5 min
     const now = Date.now();
     if (now - lastAsideAt < gap) return;
