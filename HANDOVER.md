@@ -1,21 +1,24 @@
 # Handover — Hannah (Bath guide PWA)
 
-## Session 06 — End-of-walk card + practical help (17 Dec) (PLAN)
-Two new features, built one at a time, one commit per step, `node scripts/bump.mjs` each step.
+## Session 06 — End-of-walk card + practical help (17 Dec) (DONE in code, v155–v156; device tests pending)
+Two new features, built one at a time, one commit per step, `node scripts/bump.mjs` each step. `node --check` passed on every changed JS file; `npm run check-text` clean; `TOOLS` in `js/live.js` and `LIVE_TOOLS` in `api/live-token.js` verified identical (whitespace-normalised compare).
 
-### Item 1 — End-of-walk card
-- Track `walk.startedAt` (set when a walk first runs, persisted in `aurum-walk`); summary helper `AurumMap.walkSummary()` → `{title, visited, skipped, distanceM, minutes, fact}` (distance = sum of completed legs; time = now − startedAt, fake clock aware; fact = `AurumFacts.favouriteFor(visitedIds)` preferring told/high-confidence/theme, fallback to first visited stop's story).
-- New modal `#walkEnd` in index.html: walk name, stops visited, distance, time, canvas-drawn map thumbnail (route polyline + numbered stops, works offline), "Hannah's favourite fact from your walk", buttons: Share (Web Share API with PNG file, fallback download/copy), Rate the walk (1–5 stars + optional comment → telemetry `walk_rated`, comment GDPR-SENSITIVE), Plan another walk (opens menu).
-- Shown once per trail when the last stop is done: closing the last stop's story card, "Finish walk", `walk_control skip_next` reaching the end, or a call ending after the last stop. Reset on new trail / restart.
-- Hannah's goodbye: when the last stop is reached in a call (`arrivalInCall` / `answerCall`), the prompt asks her to tell the story then say a short goodbye with the same content (walk name, stops visited, distance, time, favourite fact) and call `end_call`.
-- Telemetry milestones `walk-complete`, `walk-shared`, `walk-rated`.
+### Item 1 — End-of-walk card (d5dc14e, v155)
+- `walk.startedAt` set when a walk first runs (toggleWalk/continueWalk/arriveAt), persisted in `aurum-walk`, restored by `restoreWalk`, cleared on `stopWalk`/restart. `AurumMap.walkSummary()` → `{title, visited, skipped, total, distanceM, minutes, fact, venue}` (distance = sum of completed legs; time = now − startedAt, fake clock aware; fact = `AurumFacts.favouriteFor(visitedIds, {theme})` preferring told → theme → high confidence, fallback to first visited stop's story). `AurumMap.walkThumb(w, h)` draws the route polyline + numbered stops on a canvas (works offline).
+- New modal `#walkEnd` in index.html + `.we-thumb`/`.stars` CSS: walk name, stops visited (+ skipped), distance, time, map thumbnail, "Hannah's favourite fact from your walk", buttons: Share (Web Share API with PNG file when `canShare({files})`, else text share, else download PNG + copy text), Rate the walk (1–5 stars + optional comment → telemetry `walk_rated`, comment GDPR-SENSITIVE), Plan another walk (opens menu).
+- Shown once per trail (`endShownFor` key = title|stops|startedAt) when the last stop is done: closing the last stop's story card, "Finish walk" (`sGo`), `walk_control skip_next` reaching the end, `continueWalk()` in call.js, or a call ending after the last stop (`closeTalk`). Telemetry milestones `walk-complete`, `walk-shared` (via image/text/download).
+- Hannah's goodbye: `endOfWalkNote()` in call.js appended to `arrivalInCall` and `answerCall` prompts when the stop is the last one — she tells the story, says a short goodbye with walk name, stops visited, distance, time, favourite fact, then calls `end_call`.
 
-### Item 2 — Practical help: toilets, cafés, benches, the way back
-- `scripts/amenities/fetch.mjs`: Overpass API (mirror fallback) for the Bath centre bbox → `data/amenities.json` (`{generated, bbox, source, items:[{id,kind,lat,lng,n?,wheelchair?,opening?,fee?}]}`); kinds `toilets`, `drinking_water`, `benches`, `pharmacy`, `taxi`, `step_free_entrance`. Refresh by re-running the script.
-- `js/amenities.js` (`window.AurumAmenities`): lazy load, `nearby(me, kind, limit)` with distance + compass direction; precached by SW.
-- Live tool `find_nearby(kind)` in `js/live.js` TOOLS + mirrored in `api/live-token.js` LIVE_TOOLS; prompt line PRACTICAL HELP; returns nearest 3 with distance/direction/wheelchair/hours note.
-- Station target for `guideTo`: synthetic `Bath Spa station` entry in `map.js` `byId` (not in the 93 POIs), matched by `findPlaceByName` (live) and `findPlace` (offline) so "Take me back to the station" routes there.
-- Offline chat (`offline()` in app.js): toilets, drinking water, benches, pharmacy, taxi rank, cafés (venues), and the way back to the station answered from `AurumAmenities` / venues / `guideRequest`.
+### Item 2 — Practical help: toilets, cafés, benches, the way back (b148dd1, v156)
+- `scripts/amenities/fetch.mjs`: Overpass API (kumi.systems → overpass-api.de → private.coffee fallback) for Bath centre bbox `51.3740,-2.3780,51.3920,-2.3420` → `data/amenities.json` (`{generated, bbox, source, counts, items:[{id,kind,lat,lng,n?,wheelchair?,opening?,fee?,access?,entrance?}]}`); kinds `toilets` (19), `drinking_water` (5), `benches` (551), `pharmacy` (10), `taxi` (6), `step_free_entrance` (8). Refresh: `node scripts/amenities/fetch.mjs`. Data © OpenStreetMap contributors (ODbL).
+- `js/amenities.js` (`window.AurumAmenities`): lazy load, `nearby(me, kind, limit)` with distance + compass direction, `describe(x)`, `label(kind)`, `normKind` (aliases: loo/wc/restroom, fountain/tap, bench/seat, chemist, cab, accessible/entrance). Loaded in index.html after venues.js, precached by SW (`/js/amenities.js?v=`, `/data/amenities.json`), loaded at start-up in app.js.
+- Live tool `find_nearby(kind)` in `js/live.js` TOOLS + mirrored in `api/live-token.js` LIVE_TOOLS; prompt line PRACTICAL HELP in `liveSystemInstruction`; returns nearest 3 with distance/direction/wheelchair/hours note ("check before you go").
+- Station target for `guideTo`: synthetic `byId.bathspa` entry in `map.js` (Bath Spa station at START, not one of the 93 POIs), matched by `findPlaceByName` (live) and `findPlace` (offline) when the query mentions station/train/railway, so "Take me back to the station" routes there.
+- Offline chat (`offlinePractical()` in app.js, called from `offline()`): toilets, drinking water, benches, pharmacy, taxi rank, step-free entrances from `AurumAmenities`; cafés from `AurumVenues`; the way back to the station with distance + minutes.
+
+### Tests (session 06) — status
+- **Not yet run on a device/browser:** finish a walk (demo `?demo=1` or manual arrivals) → end card appears once with thumbnail, stats and fact; Share on iOS/Android (image) and desktop fallback; Rate → `walk_rated` in Settings log; Plan another walk opens menu; last stop in a call → Hannah says goodbye and hangs up; "where's the nearest toilet?" in a call → `find_nearby`; offline chat "nearest bench / pharmacy / café / take me back to the station"; "Take me back to the station" in a call → `guide_to_place` routes to Bath Spa station.
+- **Passed in code review:** `node --check` on all changed JS; `check-text` clean; TOOLS mirror identical; amenities.json has 599 items.
 
 ## Session 05 — Hannah slows down in long calls (17 Dec) (DONE in code, v154; device tests pending)
 Brief: `Hannah slows down in long calls 17 Dec.txt`. One commit per item; `node --check` passed on every changed JS file; `TOOLS` in `js/live.js` and `LIVE_TOOLS` in `api/live-token.js` verified identical (whitespace-normalised compare); `npm run check-text` clean.
