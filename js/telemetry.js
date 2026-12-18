@@ -157,6 +157,7 @@
     const c = navigator.connection;
     return {
       online: navigator.onLine,
+      type: c?.type || null,
       effectiveType: c?.effectiveType || null,
       downlink: c?.downlink ?? null,
       rtt: c?.rtt ?? null

@@ -160,6 +160,14 @@ const LIVE_TOOLS = [{
   ]
 }];
 
+// Short non-reversible hash of the locked setup (17 Dec night item 4g): the
+// client logs it at connect so the logs show the same setup reached the session.
+function shortHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
   const key = process.env.GEMINI_API_KEY;
@@ -191,7 +199,7 @@ export default async function handler(req, res) {
       tools: LIVE_TOOLS,
       realtimeInputConfig: {
         automaticActivityDetection: {
-          silenceDurationMs: 1500,
+          silenceDurationMs: 1000,
           prefixPaddingMs: 300,
           startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
           endOfSpeechSensitivity: 'END_SENSITIVITY_LOW'
@@ -202,6 +210,8 @@ export default async function handler(req, res) {
       contextWindowCompression: { slidingWindow: {}, triggerTokens: '65536' }
     }
   };
+  const setupHash = shortHash(JSON.stringify(body.bidiGenerateContentSetup));
+  console.log('[live-token] mint', JSON.stringify({ lang, languageCode, model: LIVE_MODEL, voice: LIVE_VOICE, tools: LIVE_TOOLS[0].functionDeclarations.length, setupHash }));
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
       method: 'POST',
@@ -213,7 +223,7 @@ export default async function handler(req, res) {
       console.log('[live-token] failed', r.status, JSON.stringify(j).slice(0, 500));
       return sendJson(res, 502, { error: r.status === 429 || r.status === 503 ? 'busy' : 'failed' });
     }
-    return sendJson(res, 200, { token: j.name, model: LIVE_MODEL, languageCode });
+    return sendJson(res, 200, { token: j.name, model: LIVE_MODEL, languageCode, setupHash });
   } catch (e) {
     console.log('[live-token] error:', e.message);
     return sendJson(res, 502, { error: 'failed' });

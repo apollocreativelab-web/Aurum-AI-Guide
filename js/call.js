@@ -152,7 +152,12 @@
     clearInterval(callTimer); callTimer = setInterval(tick, 1000);
   }
 
-  function resetCall() {}
+  function resetCall() { liveRetryTries = 0; }
+  // Clear the retry loop as soon as any session connects (17 Dec night item 1c).
+  window.addEventListener('aurum-live-connected', () => {
+    clearTimeout(liveRetryTimer); liveRetryTimer = null;
+    liveRetryTries = 0;
+  });
   // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
   function setPillMode(mode) {
     const p = $('hannahPill');
@@ -240,6 +245,18 @@
     }
   }
 
+  // Dictation/speech helpers (17 Dec night item 3): the old TTS path was
+  // removed in v152, so these may be missing — never let that throw.
+  function stopDictation() {
+    try { if (typeof window.AurumVoice?.stopListening === 'function') window.AurumVoice.stopListening(); } catch (e) {}
+  }
+  function stopSpeech() {
+    try { if (typeof window.AurumVoice?.stopSpeaking === 'function') window.AurumVoice.stopSpeaking(); } catch (e) {}
+  }
+  function logErr(where, e) {
+    try { window.AurumTelemetry?.log('error', { message: where + ': ' + String(e && e.message || e).slice(0, 240), stack: String(e && e.stack || '').slice(0, 800) }); } catch (e2) {}
+  }
+
   async function startLive(extra) {
     if (!window.AurumLive?.available) return { ok: false, reason: 'mic-missing' };
     try {
@@ -252,13 +269,14 @@
       if (r && r.ok) {
         liveActive = true;
         syncMissBtn();
-        window.AurumVoice.stopListening(); // Live owns the mic now
+        stopDictation(); // Live owns the mic now
         return { ok: true, reason: 'ok' };
       }
       liveActive = false;
       return { ok: false, reason: (r && r.reason) || 'network' };
     } catch (e) {
       liveActive = false;
+      logErr('startLive', e);
       return { ok: false, reason: 'network' };
     }
   }
@@ -289,68 +307,115 @@
   // the Live voice. If Live cannot connect, play a soft chime (no speech),
   // show a friendly banner, and retry with backoff (2, 4, 8, 16, 30 s; max 6).
   let liveRetryTimer = null;
+  let liveRetryTries = 0;
   function chime() { tone(0.25, 0.15, 2, 660, 880, 0.06); }
   const RETRY_DELAYS = [2000, 4000, 8000, 16000, 30000];
   const RETRY_MAX = 6;
   function failCall(reason, extra) {
     clearTimeout(liveRetryTimer); liveRetryTimer = null;
+    // Never fail a call that is connected and has heard from the server in
+    // the last 15 s (17 Dec night item 1d): the session is working.
+    const L = window.AurumLive;
+    if (reason !== 'mic-denied' && reason !== 'mic-missing' && reason !== 'quota' && L?.connected && (L.msSinceServer ?? Infinity) < 15000) {
+      try { window.AurumTelemetry?.log('milestone', { name: 'call-fail-suppressed', reason, msSinceServer: L.msSinceServer }); } catch (e) {}
+      return;
+    }
     try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason }); } catch (e) {}
-    if (reason === 'mic-denied' || reason === 'mic-missing') {
-      window.AurumUI?.banner('Hannah needs your microphone', 'Tap the lock icon in the address bar, allow the microphone, then tap Call again.', {
-        ms: 12000,
-        buttons: [
-          { label: 'Type instead', onClick: () => { closeTalk(); window.AurumUI?.openChat?.(); } },
-          { label: 'Try again', onClick: () => { closeTalk(); startCall(); } }
-        ]
+    try {
+      if (reason === 'mic-denied' || reason === 'mic-missing') {
+        window.AurumUI?.banner('Hannah needs your microphone', 'Tap the lock icon in the address bar, allow the microphone, then tap Call again.', {
+          ms: 12000,
+          buttons: [
+            { label: 'Type instead', onClick: () => { closeTalk(); window.AurumUI?.openChat?.(); } },
+            { label: 'Try again', onClick: () => { closeTalk(); startCall(); } }
+          ]
+        });
+        return;
+      }
+      if (reason === 'quota') {
+        window.AurumUI?.banner('Hannah is very busy right now', 'Try again in a minute.', { ms: 8000 });
+        return;
+      }
+      window.AurumUI?.banner('Couldn\'t reach Hannah', 'Tap to try again', { ms: 8000, onTap: () => { closeTalk(); startCall(); } });
+    } catch (e) { logErr('failCall', e); }
+    finally { closeTalk(); }
+  }
+  // A session is open or opening: send the text once into it and stop. No
+  // retry, no banner (17 Dec night item 1b).
+  function sessionOpen() {
+    const L = window.AurumLive;
+    return !!(L && (L.connected || L.connecting));
+  }
+  function sendIntoSession(text) {
+    const L = window.AurumLive;
+    if (!L) return false;
+    // sendClientContent holds the text until setupComplete when still connecting.
+    return L.sendClientContent(text);
+  }
+  // Every retry is logged (17 Dec night item 1e) so a background loop is
+  // visible in the diagnostics.
+  function logRetry(tryNo, delayMs) {
+    try {
+      const L = window.AurumLive;
+      const err = L?.lastError || null;
+      window.AurumTelemetry?.log('call-retry', {
+        try: tryNo,
+        delayMs,
+        error: err ? { message: err.message || '', code: err.code ?? null } : null,
+        connected: !!L?.connected,
+        msSinceServer: L?.msSinceServer ?? null
       });
-      closeTalk();
-      return;
-    }
-    if (reason === 'quota') {
-      window.AurumUI?.banner('Hannah is very busy right now', 'Try again in a minute.', { ms: 8000 });
-      closeTalk();
-      return;
-    }
-    window.AurumUI?.banner('Couldn\'t reach Hannah', 'Tap to try again', { ms: 8000, onTap: () => { closeTalk(); startCall(); } });
-    closeTalk();
+    } catch (e) {}
   }
   async function liveOnlySay(text, extra) {
     if (!callActive) return;
+    clearTimeout(liveRetryTimer); liveRetryTimer = null;
+    liveRetryTries = 0;
     const first = await startLive(extra);
     if (first.ok) {
-      window.AurumLive.sendClientContent(text);
+      sendIntoSession(text);
       return;
     }
     if (first.reason === 'mic-denied' || first.reason === 'mic-missing' || first.reason === 'quota') {
       failCall(first.reason, extra);
       return;
     }
+    // A session that is connected or connecting is not a failure: send once.
+    if (sessionOpen()) {
+      sendIntoSession(text);
+      return;
+    }
     chime();
-    window.AurumUI?.banner('Your guide will be with you in a moment', 'Connecting…');
-    let tries = 1;
-    clearTimeout(liveRetryTimer);
+    window.AurumUI?.banner('Your guide will be with you in a moment', 'Connecting…', { id: 'call-connecting', trigger: 'liveOnlySay' });
+    liveRetryTries = 1;
     const attempt = async () => {
       if (!callActive) return;
-      if (tries >= RETRY_MAX) {
+      if (liveRetryTries >= RETRY_MAX) {
         wasWeak = true;
-        milestone('call-retry-gave-up', { tries });
+        milestone('call-retry-gave-up', { tries: liveRetryTries });
         failCall('network', extra);
         return;
       }
-      const delay = RETRY_DELAYS[Math.min(tries - 1, RETRY_DELAYS.length - 1)];
+      const delay = RETRY_DELAYS[Math.min(liveRetryTries - 1, RETRY_DELAYS.length - 1)];
+      logRetry(liveRetryTries, delay);
       liveRetryTimer = setTimeout(async () => {
+        liveRetryTimer = null;
         if (!callActive) return;
-        tries++;
+        liveRetryTries++;
         const r = await startLive(extra);
         if (r.ok) {
-          window.AurumLive.sendClientContent(text);
+          sendIntoSession(text);
           return;
         }
         if (r.reason === 'mic-denied' || r.reason === 'mic-missing' || r.reason === 'quota') {
           failCall(r.reason, extra);
           return;
         }
-        window.AurumUI?.banner('Weak signal — still trying…', `Try ${tries} of ${RETRY_MAX}`, { ms: 6000 });
+        if (sessionOpen()) {
+          sendIntoSession(text);
+          return;
+        }
+        window.AurumUI?.banner('Weak signal — still trying…', `Try ${liveRetryTries} of ${RETRY_MAX}`, { ms: 6000, id: 'call-retrying', trigger: 'liveOnlySay', values: { try: liveRetryTries, max: RETRY_MAX } });
         attempt();
       }, delay);
     };
@@ -618,7 +683,7 @@
       }
       liveActive = true;
       syncMissBtn();
-      window.AurumVoice.stopListening();
+      stopDictation();
       logCallDiag('ring-answer');
       return;
     }
@@ -677,7 +742,7 @@
 
   function arrivalInCall(s) {
     callStop = s;
-    window.AurumVoice.stopSpeaking();
+    stopSpeech();
     storyFor(s).then(async (story) => {
       const spoken = ((lang() === 'en') ? `${s.n}. ` : '') + story;
       const M = window.AurumMap;
@@ -744,28 +809,38 @@
   function closeTalk(reason) {
     const wasActive = callActive;
     const stopAtClose = callStop;
-    callActive = false; callStop = null; intake = null;
-    ringPreconnect = null;
-    fragmentCount = 0; pttSuggested = false;
-    clearTimeout(liveRetryTimer); liveRetryTimer = null;
-    stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
-    idlePhase = 'idle'; idleSince = 0;
-    stopLive();
-    window.AurumVoice.stopListening();
-    window.AurumVoice.stopSpeaking();
-    hideCallBars();
-    tState('idle');
-    syncMissBtn();
-    if (wasActive && (reason === 'idle' || reason === 'cap')) {
-      try { window.AurumTelemetry?.log('milestone', { name: 'call-ended', reason }); } catch (e) {}
-      window.AurumUI?.banner?.('Hannah hung up', 'Tap to call her back', { ms: 8000, onTap: () => startCall() });
-    }
-    // Hanging up must not stall the walk (item 1).
-    const M = window.AurumMap;
-    if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
-    if (wasActive && stopAtClose) {
-      if (M?.trail && M.walk.leg >= M.trail.stops.length) setTimeout(() => window.AurumUI?.showEndCard?.(), 600);
-      else afterStopCall();
+    // Cleanup must always finish (17 Dec night item 3): even if one step
+    // throws, the call UI returns to idle, the mic is released and a new
+    // call can start.
+    try {
+      callActive = false; callStop = null; intake = null;
+      ringPreconnect = null;
+      fragmentCount = 0; pttSuggested = false;
+      clearTimeout(liveRetryTimer); liveRetryTimer = null;
+      liveRetryTries = 0;
+      stopRing(); clearTimeout(ringTO); clearInterval(callTimer);
+      idlePhase = 'idle'; idleSince = 0;
+      stopLive();
+      stopDictation();
+      stopSpeech();
+    } catch (e) { logErr('closeTalk', e); }
+    finally {
+      try { hideCallBars(); } catch (e) {}
+      try { tState('idle'); } catch (e) {}
+      try { syncMissBtn(); } catch (e) {}
+      if (wasActive && (reason === 'idle' || reason === 'cap')) {
+        try { window.AurumTelemetry?.log('milestone', { name: 'call-ended', reason }); } catch (e) {}
+        window.AurumUI?.banner?.('Hannah hung up', 'Tap to call her back', { ms: 8000, onTap: () => startCall() });
+      }
+      // Hanging up must not stall the walk (item 1).
+      try {
+        const M = window.AurumMap;
+        if (M?.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
+        if (wasActive && stopAtClose) {
+          if (M?.trail && M.walk.leg >= M.trail.stops.length) setTimeout(() => window.AurumUI?.showEndCard?.(), 600);
+          else afterStopCall();
+        }
+      } catch (e) { logErr('closeTalk-after', e); }
     }
   }
 
@@ -783,7 +858,7 @@
   // Photo taken mid-call: Aurum describes it aloud and asks what you'd like to know.
   async function speakPhotoResult(text) {
     if (!callActive) return;
-    window.AurumVoice.stopSpeaking();
+    stopSpeech();
     const en = lang() === 'en';
     const spoken = en ? `${text} What would you like to know about it?` : text;
     if (await liveSay(`Here is what the photo shows. Tell the visitor naturally, then ask what they would like to know: ${spoken}`)) return;

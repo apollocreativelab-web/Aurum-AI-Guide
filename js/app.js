@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '156';
+window.AurumVersion = '157';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -141,7 +141,16 @@ window.AurumVersion = '156';
   // ---- Banner / status ----
   let bt;
   let banAction = null;
+  function noticeId(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'notice';
+  }
+  function logNotice(id, text, trigger, values) {
+    try {
+      window.AurumTelemetry?.log('notice', { id: id || noticeId(text), text: String(text || '').slice(0, 160), trigger: trigger || 'banner', values: values || null });
+    } catch (e) {}
+  }
   function banner(a, b, opts) {
+    logNotice(opts?.id, a, opts?.trigger || 'banner', { sub: b || '', ms: opts?.ms || null, buttons: opts?.buttons ? opts.buttons.map((x) => x.label) : null });
     $('banT').textContent = a; $('banS').textContent = b;
     const bb = $('banBtns');
     banAction = opts?.onTap || null;
@@ -1304,7 +1313,7 @@ window.AurumVersion = '156';
 
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
-    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, showEndCard,
+    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },

@@ -55,10 +55,22 @@
     setTimeout(() => { btnEl && btnEl.classList.remove('on'); }, 20000);
   }
 
+  // Live calls own the mic; these remain for callers that stop dictation or
+  // speech when a call starts or ends (the old TTS path is gone).
+  function stopListening() {
+    if (!recog) return;
+    try { recog.stop(); } catch (e) {}
+    if (dictBtn) dictBtn.classList.remove('on');
+    dictBtn = null; dictTarget = null;
+  }
+  function stopSpeaking() {}
+
   if (SR) document.body.classList.add('has-dict');
 
   window.AurumVoice = {
     setLang,
-    dictateTo
+    dictateTo,
+    stopListening,
+    stopSpeaking
   };
 })();

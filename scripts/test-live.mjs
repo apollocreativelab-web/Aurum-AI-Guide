@@ -1,0 +1,336 @@
+// Automated tests for the v156 regression fixes (17 Dec night brief).
+// Run: npm test  (node --test scripts/test-live.mjs)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const realSetImmediate = setImmediate;
+
+function makeFakeSdk(state) {
+  return class FakeGoogleGenAI {
+    constructor() {
+      this.live = {
+        connect: async (cfg) => {
+          state.connectCfg = cfg;
+          const s = {
+            conn: { bufferedAmount: 0 },
+            sendRealtimeInput: (o) => { state.sent.push({ kind: 'realtime', o }); },
+            sendClientContent: (o) => { state.sent.push({ kind: 'client', o }); },
+            sendToolResponse: (o) => { state.sent.push({ kind: 'tool', o }); },
+            close: () => { state.closed++; }
+          };
+          state.session = s;
+          cfg.callbacks.onopen();
+          return s;
+        }
+      };
+    }
+  };
+}
+
+function makeSandbox(opts = {}) {
+  let now = 1_700_000_000_000;
+  const t0 = now;
+  let nextId = 1;
+  const timers = new Map();
+  const errors = [];
+  const events = [];
+  const banners = [];
+  const sent = [];
+  const audioNodes = [];
+  const elements = new Map();
+  const winHandlers = new Map();
+  const state = { closed: 0, connectCfg: null, session: null, sent, events, banners, errors, audioNodes, elements };
+
+  function fakeEl(id) {
+    if (!elements.has(id)) elements.set(id, {
+      id, dataset: {}, style: {}, hidden: false, textContent: '', innerHTML: '', value: '',
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      addEventListener() {}, removeEventListener() {}, setAttribute() {}, getAttribute() { return null; },
+      querySelector() { return null; }, appendChild() {}, remove() {}, focus() {}, blur() {}, closest() { return null; },
+      setPointerCapture() {}
+    });
+    return elements.get(id);
+  }
+
+  const track = {
+    label: 'fake mic', muted: false, enabled: true,
+    getSettings: () => ({ sampleRate: 48000, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: 'd' }),
+    addEventListener() {}, removeEventListener() {}, stop() {}
+  };
+  const micStream = { getTracks: () => [track], getAudioTracks: () => [track] };
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'running'; this.sampleRate = 48000; this.destination = {};
+      this.audioWorklet = { addModule: async () => {} }; this._sources = [];
+    }
+    get currentTime() { return (now - t0) / 1000; }
+    resume() { return Promise.resolve(); }
+    createGain() { return { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {} }; }
+    createBuffer(ch, len, rate) { return { duration: len / rate, length: len, sampleRate: rate, copyToChannel() {} }; }
+    createBufferSource() {
+      const s = { buffer: null, connect() {}, start() { s.started = true; }, stop() { s.stopped = true; }, onended: null };
+      this._sources.push(s);
+      return s;
+    }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createMediaStreamDestination() { return { stream: {} }; }
+  }
+  class FakeAudioWorkletNode {
+    constructor(ctx, name) { this.ctx = ctx; this.name = name; this.port = { onmessage: null }; audioNodes.push(this); }
+    connect() {} disconnect() {}
+  }
+  class FakeCustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } }
+
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} },
+    URLSearchParams, CustomEvent: FakeCustomEvent, AbortController, atob, btoa,
+    Blob: class Blob { constructor(parts, o) { this.parts = parts; this.type = o?.type; } },
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ token: 'tok', model: 'gemini-4-live', languageCode: 'en-GB', setupHash: 'abc12345' }) }),
+    location: { search: opts.search || '' },
+    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    navigator: {
+      onLine: true, userAgent: 'test-agent',
+      mediaDevices: { getUserMedia: async () => micStream, enumerateDevices: async () => [], addEventListener() {}, removeEventListener() {} },
+      connection: { type: 'wifi', effectiveType: '4g', downlink: 10, rtt: 50, addEventListener() {} }
+    },
+    document: {
+      visibilityState: 'visible',
+      addEventListener() {},
+      getElementById: (id) => fakeEl(id),
+      createElement: () => fakeEl('created'),
+      body: { appendChild() {}, classList: { add() {}, remove() {} } }
+    },
+    AudioContext: FakeAudioContext,
+    AudioWorkletNode: FakeAudioWorkletNode,
+    setTimeout: (fn, ms = 0, ...args) => { const id = nextId++; timers.set(id, { id, fn, args, at: now + Math.max(0, ms), interval: null }); return id; },
+    clearTimeout: (id) => { timers.delete(id); },
+    setInterval: (fn, ms = 0, ...args) => { const id = nextId++; const iv = Math.max(1, ms); timers.set(id, { id, fn, args, at: now + iv, interval: iv }); return id; },
+    clearInterval: (id) => { timers.delete(id); },
+    __now: () => now
+  };
+  sandbox.window = sandbox;
+  sandbox.window.addEventListener = (type, fn) => { if (!winHandlers.has(type)) winHandlers.set(type, []); winHandlers.get(type).push(fn); };
+  sandbox.window.removeEventListener = () => {};
+  sandbox.window.dispatchEvent = (ev) => { for (const fn of (winHandlers.get(ev.type) || [])) { try { fn(ev); } catch (e) { errors.push(e); } } return true; };
+  sandbox.window.AudioContext = FakeAudioContext;
+  sandbox.window.AudioWorkletNode = FakeAudioWorkletNode;
+  sandbox.window.AurumStore = { lang: 'en', ...(opts.store || {}) };
+  sandbox.window.AurumTelemetry = { log: (type, fields = {}, sensitive = null) => { events.push({ type, ...fields, ...(sensitive ? { sensitive } : {}) }); } };
+  sandbox.window.AurumUI = {
+    banner: (a, b, o) => { banners.push({ a, b, o }); events.push({ type: 'notice', id: o?.id || a, text: a, trigger: o?.trigger || 'banner' }); },
+    logNotice: (id, text, trigger, values) => { events.push({ type: 'notice', id, text, trigger, values }); },
+    ...(opts.ui || {})
+  };
+  sandbox.window.AurumMap = { byId: {}, trail: null, walk: { leg: 0 }, ...(opts.map || {}) };
+  sandbox.window.AURUM_DATA = {};
+  sandbox.window.AurumVoice = opts.voice;
+  sandbox.window.AurumLive = opts.live;
+  sandbox.window.GoogleGenAI = opts.sdk || makeFakeSdk(state);
+  sandbox.window.Modality = { AUDIO: 'AUDIO' };
+
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext('Date.now = () => __now();', ctx);
+  if (opts.loadLive !== false) vm.runInContext(fs.readFileSync(path.join(root, 'js/live.js'), 'utf8'), ctx, { filename: 'js/live.js' });
+  if (opts.loadCall) vm.runInContext(fs.readFileSync(path.join(root, 'js/call.js'), 'utf8'), ctx, { filename: 'js/call.js' });
+
+  async function flush(rounds = 6) { for (let i = 0; i < rounds; i++) await new Promise((r) => realSetImmediate(r)); }
+  async function advance(ms) {
+    const target = now + ms;
+    for (;;) {
+      let next = null;
+      for (const t of timers.values()) {
+        if (t.at <= target && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t;
+      }
+      if (!next) break;
+      now = next.at;
+      if (next.interval != null) next.at = now + next.interval; else timers.delete(next.id);
+      try { next.fn(...next.args); } catch (e) { errors.push(e); }
+      await flush(2);
+    }
+    now = target;
+    await flush(2);
+  }
+  return { ctx, sandbox, state, events, banners, sent, audioNodes, elements, errors, advance, flush, timers, get now() { return now; } };
+}
+
+test('liveOnlySay with a session already connected sends once, no retries or banners', async () => {
+  for (const mode of [{ connected: true, connecting: false }, { connected: false, connecting: true }]) {
+    const sentTexts = [];
+    const live = {
+      available: true, ...mode, traceOn: false, msSinceServer: 100,
+      start: async () => ({ ok: false, reason: 'network' }), // the v156 bug: start reports failure while the session is open
+      sendClientContent: (t) => { sentTexts.push(t); return true; },
+      stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+    };
+    const sb = makeSandbox({ loadLive: false, loadCall: true, live });
+    await sb.sandbox.AurumCall.talkAbout({ n: 'Test Place', s: 'A story.' });
+    await sb.advance(60000);
+    assert.equal(sentTexts.length, 1);
+    assert.equal(sb.banners.length, 0);
+    assert.equal(sb.events.filter((e) => e.type === 'call-retry').length, 0);
+    assert.equal(sb.errors.length, 0);
+  }
+});
+
+test('startLive failure with no session open retries 2, 4, 8 s with banners; success clears the loop', async () => {
+  let calls = 0;
+  const sentTexts = [];
+  const live = {
+    available: true, connected: false, connecting: false, traceOn: false, msSinceServer: null,
+    lastError: { message: 'ws failed', code: 1006 },
+    start: async () => { calls++; return calls < 3 ? { ok: false, reason: 'network' } : { ok: true, reason: 'ok' }; },
+    sendClientContent: (t) => { sentTexts.push(t); return true; },
+    stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live });
+  await sb.sandbox.AurumCall.talkAbout({ n: 'Test Place', s: 'A story.' });
+  await sb.flush();
+  assert.equal(calls, 1);
+  assert.equal(sb.banners.length, 1);
+  assert.match(sb.banners[0].a, /with you in a moment/);
+  await sb.advance(1999);
+  assert.equal(calls, 1);
+  await sb.advance(1);
+  assert.equal(calls, 2);
+  assert.equal(sb.banners.length, 2);
+  assert.match(sb.banners[1].b, /Try 2 of 6/);
+  await sb.advance(3999);
+  assert.equal(calls, 2);
+  await sb.advance(1);
+  assert.equal(calls, 3);
+  assert.equal(sentTexts.length, 1);
+  const retries = sb.events.filter((e) => e.type === 'call-retry');
+  assert.deepEqual(retries.map((r) => r.try), [1, 2]);
+  assert.deepEqual(retries.map((r) => r.delayMs), [2000, 4000]);
+  assert.equal(retries[0].connected, false);
+  assert.equal(retries[0].error.message, 'ws failed');
+  assert.equal(retries[0].error.code, 1006);
+  await sb.advance(120000);
+  assert.equal(calls, 3);
+  assert.equal(sb.banners.length, 2);
+  assert.equal(sb.errors.length, 0);
+});
+
+test('local mic loudness during playback never sets discardReply; server interrupted flushes the queue', async () => {
+  const sb = makeSandbox({ loadLive: true, loadCall: false });
+  const L = sb.sandbox.AurumLive;
+  const r = await L.start('You are Hannah.', {});
+  assert.equal(r.ok, true);
+  const cb = sb.state.connectCfg.callbacks;
+  cb.onmessage({ setupComplete: {} });
+  await sb.flush();
+  const node = sb.audioNodes[0];
+  assert.ok(node && node.port.onmessage);
+  // visitor speaks, then the gate closes -> audioStreamEnd sets the turn start
+  for (let i = 0; i < 5; i++) node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0.2 } });
+  await sb.advance(1000);
+  node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0 } });
+  await sb.flush();
+  // 12 chunks of 40 ms audio -> pre-roll flushes, playback starts
+  const chunk = Buffer.alloc(1920).toString('base64');
+  for (let i = 0; i < 12; i++) cb.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: chunk } }] } } });
+  await sb.flush();
+  assert.equal(L.state, 'speak');
+  const ctx = node.ctx;
+  // loud local mic while Hannah speaks (her own voice leaking back)
+  for (let i = 0; i < 5; i++) node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0.5 } });
+  await sb.flush();
+  // playback continues: another chunk is scheduled, not dropped
+  const srcBefore = ctx._sources.length;
+  cb.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: chunk } }] } } });
+  await sb.flush();
+  assert.equal(ctx._sources.length, srcBefore + 1);
+  assert.equal(L.state, 'speak');
+  // server interrupted flushes the queue
+  cb.onmessage({ serverContent: { interrupted: true } });
+  await sb.flush();
+  assert.equal(L.state, 'listen');
+  const srcAfter = ctx._sources.length;
+  for (let i = 0; i < 5; i++) cb.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: chunk } }] } } });
+  await sb.flush();
+  assert.equal(ctx._sources.length, srcAfter);
+  cb.onmessage({ serverContent: { turnComplete: true } });
+  await sb.flush();
+  const turns = sb.events.filter((e) => e.type === 'turn');
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].interrupted, true);
+  assert.ok(turns[0].replyAudioDroppedSec > 0);
+  assert.equal(sb.errors.length, 0);
+});
+
+test('closeTalk with a stub AurumVoice that has no stopListening still cleans up and a new call starts', async () => {
+  const live = {
+    available: true, connected: true, connecting: false, traceOn: false, msSinceServer: 100,
+    start: async () => ({ ok: true, reason: 'ok' }),
+    sendClientContent: () => true, stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live, voice: {} });
+  await sb.sandbox.AurumCall.startCall();
+  await sb.flush();
+  assert.equal(sb.sandbox.AurumCall.isActive(), true);
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(sb.sandbox.AurumCall.isActive(), false);
+  assert.equal(sb.elements.get('hannahPill').dataset.mode, 'idle');
+  assert.equal(sb.errors.length, 0);
+  await sb.sandbox.AurumCall.startCall();
+  await sb.flush();
+  assert.equal(sb.sandbox.AurumCall.isActive(), true);
+  assert.equal(sb.elements.get('hannahPill').dataset.mode, 'call');
+  // failCall path with the same stub
+  live.start = async () => ({ ok: false, reason: 'mic-denied' });
+  await sb.sandbox.AurumCall.talkAbout({ n: 'X', s: 'Y' });
+  await sb.flush();
+  assert.equal(sb.sandbox.AurumCall.isActive(), false);
+  assert.equal(sb.errors.length, 0);
+});
+
+test('fake-clock: a 3-minute connected call produces zero call-retry events and zero notices', async () => {
+  const sb = makeSandbox({ loadLive: true, loadCall: true });
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1500);
+  const cb = sb.state.connectCfg.callbacks;
+  cb.onmessage({ setupComplete: {} });
+  await sb.flush();
+  assert.equal(sb.sandbox.AurumLive.connected, true);
+  assert.equal(sb.sandbox.AurumCall.isActive(), true);
+  await sb.advance(180000);
+  assert.equal(sb.sandbox.AurumCall.isActive(), true);
+  assert.equal(sb.events.filter((e) => e.type === 'call-retry').length, 0);
+  assert.equal(sb.events.filter((e) => e.type === 'notice').length, 0);
+  assert.equal(sb.banners.length, 0);
+  assert.equal(sb.errors.length, 0);
+});
+
+test('stall watch does not fire after an audioStreamEnd with no inputTranscription', async () => {
+  const sb = makeSandbox({ loadLive: true, loadCall: false });
+  const L = sb.sandbox.AurumLive;
+  const r = await L.start('You are Hannah.', {});
+  assert.equal(r.ok, true);
+  const cb = sb.state.connectCfg.callbacks;
+  cb.onmessage({ setupComplete: {} });
+  await sb.flush();
+  L.sendClientContent('Hello');
+  await sb.flush();
+  const node = sb.audioNodes[0];
+  for (let i = 0; i < 5; i++) node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0.2 } });
+  await sb.advance(1000);
+  node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0 } });
+  await sb.flush();
+  assert.ok(sb.state.sent.some((x) => x.kind === 'realtime' && x.o.audioStreamEnd));
+  await sb.advance(10000);
+  assert.equal(sb.state.closed, 0);
+  assert.equal(L.connected, true);
+  // the server hears the visitor -> stall watch armed
+  cb.onmessage({ serverContent: { inputTranscription: { text: 'hello' } } });
+  await sb.flush();
+  await sb.advance(7000);
+  assert.ok(sb.state.closed >= 1);
+  assert.equal(sb.errors.length, 0);
+});
