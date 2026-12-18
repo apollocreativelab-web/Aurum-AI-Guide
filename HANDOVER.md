@@ -1,5 +1,40 @@
 # Handover — Hannah (Bath guide PWA)
 
+## Session 07 — v156 regression fix (17 Dec night) (DONE in code, v157; Mac's device test pending)
+Brief: `Hannah v156 regression fix 17 Dec night.txt`. One commit (`37e791f`), bumped to v157, pushed, prod verified (`/sw.js` CACHE `aurum-v157`, `app.js` `AurumVersion = '157'`, `live.js` has `serverInterrupt` + `silenceDurationMs: 1000`, `call.js` has `logRetry`). `node --check` passed on all changed JS; `npm run check-text` clean; `npm test` 6/6 pass.
+
+### Cause of item 1a (startLive reported failure while the session was open)
+`startLive()` in `call.js` called `window.AurumVoice.stopListening()` **after** `AurumLive.start()` had succeeded, inside a try/catch that returned `{ok:false, reason:'network'}` on any throw. `stopListening` was removed from `voice.js` in v152 (`9935b70`, dead classic voice path), so it threw a TypeError every time. The session was open and healthy (wsOpenMs 203), but `liveOnlySay` saw a failure → chime + "Your guide will be with you in a moment" + retry loop. Each retry hit `AurumLive.start()`'s `if (connecting) return {ok:false, reason:'network'}` (or `connect()`'s `if (connected || connecting) return {ok: connected, reason: connected ? 'ok' : 'network'}`) → 6 tries (2+4+8+16+30 s) → `call-retry-gave-up` → `failCall('network')` at 61.3 s. The greeting text was never sent. `closeTalk()` also threw at `stopListening`, leaving the call UI stuck so the call button did nothing until reload.
+
+### What changed (all in `37e791f`)
+- **Item 1 (retry loop):** `connect()` shares one in-flight `connectPromise`; `start()` awaits it when `connecting` instead of returning `network`; `sendClientContent` holds text while connecting/until `setupComplete`; `liveOnlySay` sends once into a connected/connecting session (no retry, no banner), retries only when no session exists, resets tries per call, clears the timer on `aurum-live-connected`; `failCall` suppresses failure when connected and `msSinceServer < 15000` (milestone `call-fail-suppressed`); every retry logs `call-retry {try, delayMs, error:{message,code}, connected, msSinceServer}`; greeting is sent first on `setupComplete` (item 1f); stall watch armed only after `inputTranscription` or `toolResponse` (item 1g).
+- **Item 2 (barge-in):** removed the local trigger in `handleMicPacket`; only the server's `interrupted` message (`serverInterrupt()`) stops playback and flushes the queue; mic audio keeps streaming during her speech; `turn` event adds `replyAudioDroppedSec` (0 unless interrupted or the mic button was tapped). Ducking was not added (optional).
+- **Item 3 (closeTalk crash):** `stopListening`/`stopSpeaking` restored in `voice.js`; all calls in `call.js` go through guarded `stopDictation()`/`stopSpeech()`; `closeTalk` and `failCall` cleanup wrapped in try/catch/finally so the UI always returns to idle and a new call can start.
+- **Item 4 (logging):** `notice` events for every banner (`AurumUI.logNotice`, `banner()` logs `{id, text, trigger, values}`); `ws-close {code, reason, wasClean, msSinceServer, wantConnected}`; `navigator.connection.type` in `netInfo()`; `setupComplete` logged with `setupMs`; `feltDelayMs` uses the gate close that started the turn (`turnReplied` guard so a gate close during her reply no longer overwrites `turnSpeechEndAt`); mic audio, `audioStreamEnd` and refresh summary buffered until `setupComplete`; `siHash`/`siLen` logged at connect and in the call summary, `setupHash` minted and logged in `api/live-token.js` and returned in the token JSON.
+- **ALSO:** `silenceDurationMs` set to 1000 in both `js/live.js` and `api/live-token.js` (the "Hannah delay quick fix 17 Dec evening" brief is not on disk; v156 had 1500). `audioStreamEnd`, the lead fix and the trace are unchanged.
+- **Tests:** `scripts/test-live.mjs` + `npm test` (node:test + vm sandbox): liveOnlySay send-once; startLive failure retries 2/4/8 s with banners and logs `call-retry`; local mic loudness never sets `discardReply`, server `interrupted` flushes the queue; `closeTalk` with stub `AurumVoice {}`; fake-clock 3-min connected call → zero `call-retry`/notices; stall watch not armed by `audioStreamEnd` alone.
+
+### Tests (17 Dec night brief) — status
+- **Passed:** `npm test` 6/6; `node --check`; `check-text`; prod serves v157.
+- **Not yet run by Mac (his test plan):** home WiFi, hands-free, earphones — start a call (greeting within ~2 s), 5 min talking with two deliberate interruptions, end and start a new call without reload, download diagnostics + trace. Pass: no banners, call never ends by itself, replies play to the end unless interrupted, she stops within ~1 s when interrupted, `feltDelayMs` 1–2 s, `replyAudioDroppedSec` 0 on non-interrupted turns, no errors, new call starts without reload.
+- **Canary test (item 4g) still not run:** open `?debug=1&canary=1`, make a call — every reply must start with "Righto". `siHash`/`setupHash` in the logs now show whether the same systemInstruction reached the session.
+
+### Version list v146–v157 (what changed, which brief item)
+| Version | Commit | What changed | Brief item |
+|---|---|---|---|
+| v146 | `229b31f` | Call trace engine (`trace`/`srv`/`send`/`mic`/`mark` events, `?debug=1` overlay, Settings trace toggle + download last call trace) | Voice cut-off fixes 17 Dec, item 0 |
+| v147 | `213d214` | Reply = underrun bug: `playing` resets after a reply fully plays; lead 400 ms start, +150 ms on underrun, −100 ms after 20 s quiet | Voice cut-off fixes, item 1 |
+| v148 | `a0a2061` | `fieldMask` + `realtimeInputConfig`/transcriptions/compression in the token setup; `?debug=1&canary=1` | Voice cut-off fixes, item 2 |
+| v149 | `922537f` | Hold-to-talk: pointer capture, `pointercancel` → 1.5 s silence then `audioStreamEnd` (`ptt-cancel`), release 500 ms (`ptt-release`), pre-roll on press | Voice cut-off fixes, item 3 |
+| v150 | `9a88493` | Earphones: `call` event `micLabel`/`micBluetooth`/`outputs`/`outputBluetooth`; `mic` event output device labels | Voice cut-off fixes, item 5 |
+| v151 | `e1c7345` | Back from Google Maps: resume suspended AudioContext/`<audio>`, banner "Hannah is still on the call" | Voice cut-off fixes, item 6 |
+| v152 | `c0d4d2a` + `9935b70` `f1feed8` `d69caab` `df97061` `6559618` `c77cc34` `b48cac0` `d708f53` `39386f3` `dad7bdd` `c86d55d` | Per-turn events; dead classic voice path removed (this dropped `stopListening`); mic worklet 40 ms packets; 25 nearest landmarks; chat transcripts only; language lock; mojibake + check-text; `show_walk end_with`; `end_call`/idle check/cap/`walk_control`; mic-button interrupt; failure reasons + backoff; resume handle cleared | Voice cut-off fixes item 7; session 04 items 1–13 |
+| v153 | `48e819e` | Bump for session 04 items | — |
+| v154 | `f09ea8d` | Long-call fixes: `show_walk` missing stops, `guide_to_place` continues walk, Sham Castle fact, FACTS RULES; session refresh at 8 min / GoAway; felt-delay metrics; street-noise gate | Long calls 17 Dec items 1–4 |
+| v155 | `d5dc14e` | End-of-walk card (summary, thumbnail, favourite fact, share, rating, Hannah goodbye) | Session 06 item 1 |
+| v156 | `b148dd1` | Practical help: `data/amenities.json` + `find_nearby` + offline answers + station routing | Session 06 item 2 |
+| v157 | `37e791f` | v156 regression fix: retry loop, client barge-in removed, closeTalk crash, logging gaps, `silenceDurationMs` 1000, tests | v156 regression fix 17 Dec night, items 1–4 |
+
 ## Session 06 — End-of-walk card + practical help (17 Dec) (DONE in code, v155–v156; device tests pending)
 Two new features, built one at a time, one commit per step, `node scripts/bump.mjs` each step. `node --check` passed on every changed JS file; `npm run check-text` clean; `TOOLS` in `js/live.js` and `LIVE_TOOLS` in `api/live-token.js` verified identical (whitespace-normalised compare).
 
