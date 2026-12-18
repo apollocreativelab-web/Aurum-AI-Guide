@@ -268,7 +268,6 @@
       });
       if (r && r.ok) {
         liveActive = true;
-        syncMissBtn();
         stopDictation(); // Live owns the mic now
         return { ok: true, reason: 'ok' };
       }
@@ -424,7 +423,6 @@
 
   function onLiveState(st) {
     if (!callActive) return;
-    syncMissBtn();
     if (st === 'user-speaking') return;
     if (st === 'speak' && callStop) lastStopSpeakAt = Date.now();
     tState(st);
@@ -442,11 +440,6 @@
     const mins = Math.max(1, Math.round(M.walkMin(left) * (s.steep ? 1.25 : 1)));
     window.AurumUI?.banner?.(`When you're ready, head towards ${s.n}`, `About ${mins} min walk`);
   }
-  function syncMissBtn() {
-    const b = $('tMiss');
-    if (b) b.hidden = !(callActive && window.AurumLive?.traceOn);
-  }
-
   async function storyFor(s) {
     if (window.AurumUI?.storyTranslation) return window.AurumUI.storyTranslation(s);
     return s.s;
@@ -682,7 +675,6 @@
         return;
       }
       liveActive = true;
-      syncMissBtn();
       stopDictation();
       logCallDiag('ring-answer');
       return;
@@ -827,7 +819,6 @@
     finally {
       try { hideCallBars(); } catch (e) {}
       try { tState('idle'); } catch (e) {}
-      try { syncMissBtn(); } catch (e) {}
       if (wasActive && (reason === 'idle' || reason === 'cap')) {
         try { window.AurumTelemetry?.log('milestone', { name: 'call-ended', reason }); } catch (e) {}
         window.AurumUI?.banner?.('Hannah hung up', 'Tap to call her back', { ms: 8000, onTap: () => startCall() });
@@ -888,12 +879,6 @@
     if (liveActive) { window.AurumLive?.interrupt?.(); tState('listen'); }
   });
   $('tEnd')?.addEventListener('click', () => closeTalk('hangup'));
-  $('tMiss')?.addEventListener('click', () => {
-    if (window.AurumLive?.mark?.('missed')) {
-      const b = $('tMiss');
-      if (b) { b.textContent = 'Marked'; setTimeout(() => { b.textContent = 'Missed'; }, 1200); }
-    }
-  });
   $('tAnswer')?.addEventListener('click', answerCall);
   $('tDecline')?.addEventListener('click', declineCall);
   $('pillCall')?.addEventListener('click', startCall);

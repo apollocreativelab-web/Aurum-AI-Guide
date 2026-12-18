@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '157';
+window.AurumVersion = '158';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -1441,6 +1441,7 @@ window.AurumVersion = '157';
     M.startGps();
   }
   window.AurumUIEnsureGps = ensureGps;
+  if (window.AurumExploreRequested) ensureGps();
   if (navigator.permissions?.query) {
     navigator.permissions.query({ name: 'geolocation' }).then((st) => {
       if (st.state === 'granted') ensureGps();

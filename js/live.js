@@ -249,7 +249,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=157')
+      sdkPromise = import('/vendor/genai.js?v=158')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -2318,11 +2318,6 @@
       else if (was) pttReleaseUntil = Date.now() + 500;
     },
     setPttCancel() { pttCancel = true; pttHeld = false; pttLastSpeechAt = Date.now(); },
-    mark(reason) {
-      if (!traceOn) return false;
-      try { window.AurumTelemetry?.log('mark', { callId, reason: reason || 'missed', state: lastState, pttMode, pttHeld }); } catch (e) {}
-      return true;
-    },
     get traceOn() { return traceOn; },
     get callId() { return callId; },
     get debug() { return DEBUG; },
