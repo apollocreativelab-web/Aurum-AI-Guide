@@ -4,6 +4,25 @@
 
 ## Session 10 — walking directions and pocket mode (v159–v163)
 
+## Session 10 follow-up — walk screen layout and pocket mode (v166) (DONE in code; Mac's device test pending)
+Brief: `Session 10 follow-up - three fixes 19 Dec.txt` (version 2, replaces the earlier three-fixes version). Commit `2765790`, bumped to v166. `npm test` 21/21 (live 6, nav 7, pocket 8); `node --check` and `npm run check-text` clean.
+
+### What changed
+- **Part 1 — new walk screen layout:** removed the right-hand rail (`#walkPill` markup and CSS) and the duplicate route button; `#mapBtn` is now always visible and always "Centre on me" (`syncMapBtn` in `map.js` no longer switches to "Show the whole walk"; `centreOnMe()` recentres during walks). Top card `#status` is now sat-nav style: left icon = next turn from `AurumNav.nextTurn()` (icons: left, right, slight/sharp left/right, straight, uturn, keep-left/right, roundabout, arrive), big distance to the turn (`80 m`, `150 m`, `Now` under 15 m), main line = short instruction (`Turn right onto Mulberry Street`, `Turn left by the Abbey`, `Head towards X` for straight-line fallback), second line = `Next stop: X · 1 of 6 · arrive 12:25` (adds `· Paused` when paused), chevron, then `[Pause]/[Resume]` and `[End walk]` outline buttons, progress bar and stop dots. Tapping the card body opens the stop list (`openWalkInfo`, the old Route button content). At a stop (paused, `leg > 0`, `d = 0`) the card shows a pin icon and `At X · 2 of 6`. `End walk` opens `#endWalk` confirm ("End the walk?" / "You've visited N of M stops. You can start it again later from Walks." / [End walk] [Keep going]); `endWalk()` closes pocket mode, closes any call, calls `M.stopWalk()` and clears everything. `stopWalk()` banner is now "Walk ended".
+- **Bottom bar:** `#pillPocket` moved into `#hannahPill` (navy circle with phone icon + "Pocket" label), shown only during a walk (hidden at the end). In a call the Hannah photo is hidden so 5 buttons fit on 360 px (`#hannahPill[data-mode=call] .cavatar{display:none}`); under 380 px buttons shrink to 48 px. `#pocketHint` one-line hint ("Tap Pocket to walk hands-free") shows for 6 s above the bottom bar when no call is running; in a call Hannah offers pocket mode by voice (`[NAV]`-style clientContent) and the Pocket button pulses 3 times (`pulsePocket`). The big pocket-offer banner is gone. First-time `#pocketIntro` pop-up unchanged (appears when Pocket is tapped).
+- **Part 2 — pocket mode fullscreen:** `js/pocket.js` calls `document.documentElement.requestFullscreen({ navigationUI: 'hide' })` on entry (from the tap gesture), `document.exitFullscreen()` on exit, listens for `fullscreenchange` and stays in pocket mode if Android drops fullscreen (logs `fullscreen-lost`), re-requests fullscreen only on the next deliberate tap of the unlock button (`beginHold`), never in a loop. Logs `pocket` `fullscreen-on` / `fullscreen-off` / `fullscreen-fail` / `fullscreen-lost`. Wake lock unchanged. `?debug=1` overlay (`renderDebug` in `app.js`) now shows `insetB <px> · innerH <n> · screenH <n> · Chrome/<version>`.
+- **Tests:** `scripts/test-pocket.mjs` adds fullscreen request/exit/drop/failure tests (8 pocket tests total). Screenshots in `docs/screens/followup-{walk-360-std,walk-360-xl,walk-360-call,pocket}.png` (gitignored).
+
+### Verified in the browser (localhost:3000, `?demo=1`, 360×800)
+- Top card shows `80 m / Turn right onto Mulberry Way / Next stop: Bath Abbey · 1 of 3 · arrive 13:50` with the turn arrow; Pause → Resume toggles and adds `· Paused`; End walk → confirm → Keep going leaves the walk; End walk → End walk clears trail, card and Pocket button; tapping the card opens the stop list.
+- Straight-line fallback card: `Head towards Bath Abbey`; at-stop card: `At Pulteney Bridge · 1 of 3`.
+- Pocket button in the bottom bar (idle and call modes), hint shows for 6 s and pulses the button; pocket overlay pure black with dim next-stop line and hold button.
+- Chrome version in this environment: Chrome/150.0.7871.250 (headless, no safe-area insets simulated).
+
+### Not yet done / Mac's device test
+- Not pushed to prod yet. Push with `git push origin main`.
+- Mac's test: reinstall the app; start a walk (turn arrow changes, Pause/End walk in card, Pocket next to call, centre-on-me back); pocket mode fully black with no white strip at the bottom; hold to unlock, end the walk, everything clears.
+
 ## Session 10 — walking directions and pocket mode (v159–v165) (DONE in code; Mac's device test pending)
 Brief: `10 Session - walking directions and pocket mode.txt`. Five commits, each bumped: `3ec18ee` Part A (v159), `1c7ebe0` Part B (v160), `8f02109` Part C (v161), `2e60082` Part D (v162), `8c19994` Part E (v163), plus `708f516` (v164, singular "1 minute" wording), `41a2d94` (v165, end-of-walk card after the last stop when ringing is off), `e605837` (pocket tests in `npm test`, `docs/screens/` gitignored). `npm test` 19/19 pass (live 6, nav 7, pocket 6); `node --check` and `npm run check-text` clean; TOOLS mirror in `api/live-token.js` verified identical to `js/live.js`.
 
