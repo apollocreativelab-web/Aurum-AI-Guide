@@ -25,6 +25,11 @@ Brief: `12 Session - pop-ups, place cards and editing a walk.txt` + mockups `S12
 - Voice tools via `AurumLive.executeTool`: `remove_stop {name:'the Circus'}` ? removed The Circus, stops list returned; `skip_stop` ? skipped Pulteney Bridge, next Milsom Street; `remove_stop {name:'Brock & Bun'}` ? break removed.
 - No horizontal overflow at 360/390 px ? Standard/Large/Extra large. Screenshots in `docs/screens/s12-*.png` (gitignored).
 
+### Prod test (v170, commit `8cba636`)
+- Live at `https://aurum-ai-guide.vercel.app`: `/sw.js` CACHE `aurum-v170` with `/vendor/cupertino-pane.min.js?v=170`, `/js/dialogs.js?v=170`, `/js/sheet.js?v=170`.
+- Headless Chrome 390?844 (`?demo=1&now=2026-12-19T12:00:00`): `AurumVersion` 170, `AurumSheet`/`AurumDialog`/`AurumPopup`/`CupertinoPane` present, SW controlling, no page errors.
+- Confirm pop-up opens and cancels; stop list opens at half ("Georgian Bath ? 6 stops + break ? about 1 hr 51 min"), remove Milsom Street ? 5 stops + "(edited)" + toast "Removed Milsom Street", Undo restores 6; place card peek shows Roman Baths + "8 min walk ? 350 m" + hook, full top 90 px, selected pin set; `AurumLive.executeTool('remove_stop', {name:'the Circus'})` ? removed The Circus, 5 stops.
+
 ### Not yet done / Mac's device test
 - Real Android back gesture on the confirm, sheet and bottom card; real touch drag feel; voice call `remove_stop`/"take the Circus off the walk" end-to-end with Gemini Live; `[WALK]` note during a call.
 - No voice-clip system exists for nav cues (brief C2c) ? cues are rebuilt by `AurumNav.buildLeg` and spoken via Live `[NAV]` / fixed phrases.
