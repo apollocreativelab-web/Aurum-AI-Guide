@@ -58,6 +58,20 @@ button{cursor:pointer;border:0;background:none}
 #walkPill button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:64px;min-height:56px;padding:8px 6px;border-radius:999px;font-size:.8rem;font-weight:600;color:var(--ink)}
 #walkPill button svg{width:22px;height:22px}
 #walkPill #pillPlay{background:rgba(23,45,80,0.8);background:color-mix(in srgb,var(--brand) 80%,transparent);color:#fff}
+#walkPill #pillPocket{background:rgba(0,0,0,0.72);color:#fff}
+#walkPill #pillPocket[hidden]{display:none!important}
+/* Pocket mode (session 10, Part C): pure black overlay, one dim hold button */
+#pocket{position:fixed;inset:0;z-index:1400;background:#000;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pocket[hidden]{display:none!important}
+#pocketNext{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 18px);text-align:center;font-size:.8rem;color:#2a2a2a;letter-spacing:.02em;pointer-events:none}
+#pocketUnlock{position:relative;width:132px;height:132px;border-radius:50%;background:#141414;border:1px solid #262626;color:#6a6a6a;font-size:.82rem;font-weight:600;display:grid;place-items:center;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent}
+#pocketUnlock .lbl{position:relative;z-index:1;pointer-events:none}
+#pocketUnlock .ring{position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(#8a8a8a var(--p,0%),transparent 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));pointer-events:none}
+.pocketList{margin:0 0 14px;padding-left:20px;display:grid;gap:8px;line-height:1.45}
+.pocketChk{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:.95rem}
+.pocketChk input{width:20px;height:20px}
+.pocketBtns{display:flex;gap:10px;flex-wrap:wrap}
+.pocketBtns .btn{flex:1;min-width:140px}
 /* Location toggle keeps its default colour in both states (no colour change) */
 .round{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,0.35);background:color-mix(in srgb,var(--bg) 35%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border:1px solid rgba(29,33,36,0.12);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:0 2px 14px #0000002a;display:grid;place-items:center;margin-left:auto}
 .round svg{width:24px;height:24px}

@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '159';
+window.AurumVersion = '161';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -44,7 +44,10 @@ window.AurumVersion = '159';
     set ptt(v) { store.ptt = !!v; save(); applyPrefs(); },
     // Detailed call trace (17 Dec item 0): on by default while testing
     get trace() { return store.trace !== false; },
-    set trace(v) { store.trace = !!v; save(); applyPrefs(); }
+    set trace(v) { store.trace = !!v; save(); applyPrefs(); },
+    // Pocket mode first-time pop-up (session 10, Part C)
+    get pocketIntro() { return store.pocketIntro !== false; },
+    setPocketIntro(v) { store.pocketIntro = !!v; save(); }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
 
@@ -97,7 +100,7 @@ window.AurumVersion = '159';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd'];
+  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd', 'pocketIntro'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -200,12 +203,30 @@ window.AurumVersion = '159';
   };
 
   // Floating walk pill: shown only once a walk is selected.
+  let pocketOffered = false;
   function updateWalkPill() {
     const pill = $('walkPill'); if (!pill) return;
     const t = M.trail;
     pill.hidden = !t;
-    if (!t) return;
+    if (!t) { pocketOffered = false; return; }
     const fin = M.walk.leg >= t.stops.length;
+    if (fin) pocketOffered = false;
+    const pocketBtn = $('pillPocket');
+    if (pocketBtn) pocketBtn.hidden = !(M.walk.run || M.walk.leg > 0 || M.walk.d > 0) || fin;
+    // Hannah offers pocket mode once per walk, shortly after it starts.
+    if (M.walk.run && !fin && !pocketOffered && !window.AurumPocket?.on) {
+      pocketOffered = true;
+      setTimeout(() => {
+        if (!M.walk.run || window.AurumPocket?.on) return;
+        banner('Want to pop your phone in your pocket?', "Tap pocket mode and I'll guide you by voice.", {
+          ms: 9000, id: 'pocket-offer', trigger: 'pocket',
+          buttons: [
+            { label: 'Pocket mode', onClick: () => window.AurumPocket?.start() },
+            { label: 'Not now', onClick: () => {} }
+          ]
+        });
+      }, 4000);
+    }
     const playBtn = $('pillPlay');
     if (playBtn) {
       playBtn.querySelector('span').textContent = fin ? 'Again' : M.walk.run ? 'Pause' : (M.walk.leg > 0 || M.walk.d > 0) ? 'Resume' : 'Start';
@@ -577,6 +598,7 @@ window.AurumVersion = '159';
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
   $('pillPlay')?.addEventListener('click', () => M.toggleWalk());
   $('pillStop')?.addEventListener('click', () => M.stopWalk());
+  $('pillPocket')?.addEventListener('click', () => window.AurumPocket?.start());
   $('pillInfo')?.addEventListener('click', () => {
     const t = M.trail; if (!t) return;
     $('wiTitle').textContent = t.title;

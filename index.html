@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=160">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=160">
-<link rel="modulepreload" href="/vendor/retry.js?v=160">
+<link rel="modulepreload" href="/vendor/genai.js?v=161">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=161">
+<link rel="modulepreload" href="/vendor/retry.js?v=161">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=160">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=160">
-<link rel="stylesheet" href="/styles.css?v=160">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=161">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=161">
+<link rel="stylesheet" href="/styles.css?v=161">
 </head>
 <body>
 
@@ -240,26 +240,45 @@
     <button id="pillPlay" aria-label="Start or pause walk"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start</span></button>
     <button id="pillStop" aria-label="Cancel walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Stop</span></button>
     <button id="pillInfo" aria-label="Walk route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h6.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H15"/></svg><span>Route</span></button>
+    <button id="pillPocket" aria-label="Pocket mode" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M9 13h6"/></svg><span>Pocket</span></button>
   </div>
+<div id="pocket" hidden aria-hidden="true">
+  <div id="pocketNext"></div>
+  <button id="pocketUnlock" aria-label="Hold to unlock"><span class="ring"></span><span class="lbl">Hold to unlock</span></button>
+</div>
+<div class="modal" id="pocketIntro" role="dialog" aria-modal="true" aria-labelledby="piH">
+  <div class="box">
+    <div class="mh"><h2 id="piH">Pocket mode</h2><button class="x" id="piX" aria-label="Close">✕</button></div>
+    <ul class="pocketList">
+      <li>Don't press the power button, just put your phone in your pocket.</li>
+      <li>Hannah will tell you where to go and buzz at each turn.</li>
+      <li>Best with earphones.</li>
+      <li>To come back, hold the button for 3 seconds.</li>
+    </ul>
+    <label class="pocketChk"><input type="checkbox" id="piDont"> Don't show again</label>
+    <div class="pocketBtns"><button class="btn pri" id="piStart">Start pocket mode</button><button class="btn" id="piCancel">Cancel</button></div>
+  </div>
+</div>
 <div id="installBar" hidden style="position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:950;background:var(--brand);color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px #0006">
   <div style="flex:1"><b style="display:block;font-family:var(--hf)">Install Hannah</b><span style="font-size:.85rem;opacity:.9">Add Hannah to your home screen for full-screen use, even offline.</span></div>
   <button class="btn" id="installYes" style="background:#fff;color:var(--brand);border:0">Install</button>
   <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=160"></script>
-<script src="/vendor/maplibre-gl.js?v=160"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=160"></script>
-<script src="/js/data.js?v=160"></script>
-<script src="/js/telemetry.js?v=160"></script>
-<script src="/js/facts.js?v=160"></script>
-<script src="/js/venues.js?v=160"></script>
-<script src="/js/amenities.js?v=160"></script>
-<script src="/js/map.js?v=160"></script>
-<script src="/js/nav.js?v=160"></script>
-<script src="/js/voice.js?v=160"></script>
-<script src="/js/live.js?v=160"></script>
-<script src="/js/call.js?v=160"></script>
-<script src="/js/app.js?v=160"></script>
+<script src="/vendor/leaflet/leaflet.js?v=161"></script>
+<script src="/vendor/maplibre-gl.js?v=161"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=161"></script>
+<script src="/js/data.js?v=161"></script>
+<script src="/js/telemetry.js?v=161"></script>
+<script src="/js/facts.js?v=161"></script>
+<script src="/js/venues.js?v=161"></script>
+<script src="/js/amenities.js?v=161"></script>
+<script src="/js/map.js?v=161"></script>
+<script src="/js/nav.js?v=161"></script>
+<script src="/js/pocket.js?v=161"></script>
+<script src="/js/voice.js?v=161"></script>
+<script src="/js/live.js?v=161"></script>
+<script src="/js/call.js?v=161"></script>
+<script src="/js/app.js?v=161"></script>
 </body>
 </html>
