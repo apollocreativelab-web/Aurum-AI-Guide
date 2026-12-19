@@ -24,6 +24,10 @@ Brief: `11 Session - welcome screen and Android install.txt` + mockups `S11 01 W
 - Real Android Chrome: install pop-up appears at first walk start or after a >1 min call, Install opens Chrome's own box, Continue in browser never asks again, Settings keeps "Install Hannah" until installed.
 - Real iPhone: no install pop-up ever; mic/location explainers appear once before the system prompt.
 
+### Prod test (v169, commit `ac0c46d`)
+- Live at `https://aurum-ai-guide.vercel.app`: `/sw.js` CACHE `aurum-v169` with `/js/popup.js?v=169`; `app.js` `AurumVersion = '169'`; `index.html` has `#startPrimary`/`#permCard`/`#appPopup`/`#setInstall` and no `#installBar`.
+- Headless Chrome 390×844: welcome renders navy `rgb(23,45,80)`, "Call Hannah" / "Pick a ready-made walk", card code hidden, `AurumPopup`/`AurumPerm`/`AurumInstall` present, SW controlling, no page errors.
+
 ## Session 10 — walking directions and pocket mode (v159–v163)
 
 ## Session 10 follow-up — walk screen layout and pocket mode (v166) (DONE in code; Mac's device test pending)
