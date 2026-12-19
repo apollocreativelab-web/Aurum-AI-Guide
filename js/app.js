@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '162';
+window.AurumVersion = '165';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -319,6 +319,11 @@ window.AurumVersion = '162';
     try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n, via: via || 'gps' }); } catch (e) {}
     M.pendingBreak = !!(M.trail.venue && i === M.trail.brAfter);
     renderTrail();
+    // Last stop: the end-of-walk card is shown once the story card closes
+    // (or straight away when there is no ringing call to answer).
+    if (M.walk.leg >= M.trail.stops.length && !window.AurumCall?.isActive?.() && store.ring === false) {
+      setTimeout(showEndCard, 900);
+    }
     if (window.AurumCall?.isActive?.()) { window.AurumCall.arrivalInCall(s); return; }
     if (store.ring !== false) { setTimeout(() => window.AurumCall.incomingCall(s), 500); return; }
     try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
