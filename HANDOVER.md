@@ -23,6 +23,11 @@ Brief: `Session 10 follow-up - three fixes 19 Dec.txt` (version 2, replaces the 
 - Not pushed to prod yet. Push with `git push origin main`.
 - Mac's test: reinstall the app; start a walk (turn arrow changes, Pause/End walk in card, Pocket next to call, centre-on-me back); pocket mode fully black with no white strip at the bottom; hold to unlock, end the walk, everything clears.
 
+### Prod test (19 Dec, v166 → v167)
+- Tested live at `https://aurum-ai-guide.vercel.app/?demo=1` (Chrome 150 headless, 390×844): v166 loaded, card showed `90 m / Turn right onto Mulberry Way / Next stop: Bath Abbey · 1 of 3 · arrive 14:11`, Pause/End walk present, Pocket in the bottom bar, no `#walkPill`, centre-on-me visible, 21/2/10 OSRM steps.
+- **Bug found and fixed (v167, `4f3e337`):** pausing before moving hid the card — the "started" check in `status()`/`updateWalkPill()` didn't count `walk.startedAt`, so Pause before any movement made the card disappear and the button never flipped to Resume. Now `started = run || leg > 0 || d > 0 || !!startedAt`. Verified live on v167: Pause → `Resume` + `· Paused`, card stays; Resume → `Pause`.
+- Also verified live on v166: tap card → stop list; End walk → confirm → Keep going leaves the walk; End walk → End walk clears trail, card, Pocket button; Pocket → first-time pop-up → black overlay (`#000000`), next-stop line, 3 s hold exits and restores `#f6f6f5`; wake-lock-fail warning shown in headless Chrome (no wake lock).
+
 ## Session 10 — walking directions and pocket mode (v159–v165) (DONE in code; Mac's device test pending)
 Brief: `10 Session - walking directions and pocket mode.txt`. Five commits, each bumped: `3ec18ee` Part A (v159), `1c7ebe0` Part B (v160), `8f02109` Part C (v161), `2e60082` Part D (v162), `8c19994` Part E (v163), plus `708f516` (v164, singular "1 minute" wording), `41a2d94` (v165, end-of-walk card after the last stop when ringing is off), `e605837` (pocket tests in `npm test`, `docs/screens/` gitignored). `npm test` 19/19 pass (live 6, nav 7, pocket 6); `node --check` and `npm run check-text` clean; TOOLS mirror in `api/live-token.js` verified identical to `js/live.js`.
 
