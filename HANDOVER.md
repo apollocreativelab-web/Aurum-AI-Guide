@@ -1,5 +1,9 @@
 # Handover — Hannah (Bath guide PWA)
 
+> **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
+
+## Session 10 — walking directions and pocket mode (v159–v163)
+
 ## Session 07 — v156 regression fix (17 Dec night) (DONE in code, v157; Mac's device test pending)
 Brief: `Hannah v156 regression fix 17 Dec night.txt`. One commit (`37e791f`), bumped to v157, pushed, prod verified (`/sw.js` CACHE `aurum-v157`, `app.js` `AurumVersion = '157'`, `live.js` has `serverInterrupt` + `silenceDurationMs: 1000`, `call.js` has `logRetry`). `node --check` passed on all changed JS; `npm run check-text` clean; `npm test` 6/6 pass.
 

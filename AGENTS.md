@@ -11,6 +11,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 
 ## Run / build / deploy
 - Local: `npm run dev` (serves :3000). No build step — static files + Vercel functions.
+- **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — every free/community service and licence to review (OSRM, CARTO tiles, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: whenever you add or rely on a free, community or trial service, add it to LAUNCH-CHECKLIST.md in the same commit.
 - Deploy: `git push origin main` → Vercel auto-deploys (~60–90s). Repo:
   `apollocreativelab-web/Aurum-AI-Guide`, prod `aurum-ai-guide.vercel.app`.
 - **Every deploy: run `node scripts/bump.mjs`** — bumps `CACHE` in sw.js, every `?v=` in index.html/sw.js/live.js and `window.AurumVersion` in app.js together (shown at bottom of Settings).
