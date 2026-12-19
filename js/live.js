@@ -249,7 +249,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=169')
+      sdkPromise = import('/vendor/genai.js?v=170')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1113,6 +1113,27 @@
           type: 'OBJECT',
           properties: {}
         }
+      },
+      {
+        name: 'remove_stop',
+        behavior: 'BLOCKING',
+        description: 'Take a stop off the visitor\'s current walk (or the café/meal break). Use when the visitor says things like "take the Circus off the walk", "remove the Roman Baths", "drop the coffee stop". The name can be partial. After it succeeds, say the change in one short line, e.g. "Done, I\'ve taken the Circus off the walk." Never mention the removed stop again.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING', description: 'Name of the stop or break to remove, as the visitor said it' }
+          },
+          required: ['name']
+        }
+      },
+      {
+        name: 'skip_stop',
+        behavior: 'BLOCKING',
+        description: 'Skip the stop the visitor is heading to now (the current stop). Use when the visitor says "skip this one", "skip the next stop", "we\'ll miss this one". The stop stays in the list marked skipped and the route goes on to the next stop. After it succeeds, say the change in one short line.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {}
+        }
       }
     ]
   }];
@@ -1435,6 +1456,54 @@
         const r = window.AurumNav?.currentInstruction?.();
         if (!r) return { ok: false, error: 'No walk is active. Offer to start one or open Maps.' };
         return r;
+      }
+      if (name === 'remove_stop') {
+        if (!M?.trail) return { ok: false, error: 'No walk is active.' };
+        const q = String(args.name || '').toLowerCase().trim();
+        if (!q) return { ok: false, error: 'Say which stop to remove.' };
+        const t = M.trail;
+        // Break venue first (café / meal), then stops with the forgiving landmark match.
+        const v = findVenueByName(args.name);
+        if (v && t.venue && t.venue.id === v.id) {
+          const snap = await M.removeStop('break');
+          if (!snap) return { ok: false, error: 'Could not remove the break.' };
+          UI?.refreshStopList?.();
+          try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: v.n, via: 'voice', stopsLeft: M.trail.stops.length }); } catch (e) {}
+          return { ok: true, removed: v.n, kind: 'break', stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken the break off the walk."' };
+        }
+        let idx = -1;
+        const exact = t.stops.findIndex((id) => M.byId[id]?.n.toLowerCase() === q);
+        if (exact >= 0) idx = exact;
+        if (idx < 0) {
+          const hit = findPlaceByName(args.name);
+          if (hit) idx = t.stops.indexOf(hit.id);
+        }
+        if (idx < 0) {
+          idx = t.stops.findIndex((id) => {
+            const n = M.byId[id]?.n.toLowerCase() || '';
+            return n.includes(q) || q.includes(n.replace(/^the /, ''));
+          });
+        }
+        if (idx < 0) return { ok: false, error: `"${args.name}" is not on the walk. Stops: ${t.stops.map((id) => M.byId[id]?.n).join(', ')}.` };
+        if (idx < M.walk.leg) return { ok: false, error: `${M.byId[t.stops[idx]]?.n} has already been visited and can't be removed.` };
+        if (t.stops.length <= 1) return { ok: false, error: 'A walk needs at least one stop.' };
+        const name = M.byId[t.stops[idx]]?.n || '';
+        const snap = await M.removeStop(idx);
+        if (!snap) return { ok: false, error: 'Could not remove that stop.' };
+        UI?.refreshStopList?.();
+        try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: name, via: 'voice', stopsLeft: M.trail.stops.length }); } catch (e) {}
+        return { ok: true, removed: name, stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off the walk." Never mention the removed stop again.' };
+      }
+      if (name === 'skip_stop') {
+        if (!M?.trail) return { ok: false, error: 'No walk is active.' };
+        if (M.walk.leg >= M.trail.stops.length) return { ok: false, error: 'The walk is finished.' };
+        const snap = await M.skipCurrent();
+        if (!snap) return { ok: false, error: 'Could not skip that stop.' };
+        UI?.refreshStopList?.();
+        try { window.AurumTelemetry?.log('walk_edit', { action: 'skip', stop: snap.name, via: 'voice', stopsLeft: M.trail.stops.length }); } catch (e) {}
+        const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
+        if (!next) setTimeout(() => UI?.showEndCard?.(), 400);
+        return { ok: true, skipped: snap.name, next: next || null, stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one."' };
       }
       if (name === 'walk_control') {
         const action = String(args.action || '');
@@ -2322,7 +2391,7 @@
     get micSent() { return micSent; },
     get micPackets() { return micPackets; },
     get vadFloor() { return vadFloor; },
-    start, stop, sendText, sendClientContent, stopPlayback, interrupt, unlockAudio,
+    start, stop, sendText, sendClientContent, stopPlayback, interrupt, unlockAudio, executeTool,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) {

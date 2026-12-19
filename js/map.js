@@ -124,6 +124,7 @@
   const BATH_ABBEY = { lat: 51.38148, lng: -2.35873 };
   let gpsPerm = 'prompt'; // granted | denied | prompt | unavailable
   let skipped = new Set(); // stop indices passed without stopping (item 7)
+  let selected = null; // { kind: 'poi'|'venue'|'stop', id } — pin shown bigger/navy while its card is open (session 12)
   let offRouteSince = 0, offRouteShown = false;
   let venueReveal = false; // visitor asked for food → show venue pins during a walk
 
@@ -145,8 +146,9 @@
       if (activeWalk && (s.layer || 2) !== 1 && zoom < 17) continue;
       const cls = s.layer === 1 ? 'pin-dot icon' : s.layer === 3 ? 'pin-dot hidden-gem' : 'pin-dot';
       const small = activeWalk && s.layer === 1;
+      const sel = selected && selected.kind === 'poi' && selected.id === s.id;
       const m = L.marker([s.lat, s.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="${cls}${small ? ' sm' : ''}"><i></i></div>`, iconSize: small ? [16, 16] : [22, 22], iconAnchor: small ? [8, 8] : [11, 11] })
+        icon: L.divIcon({ className: '', html: `<div class="${cls}${small ? ' sm' : ''}${sel ? ' sel' : ''}"><i></i></div>`, iconSize: sel ? [30, 30] : small ? [16, 16] : [22, 22], iconAnchor: sel ? [15, 15] : small ? [8, 8] : [11, 11] })
       });
       m.on('click', () => window.AurumUI?.openStop(s, false));
       m.addTo(pinsLayer);
@@ -155,10 +157,11 @@
     const venues = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
     for (const v of venues) {
       const big = trail && trail.venue && trail.venue.id === v.id;
+      const vsel = selected && selected.kind === 'venue' && selected.id === v.id;
       if (big) {
         // Break venue: same pin style as the numbered stops, with its kind icon.
         const m = L.marker([v.lat, v.lng], {
-          icon: L.divIcon({ className: '', html: `<div class="pin-num brk"><span>${venueIcon(v)}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          icon: L.divIcon({ className: '', html: `<div class="pin-num brk${vsel ? ' sel' : ''}"><span>${venueIcon(v)}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
           zIndexOffset: 650
         });
         m.on('click', () => window.AurumUI?.openVenue(v, false));
@@ -168,7 +171,7 @@
       if (zoom < venueZoom) continue; // venue pins from zoom 16 (17 during an active walk)
       const band = v.band || '';
       const m = L.marker([v.lat, v.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="pin-venue">${venueIcon(v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
+        icon: L.divIcon({ className: '', html: `<div class="pin-venue${vsel ? ' sel' : ''}">${venueIcon(v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
         zIndexOffset: 0
       });
       m.on('click', () => window.AurumUI?.openVenue(v, false));
@@ -179,8 +182,9 @@
         const s = byId[id];
         const done = i < walk.leg;
         const cls = skipped.has(i) ? 'pin-num skipped' : done ? 'pin-num done' : 'pin-num';
+        const ssel = selected && selected.kind === 'stop' && selected.id === s.id;
         const m = L.marker([s.lat, s.lng], {
-          icon: L.divIcon({ className: '', html: `<div class="${cls}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          icon: L.divIcon({ className: '', html: `<div class="${cls}${ssel ? ' sel' : ''}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
           zIndexOffset: 600
         });
         m.on('click', () => window.AurumUI?.openStop(s, false));
@@ -189,6 +193,8 @@
     }
   }
   map.on('zoomend', drawPins);
+  // Tapping the map while the bottom sheet is open: down to peek, then close (session 12).
+  map.on('click', () => { try { window.AurumSheet?.onMapTap?.(); } catch (e) {} });
 
   // Map button (above zoom): centre on me / show whole walk.
   function syncMapBtn() {
@@ -528,7 +534,7 @@
     trail = {
       title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, brKind, brMinutes, brArrive, brHoursText, brOpen, arrivals, legs, len,
       mins: Math.max(15, Math.round(mins / 5) * 5), sf, steep, a: t.a || byId[ids[0]].a, origin,
-      fixed: !!t.fixed, preset: !!t.preset, preview: isPreview(), approx: !!legs.approx, budgetMin: t.budgetMin || null
+      fixed: !!t.fixed, preset: !!t.preset, edited: !!t.edited, preview: isPreview(), approx: !!legs.approx, budgetMin: t.budgetMin || null
     };
     walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     skipped = new Set();
@@ -593,7 +599,7 @@
       if (!trail) { localStorage.removeItem('aurum-walk'); return; }
       localStorage.setItem('aurum-walk', JSON.stringify({
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
-        brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
+        brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, edited: trail.edited ? 1 : 0, leg: walk.leg, run: walk.run,
         startedAt: walk.startedAt || 0, skipped: [...skipped], savedAt: Date.now(),
         steps: trail.legs.map((l) => l.steps || null), startCues: trail.legs.map((l) => l.startCue || null)
       }));
@@ -613,7 +619,7 @@
     const ids = w.stops.map(normId).filter((i) => byId[i]);
     if (!ids.length) return false;
     const ok = await applyTrail({
-      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0, preset: w.preset ? 1 : 0,
+      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0, preset: w.preset ? 1 : 0, edited: !!w.edited,
       venueId: w.venueId, brAfter: w.brAfter, brMinutes: w.brMinutes
     }, true);
     if (!ok || !trail) return false;
@@ -706,6 +712,114 @@
     window.AurumUI?.status?.();
     saveWalk();
     return Math.max(1, Math.round(walkMin(Math.max(0, bestExtra))));
+  }
+
+  // ---- Session 12, Part C: edit the walk (remove / skip / undo / add) ----
+  // Rebuilds the route, leg times, turn-by-turn steps and arrivals while
+  // keeping progress (walk.leg, run, startedAt, skipped) and the break.
+  async function editTrail(stops, opts = {}) {
+    if (!trail) return false;
+    const ids = stops.map(normId).filter((i) => byId[i]);
+    if (!ids.length) return false;
+    const prev = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevVenue = prev.venue, prevBrAfter = prev.brAfter, prevBrMinutes = prev.brMinutes;
+    const prevOrigin = prev.origin;
+    const ok = await applyTrail({
+      title: prev.title, stops: ids, fixed: 1, preset: prev.preset ? 1 : 0, edited: true,
+      venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes
+    }, true);
+    if (!ok || !trail) return false;
+    trail.origin = prevOrigin || trail.origin;
+    walk.leg = Math.min(prevLeg, trail.stops.length);
+    walk.run = prevRun && walk.leg < trail.stops.length;
+    walk.startedAt = prevStarted;
+    skipped = new Set();
+    prevSkipped.forEach((i) => {
+      const id = prev.stops[i];
+      const ni = trail.stops.indexOf(id);
+      if (ni >= 0 && ni < walk.leg) skipped.add(ni);
+    });
+    if (opts.skipCurrent && walk.leg < trail.stops.length) {
+      skipped.add(walk.leg);
+      walk.leg++;
+      walk.d = 0;
+      if (walk.leg >= trail.stops.length) walk.run = false;
+    }
+    if (opts.leg != null) walk.leg = Math.min(opts.leg, trail.stops.length);
+    if (opts.run != null) walk.run = !!opts.run && walk.leg < trail.stops.length;
+    if (opts.startedAt != null) walk.startedAt = opts.startedAt;
+    if (opts.skipped) skipped = new Set(opts.skipped);
+    if (opts.venueId !== undefined) {
+      if (opts.venueId) {
+        const v = window.AurumVenues?.byId?.(opts.venueId) || null;
+        if (v) {
+          trail.venue = v;
+          trail.brAfter = Math.max(0, Math.min(opts.brAfter != null ? opts.brAfter : trail.brAfter, trail.stops.length - 1));
+          trail.brKind = isTeaOnly(v) ? 'afternoon_tea' : ((v.kinds || [])[0] || 'lunch');
+          trail.brMinutes = opts.brMinutes || BREAK_MIN[trail.brKind] || 30;
+          const arr = trail.arrivals?.[trail.brAfter];
+          const h = window.AurumVenues?.hoursAt?.(v, arr || nowDate());
+          trail.brHoursText = h?.text || 'hours not known';
+          trail.brOpen = h?.open ?? null;
+        }
+      } else {
+        trail.venue = null; trail.brAfter = -1; trail.brKind = null; trail.brMinutes = null; trail.brArrive = null; trail.brHoursText = null; trail.brOpen = null;
+      }
+    }
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    return true;
+  }
+
+  // Remove a stop (index) or the café break ('break'). Returns a snapshot for Undo.
+  async function removeStop(index) {
+    if (!trail) return null;
+    const isBreak = index === 'break';
+    if (!isBreak && (index < 0 || index >= trail.stops.length)) return null;
+    if (!isBreak && trail.stops.length <= 1) return null;
+    const snap = {
+      stops: trail.stops.slice(), venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes,
+      leg: walk.leg, run: walk.run, startedAt: walk.startedAt || 0, skipped: [...skipped], d: walk.d
+    };
+    if (isBreak) {
+      if (!trail.venue) return null;
+      const ok = await editTrail(trail.stops, { venueId: null });
+      return ok ? { ...snap, name: snap.venueId ? (window.AurumVenues?.byId?.(snap.venueId)?.n || 'break') : 'break', kind: 'break' } : null;
+    }
+    const name = byId[trail.stops[index]]?.n || '';
+    const stops = trail.stops.filter((_, i) => i !== index);
+    let brAfter = trail.brAfter;
+    if (trail.venue && index <= trail.brAfter) brAfter = Math.max(0, trail.brAfter - 1);
+    const ok = await editTrail(stops, { venueId: trail.venue?.id || null, brAfter, brMinutes: trail.brMinutes });
+    return ok ? { ...snap, name, kind: 'stop', index } : null;
+  }
+
+  // Skip the current stop: mark skipped, route on to the next, keep it in the list.
+  async function skipCurrent() {
+    if (!trail || walk.leg >= trail.stops.length) return null;
+    const i = walk.leg;
+    const name = byId[trail.stops[i]]?.n || '';
+    const snap = {
+      stops: trail.stops.slice(), venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes,
+      leg: walk.leg, run: walk.run, startedAt: walk.startedAt || 0, skipped: [...skipped], d: walk.d
+    };
+    const ok = await editTrail(trail.stops, { skipCurrent: true, venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes });
+    return ok ? { ...snap, name, kind: 'skip' } : null;
+  }
+
+  // Undo: put the walk back exactly as it was (stops, break, progress, skipped).
+  async function undoEdit(snap) {
+    if (!trail || !snap) return false;
+    const ok = await editTrail(snap.stops, {
+      venueId: snap.venueId, brAfter: snap.brAfter, brMinutes: snap.brMinutes,
+      leg: snap.leg, run: snap.run, startedAt: snap.startedAt, skipped: snap.skipped
+    });
+    if (ok) { walk.d = snap.d || 0; saveWalk(); }
+    return ok;
   }
 
   let lastStatus = 0;
@@ -1024,6 +1138,9 @@
     applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
     revealVenues() { venueReveal = true; drawPins(); },
     manualArrive, rerouteFromHere, addToWalk, restoreWalk, saveWalk, isPreview,
+    editTrail, removeStop, skipCurrent, undoEdit,
+    get selected() { return selected; },
+    setSelected(sel) { selected = sel || null; drawPins(); },
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {

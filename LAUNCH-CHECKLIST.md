@@ -97,10 +97,10 @@ to this file in the same commit.
 ## 8. Fonts and libraries
 
 - **What it is:** Inter and Outfit web fonts (Google Fonts CDN), Leaflet 1.9.4, MapLibre GL 4.7.1,
-  leaflet-maplibre-gl 0.1.3, `@google/genai` 1.52.0 (vendored in `vendor/`).
+  leaflet-maplibre-gl 0.1.3, `@google/genai` 1.52.0, Cupertino Pane 1.5.4 (MIT, bottom sheet ? session 12) (vendored in `vendor/`).
 - **Where used:** `index.html` lines 16–24 (Google Fonts links); `vendor/` (all libraries vendored
   locally and precached by `sw.js`).
-- **Why review:** Confirm the licences (Leaflet BSD-2, MapLibre BSD-3, leaflet-maplibre-gl MIT,
+- **Why review:** Confirm the licences (Leaflet BSD-2, MapLibre BSD-3, leaflet-maplibre-gl MIT, Cupertino Pane MIT,
   `@google/genai` Apache-2.0, Inter SIL OFL, Outfit SIL OFL) — these are usually fine with credit.
   Google Fonts is a free CDN; for a commercial app, self-host the fonts to avoid a third-party request
   and any GDPR question about Google Fonts.

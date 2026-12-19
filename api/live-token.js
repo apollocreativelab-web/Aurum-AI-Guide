@@ -165,6 +165,27 @@ const LIVE_TOOLS = [{
         type: 'OBJECT',
         properties: {}
       }
+    },
+    {
+      name: 'remove_stop',
+      behavior: 'BLOCKING',
+      description: 'Take a stop off the visitor\'s current walk (or the café/meal break). Use when the visitor says things like "take the Circus off the walk", "remove the Roman Baths", "drop the coffee stop". The name can be partial. After it succeeds, say the change in one short line, e.g. "Done, I\'ve taken the Circus off the walk." Never mention the removed stop again.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING', description: 'Name of the stop or break to remove, as the visitor said it' }
+        },
+        required: ['name']
+      }
+    },
+    {
+      name: 'skip_stop',
+      behavior: 'BLOCKING',
+      description: 'Skip the stop the visitor is heading to now (the current stop). Use when the visitor says "skip this one", "skip the next stop", "we\'ll miss this one". The stop stays in the list marked skipped and the route goes on to the next stop. After it succeeds, say the change in one short line.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {}
+      }
     }
   ]
 }];
