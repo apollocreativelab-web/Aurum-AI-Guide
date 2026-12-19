@@ -249,7 +249,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=159')
+      sdkPromise = import('/vendor/genai.js?v=160')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1104,6 +1104,15 @@
           },
           required: ['kind']
         }
+      },
+      {
+        name: 'next_direction',
+        behavior: 'BLOCKING',
+        description: 'Get the visitor\'s next turn-by-turn walking direction on the active walk (the next turn, landmark or street, and metres to it). Use whenever the visitor asks "which way now?", "where do I turn?", "what\'s next?" or seems unsure of the route. Never make up directions yourself — always call this tool and read its instruction.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {}
+        }
       }
     ]
   }];
@@ -1421,6 +1430,11 @@
       if (name === 'end_call') {
         pendingEndCall = true;
         return { ok: true, ending: true };
+      }
+      if (name === 'next_direction') {
+        const r = window.AurumNav?.currentInstruction?.();
+        if (!r) return { ok: false, error: 'No walk is active. Offer to start one or open Maps.' };
+        return r;
       }
       if (name === 'walk_control') {
         const action = String(args.action || '');

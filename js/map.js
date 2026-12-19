@@ -246,14 +246,16 @@
     return { pts: [from, to], cum: [0, len], len };
   }
   async function osrmLeg(from, to) {
-    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
     try {
       const r = await osrmFetch(url);
       if (!r.ok) throw new Error('osrm ' + r.status);
       const j = await r.json();
       const route = j.routes && j.routes[0];
       if (!route) throw new Error('no route');
-      return legFromPts(route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })));
+      const leg = legFromPts(route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })));
+      leg.rawSteps = route.legs?.[0]?.steps || null;
+      return leg;
     } catch (e) {
       // Offline / OSRM down: straight line so the walk still works
       return straightLeg(from, to);
@@ -264,7 +266,7 @@
   // point. Falls back to per-leg straight lines if the request fails.
   async function osrmRoute(points) {
     const coords = points.map((p) => `${p.lng},${p.lat}`).join(';');
-    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coords}?overview=full&geometries=geojson`;
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coords}?overview=full&geometries=geojson&steps=true`;
     try {
       const r = await osrmFetch(url);
       if (!r.ok) throw new Error('osrm ' + r.status);
@@ -285,7 +287,9 @@
           if (d < best) { best = d; end = k; }
         }
         if (end < 0) throw new Error('waypoint split failed');
-        legs.push(legFromPts(all.slice(start, end + 1)));
+        const leg = legFromPts(all.slice(start, end + 1));
+        leg.rawSteps = route.legs?.[i - 1]?.steps || null;
+        legs.push(leg);
         start = end;
       }
       legs.approx = false;
@@ -488,6 +492,11 @@
     // One multi-waypoint request for the whole walk (was one request per leg,
     // which at FOSSGIS's 1 req/s took 5-10 s for a typical walk).
     const legs = await osrmRoute([origin, ...ids.map((i) => byId[i])]);
+    legs.forEach((leg, i) => {
+      const s = byId[ids[i]];
+      window.AurumNav?.buildLeg(leg, leg.rawSteps, { stop: s, origin: i === 0 ? origin : byId[ids[i - 1]], S });
+      delete leg.rawSteps;
+    });
     let len = 0, mins = 0;
     const arrivals = [];
     let clock = nowDate().getTime();
@@ -586,7 +595,8 @@
       localStorage.setItem('aurum-walk', JSON.stringify({
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
         brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, leg: walk.leg, run: walk.run,
-        startedAt: walk.startedAt || 0, skipped: [...skipped], savedAt: Date.now()
+        startedAt: walk.startedAt || 0, skipped: [...skipped], savedAt: Date.now(),
+        steps: trail.legs.map((l) => l.steps || null), startCues: trail.legs.map((l) => l.startCue || null)
       }));
     } catch (e) {}
   }
@@ -608,6 +618,15 @@
       venueId: w.venueId, brAfter: w.brAfter, brMinutes: w.brMinutes
     }, true);
     if (!ok || !trail) return false;
+    // Offline restore: OSRM was unreachable, so reuse the saved turn steps.
+    if (Array.isArray(w.steps)) {
+      trail.legs.forEach((leg, i) => {
+        if ((!leg.steps || !leg.steps.length) && Array.isArray(w.steps[i])) {
+          leg.steps = w.steps[i];
+          if (w.startCues?.[i]) leg.startCue = w.startCues[i];
+        }
+      });
+    }
     walk.leg = Math.min(w.leg || 0, trail.stops.length);
     walk.run = !!w.run && walk.leg < trail.stops.length;
     walk.startedAt = w.startedAt || 0;
@@ -626,6 +645,7 @@
     walk.d = 0; walk.last = 0;
     if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     if (!DEMO) walk.run = true;
+    window.AurumNav?.onArrive(i, via);
     drawRoute(); drawPins();
     saveWalk();
     window.AurumUI?.arrive(i, via);
@@ -705,6 +725,7 @@
       return;
     }
     me = posAt(L, walk.d); moveMe();
+    window.AurumNav?.onFix({ accuracy: 5 });
     if (follow) map.panTo([me.lat, me.lng], { animate: false });
     if (ts - lastStatus > 500) { lastStatus = ts; window.AurumUI?.status(); }
     requestAnimationFrame(step);
@@ -757,18 +778,8 @@
       arriveAt(hit, 'gps');
       return;
     }
-    // Off-route: >120 m from the leg line for >60 s → offer a re-route.
-    const leg = trail.legs[walk.leg];
-    if (leg && distToLeg(me, leg) > 120) {
-      if (!offRouteSince) offRouteSince = Date.now();
-      if (!offRouteShown && Date.now() - offRouteSince > 60000) {
-        offRouteShown = true;
-        window.AurumUI?.banner?.('Shall I re-route you from here?', 'Tap the banner to re-plan from your position');
-        try { window.AurumLive?.sendClientContent?.('The visitor seems to have wandered off the route. Briefly offer to re-route them from where they are now.'); } catch (e) {}
-      }
-    } else {
-      offRouteSince = 0;
-    }
+    // Turn-by-turn directions + off-route re-route (nav.js, session 10).
+    window.AurumNav?.onFix({ accuracy: gpsAccuracy });
   }
   function startGps() {
     if (!navigator.geolocation) { gpsPerm = 'unavailable'; return false; }
@@ -816,6 +827,7 @@
     }
     walk.run = !walk.run; walk.last = 0;
     if (walk.run) {
+      window.AurumNav?.onWalkStart();
       if (!walk.startedAt) walk.startedAt = nowDate().getTime();
       follow = true;
       // Prefer real GPS. Simulation only in demo mode (item 4) — never
@@ -832,6 +844,7 @@
 
   function continueWalk() {
     if (!trail || walk.leg >= trail.stops.length) return;
+    window.AurumNav?.onWalkStart();
     if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     walk.run = true; walk.last = 0; follow = true;
     if (!useGps) startGps();
@@ -850,6 +863,7 @@
     follow = false;
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
+    window.AurumNav?.reset();
     venueReveal = false;
     try { localStorage.removeItem('aurum-walk'); } catch (e) {}
     if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed

@@ -8,6 +8,6 @@
     "dev": "npx serve . -l 3000",
     "start": "npx serve . -l 3000",
     "check-text": "node scripts/check-text.mjs",
-    "test": "node --test scripts/test-live.mjs"
+    "test": "node --test scripts/test-live.mjs scripts/test-nav.mjs"
   }
 }

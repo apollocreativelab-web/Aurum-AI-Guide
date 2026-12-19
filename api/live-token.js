@@ -156,6 +156,15 @@ const LIVE_TOOLS = [{
         },
         required: ['kind']
       }
+    },
+    {
+      name: 'next_direction',
+      behavior: 'BLOCKING',
+      description: 'Get the visitor\'s next turn-by-turn walking direction on the active walk (the next turn, landmark or street, and metres to it). Use whenever the visitor asks "which way now?", "where do I turn?", "what\'s next?" or seems unsure of the route. Never make up directions yourself — always call this tool and read its instruction.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {}
+      }
     }
   ]
 }];
