@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '167';
+window.AurumVersion = '168';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -364,7 +364,6 @@ window.AurumVersion = '167';
     if (!t) { if (st) { st.hidden = true; st.innerHTML = ''; st.onclick = null; } return; }
     const fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || !!M.walk.startedAt;
-    if (!started) { st.hidden = true; return; }
     st.hidden = false;
     const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
     if (fin) {
@@ -387,14 +386,19 @@ window.AurumVersion = '167';
       ? `<div class="turn-sub">Approximate route — street routing unavailable right now</div>`
       : '';
     const paused = !M.walk.run;
-    const atStop = paused && M.walk.leg > 0 && !M.walk.d;
+    const atStop = started && paused && M.walk.leg > 0 && !M.walk.d;
     const icon = atStop ? 'arrive' : (nt?.icon || 'straight');
     const main = atStop ? `At ${nx.n}` : (nt?.text || `Head towards ${nx.n}`);
     const dist = !atStop && nt?.distM != null ? fmtTurnDist(nt.distM) : '';
     const sub = atStop
       ? `${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
-      : `Next stop: ${esc(nx.n)} · ${M.walk.leg + 1} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}${paused ? ' · Paused' : ''}`;
-    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${paused ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause'}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+      : `Next stop: ${esc(nx.n)} · ${M.walk.leg + 1} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}${!started ? ' · Not started' : paused ? ' · Paused' : ''}`;
+    const playBtn = !started
+      ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Start'
+      : paused
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
+        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${playBtn}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
     $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); M.toggleWalk(); });
     $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
