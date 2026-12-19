@@ -129,10 +129,11 @@
     const stop = ctx?.stop || {};
     const stopName = stop.n || 'the next stop';
     const mins = Math.max(1, Math.round((leg.len / 60) * (stop.steep ? 1.25 : 1)));
+    const minWord = mins === 1 ? 'minute' : 'minutes';
     leg.steps = [];
     leg.startCue = null;
     if (!rawSteps || !rawSteps.length) {
-      leg.startCue = { text: `I can't give turn-by-turn right now, so head towards ${stopName}, about ${mins} minutes.`, source: 'distance', fallback: true, minutes: mins };
+      leg.startCue = { text: `I can't give turn-by-turn right now, so head towards ${stopName}, about ${mins} ${minWord}.`, source: 'distance', fallback: true, minutes: mins };
       return leg;
     }
     let cum = 0;
@@ -202,12 +203,12 @@
       if (nm && r.at <= 80) { street = nm; break; }
     }
     let text, source;
-    if (street) { text = `Head along ${street} towards ${stopName}, about ${mins} minutes.`; source = 'street'; }
-    else if (stop.n) { text = `Head towards ${stopName}, about ${mins} minutes.`; source = 'poi'; }
+    if (street) { text = `Head along ${street} towards ${stopName}, about ${mins} ${minWord}.`; source = 'street'; }
+    else if (stop.n) { text = `Head towards ${stopName}, about ${mins} ${minWord}.`; source = 'poi'; }
     else {
       const brg = ctx?.origin ? bearing(ctx.origin, stop) : 0;
       const dir = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(brg / 45) % 8];
-      text = `Head ${dir} towards the next stop, about ${mins} minutes.`; source = 'distance';
+      text = `Head ${dir} towards the next stop, about ${mins} ${minWord}.`; source = 'distance';
     }
     leg.startCue = { text, source, minutes: mins };
     return leg;
@@ -400,7 +401,7 @@
       const text = rem <= REM_DIST ? next.reminder : (next.cueDist ? `In about ${round10(rem)} metres, ${next.verb}.` : next.cue);
       return { ...base, instruction: text, metresToTurn: Math.round(rem) };
     }
-    return { ...base, instruction: `Head towards ${stop.n}, about ${mins} minutes.`, metresToTurn: null };
+    return { ...base, instruction: `Head towards ${stop.n}, about ${mins} minute${mins === 1 ? '' : 's'}.`, metresToTurn: null };
   }
 
   function onArrive(i, via) {
