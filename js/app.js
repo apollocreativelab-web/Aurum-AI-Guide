@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '166';
+window.AurumVersion = '167';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -251,7 +251,7 @@ window.AurumVersion = '166';
     }
     const fin = M.walk.leg >= t.stops.length;
     if (fin) pocketOffered = false;
-    const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
+    const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || !!M.walk.startedAt;
     const pocketBtn = $('pillPocket');
     if (pocketBtn) pocketBtn.hidden = !started || fin;
     if (M.walk.run) startBatteryLog(); else if (fin) stopBatteryLog();
@@ -363,7 +363,7 @@ window.AurumVersion = '166';
     const st = $('status');
     if (!t) { if (st) { st.hidden = true; st.innerHTML = ''; st.onclick = null; } return; }
     const fin = M.walk.leg >= t.stops.length;
-    const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
+    const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || !!M.walk.startedAt;
     if (!started) { st.hidden = true; return; }
     st.hidden = false;
     const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
