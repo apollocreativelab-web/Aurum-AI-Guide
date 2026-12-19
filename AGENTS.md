@@ -26,7 +26,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - Voice: browser mic (AudioWorklet, 16kHz PCM) → Live API → 24kHz PCM → hidden `<audio>` element.
 - Text chat + walk building + photos: `/api/chat`, `/api/photo` (Gemini text models).
 - Live tools (function calling): `show_walk`, `guide_to_place`, `open_place`, `clear_walk`,
-  `get_my_surroundings`, `search_facts`, `set_theme`, `find_food`, `open_in_maps`, `end_call`, `walk_control`, `find_nearby`
+  `get_my_surroundings`, `search_facts`, `set_theme`, `find_food`, `open_in_maps`, `end_call`, `walk_control`, `find_nearby`, `next_direction`
   executed client-side against `AurumMap`/`AurumUI`/`AurumFacts`/`AurumVenues`/`AurumAmenities`; results returned to model.
   Tool declarations MUST be mirrored in `api/live-token.js` (locked setup) — see Gotchas.
   `open_place` falls back to a venue lookup; `open_in_maps` opens a Google Maps search for places not in the guide.
@@ -58,6 +58,9 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `data/amenities.json` — practical amenities from OpenStreetMap (toilets, drinking water, benches, pharmacies, taxi ranks, step-free entrances) for the Bath centre bbox; built by `scripts/amenities/fetch.mjs` (Overpass API, mirror fallback; re-run to refresh). Loaded by `js/amenities.js` (`window.AurumAmenities`), precached by SW.
 - `scripts/facts/` — laptop pipeline (not in app): `collect.mjs` (OSM/Wikidata/NHLE/Wikipedia), `ingest.mjs` (Mac-provided `facts-input.csv/.json` in repo root — PRIMARY source), `merge.mjs`, `write.mjs` (Gemini from source only; provided facts pass through), `check.mjs`, `build.mjs` (→ `js/facts.json` + coverage), `review.mjs` (→ `out/review.html`). Needs `GEMINI_API_KEY` in shell env for write/check.
 - `js/map.js` — Leaflet+MapLibre map, OSRM legs, `applyTrail/guideTo/fillGaps/nnOrder`, GPS, walk simulation (demo-only). Exposes `window.AurumMap` (incl. `manualArrive`, `rerouteFromHere`, `addToWalk`, `restoreWalk`, `gpsPerm`, `skipped`, `demo`).
+- `js/nav.js` — turn-by-turn directions (session 10, Part B): `buildLeg(leg, rawSteps, ctx)` builds landmark/street/feature/distance cues from OSRM `steps=true` (stored on `trail.legs[i].steps` + `startCue`, persisted in `aurum-walk` for offline restore); `onFix({accuracy})` snaps to the route, announces leg-start, cue 60–80 m before each turn (earlier when accuracy > 25 m), reminder ~15 m, confirm after, off-route >40 m for 15 s (ignores accuracy > 50 m) → one re-route; `currentInstruction()` for the `next_direction` tool; `say()` sends `[NAV] Say now, briefly: …` to Live (interrupting her if mid-story) or falls back to `speechSynthesis` + banner. Exposes `window.AurumNav`.
+- `js/pocket.js` — pocket mode (session 10, Part C): pure black overlay `#pocket`, `setBarColour('#000000')` + restore, wake lock re-requested on visibilitychange and every 60 s (warning banner if it fails), all touches swallowed except `#pocketUnlock` (3 s hold with filling ring), dim next-stop line, first-time pop-up `#pocketIntro` (`store.pocketIntro`), catch-up line after a lock/pocket spell. Exposes `window.AurumPocket` (`start/enter/exit/on`).
+- `LAUNCH-CHECKLIST.md` — free/community services and licences to review before commercial launch (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts, Overpass, Google Maps links). Standing rule: add any new free/community/trial service in the same commit.
 - `js/live.js` — Gemini Live client: token connect, mic capture, PCM playback via `<audio>`, server barge-in only, tools executor, reconnect/resumption. Exposes `window.AurumLive` (incl. `connecting`, `ready`, `msSinceServer`, `lastError`).
 - `js/call.js` — call state machine (pill modes, intake, arrivals, photo-in-call, idle check, 45-min cap), Live-only. Exposes `window.AurumCall`.
 - `js/voice.js` — one-shot dictation for the chat box and walk builder only (SpeechRecognition). Exposes `window.AurumVoice` (`dictateTo`, `setLang`, `stopListening`, `stopSpeaking`).
@@ -72,6 +75,8 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 - `vendor/` — vendored libs: `genai.js` (`@google/genai@1.52.0` ESM, 285KB), `leaflet/` (1.9.4 js+css+images+LICENSE), `maplibre-gl.js/.css` (4.7.1 + LICENSE), `leaflet-maplibre-gl.js` (0.1.3 + LICENSE). All loaded locally with `?v=` and precached by the SW — no CDN download on weak signal.
 - `scripts/bump.mjs` — one-step version bump (`node scripts/bump.mjs [NN]`): CACHE, SHELL `?v=`, index.html `?v=`, live.js import, `window.AurumVersion`.
 - `scripts/test-live.mjs` — `npm test` (node:test + vm sandbox, no browser): liveOnlySay send-once/retry, no client barge-in, closeTalk with stub AurumVoice, fake-clock 3-min call, stall watch.
+- `scripts/test-nav.mjs` — nav unit tests with the recorded OSRM fixture `scripts/fixtures/osrm-abbey-pulteney-circus.json` (cue/reminder distances, cue source preference, 15 m wobble, accuracy > 50 m, single re-route, straight-line fallback, `next_direction`).
+- `scripts/test-pocket.mjs` — pocket mode tests (bar colour on/off, 1 s vs 3 s hold, swallowed touches, wake lock re-request, wake-lock-fail warning, first-time pop-up). `npm test` runs all three.
 - `manifest.webmanifest`, `icons/`, `img/guide*.jpg`, `img/logo.png` — branding (user-provided logo + guide photo).
 - `poi-coordinates-needed.md/.csv` — POI coordinate checklist (done; user-verified coords already in data.js).
 
