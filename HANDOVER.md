@@ -23,9 +23,10 @@ Brief: `Session 10 follow-up - three fixes 19 Dec.txt` (version 2, replaces the 
 - Not pushed to prod yet. Push with `git push origin main`.
 - Mac's test: reinstall the app; start a walk (turn arrow changes, Pause/End walk in card, Pocket next to call, centre-on-me back); pocket mode fully black with no white strip at the bottom; hold to unlock, end the walk, everything clears.
 
-### Prod test (19 Dec, v166 → v167)
+### Prod test (19 Dec, v166 → v168)
 - Tested live at `https://aurum-ai-guide.vercel.app/?demo=1` (Chrome 150 headless, 390×844): v166 loaded, card showed `90 m / Turn right onto Mulberry Way / Next stop: Bath Abbey · 1 of 3 · arrive 14:11`, Pause/End walk present, Pocket in the bottom bar, no `#walkPill`, centre-on-me visible, 21/2/10 OSRM steps.
 - **Bug found and fixed (v167, `4f3e337`):** pausing before moving hid the card — the "started" check in `status()`/`updateWalkPill()` didn't count `walk.startedAt`, so Pause before any movement made the card disappear and the button never flipped to Resume. Now `started = run || leg > 0 || d > 0 || !!startedAt`. Verified live on v167: Pause → `Resume` + `· Paused`, card stays; Resume → `Pause`.
+- **Bug found and fixed (v168, `f437faf`):** on a real phone the card never appeared after picking a walk — it only showed once a walk was *started*, but the Start button lived in the removed right-hand rail. Now the card shows as soon as a walk is selected, with a **Start** button and `· Not started` in the second line; Start → `Pause` + Pocket button appears; Pause → `Resume` + `· Paused`. Verified live on v168.
 - Also verified live on v166: tap card → stop list; End walk → confirm → Keep going leaves the walk; End walk → End walk clears trail, card, Pocket button; Pocket → first-time pop-up → black overlay (`#000000`), next-stop line, 3 s hold exits and restores `#f6f6f5`; wake-lock-fail warning shown in headless Chrome (no wake lock).
 
 ## Session 10 — walking directions and pocket mode (v159–v165) (DONE in code; Mac's device test pending)
