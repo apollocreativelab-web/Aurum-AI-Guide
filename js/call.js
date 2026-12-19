@@ -885,11 +885,13 @@
   $('talkCta')?.addEventListener('click', startCall);
   $('startCall')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
+    window.AurumSyncBarColour?.();
     window.AurumUIEnsureGps?.(); // location prompt after the explanation (item 6)
     startIntake();
   });
   $('startSkip')?.addEventListener('click', () => {
     const sp = $('startPage'); if (sp) sp.hidden = true;
+    window.AurumSyncBarColour?.();
     window.AurumUIEnsureGps?.();
   });
 

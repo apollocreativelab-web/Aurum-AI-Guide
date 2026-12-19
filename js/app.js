@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '158';
+window.AurumVersion = '159';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -47,6 +47,20 @@ window.AurumVersion = '158';
     set trace(v) { store.trace = !!v; save(); applyPrefs(); }
   };
   const langName = () => (LANGS.find((l) => l[0] === (store.lang || 'en')) || LANGS[0])[1];
+
+  // ---- Status bar colour per screen (Part A, session 10) ----
+  const BAR_WELCOME = '#172d50';
+  const BAR_MAP = '#f6f6f5';
+  function setBarColour(hex) {
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', hex);
+  }
+  function syncBarColour() {
+    const sp = $('startPage');
+    setBarColour(sp && !sp.hidden ? BAR_WELCOME : BAR_MAP);
+  }
+  window.AurumSetBarColour = setBarColour;
+  window.AurumSyncBarColour = syncBarColour;
 
   // ---- Keep screen awake while Aurum is open (Wake Lock API) ----
   let wakeLock = null;
@@ -1428,6 +1442,7 @@ window.AurumVersion = '158';
   $('openSetMenu')?.addEventListener('click', () => setTimeout(refreshDiagCount, 300));
 
   // ---- Start ----
+  syncBarColour();
   applyPrefs();
   renderMsgs();
   updateLocLabel();
@@ -1462,6 +1477,7 @@ window.AurumVersion = '158';
       const restored = await M.restoreWalk();
       if (restored) {
         const sp = $('startPage'); if (sp) sp.hidden = true;
+        syncBarColour();
         ensureGps();
         banner('Welcome back — your walk continues', M.trail?.title || '');
         M.drawPins();
