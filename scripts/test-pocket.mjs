@@ -20,6 +20,7 @@ function makePocket(opts = {}) {
   const els = new Map();
   const docHandlers = new Map();
   const wake = { requests: 0, fail: !!opts.wakeFail, released: 0, listeners: [] };
+  const fsState = { requests: 0, exits: 0, fail: !!opts.fsFail, active: false };
 
   function el(id) {
     if (!els.has(id)) {
@@ -56,6 +57,11 @@ function makePocket(opts = {}) {
     document: {
       readyState: 'complete', visibilityState: 'visible',
       body: { classList: { add() {}, remove() {} } },
+      documentElement: {
+        requestFullscreen: async () => { fsState.requests++; if (fsState.fail) throw new Error('no fullscreen'); fsState.active = true; },
+      },
+      exitFullscreen: async () => { fsState.exits++; fsState.active = false; },
+      get fullscreenElement() { return fsState.active ? {} : null; },
       getElementById: (id) => el(id),
       querySelector: (sel) => sel.includes('theme-color') ? bar : null,
       addEventListener(t, fn) { if (!docHandlers.has(t)) docHandlers.set(t, []); docHandlers.get(t).push(fn); }
@@ -95,7 +101,7 @@ function makePocket(opts = {}) {
     await new Promise((r) => setImmediate(r));
   }
   function frame() { for (const [id, fn] of [...rafs]) { rafs.delete(id); fn(); } }
-  return { sandbox, els, el, bar, wake, events, banners, advance, frame, docHandlers, get now() { return now; } };
+  return { sandbox, els, el, bar, wake, fs: fsState, events, banners, advance, frame, docHandlers, get now() { return now; } };
 }
 
 test('pocket mode: bars go black on entry and restore on exit; events logged', async () => {
@@ -173,4 +179,36 @@ test('pocket mode: first-time pop-up is shown once, then skipped', async () => {
   p.sandbox.AurumPocket.start();
   await new Promise((r) => setImmediate(r));
   assert.equal(p.sandbox.AurumPocket.on, true, 'second time goes straight in');
+});
+
+test('pocket mode: fullscreen is requested on entry, exited on exit, and a drop stays in pocket mode', async () => {
+  const p = makePocket();
+  await p.sandbox.AurumPocket.enter();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.fs.requests, 1);
+  assert.equal(p.fs.active, true);
+  assert.equal(p.events.filter((e) => e.type === 'pocket' && e.kind === 'fullscreen-on').length, 1);
+  // Android drops fullscreen (edge swipe): stay in pocket mode, log it.
+  p.fs.active = false;
+  for (const fn of p.docHandlers.get('fullscreenchange') || []) fn();
+  assert.equal(p.sandbox.AurumPocket.on, true, 'still in pocket mode');
+  assert.equal(p.events.filter((e) => e.type === 'pocket' && e.kind === 'fullscreen-lost').length, 1);
+  // A deliberate tap on the unlock area re-requests fullscreen once.
+  p.el('pocketUnlock').dispatch('pointerdown');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.fs.requests, 2);
+  p.el('pocketUnlock').dispatch('pointerup');
+  // Exit releases fullscreen.
+  p.sandbox.AurumPocket.exit();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.fs.exits, 1);
+  assert.equal(p.fs.active, false);
+});
+
+test('pocket mode: fullscreen failure is logged and pocket mode still works', async () => {
+  const p = makePocket({ fsFail: true });
+  await p.sandbox.AurumPocket.enter();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.sandbox.AurumPocket.on, true);
+  assert.equal(p.events.filter((e) => e.type === 'pocket' && e.kind === 'fullscreen-fail').length, 1);
 });

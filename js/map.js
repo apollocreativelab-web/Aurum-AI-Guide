@@ -194,12 +194,11 @@
   function syncMapBtn() {
     const b = $('mapBtn');
     if (!b) return;
-    const show = gpsFixed || !!trail;
-    b.hidden = !show;
-    const next = (follow && trail) ? 'route' : 'locate';
-    b.dataset.next = next;
-    b.setAttribute('aria-label', next === 'route' ? 'Show the whole walk' : 'Centre on me');
-    b.title = next === 'route' ? 'Show the whole walk' : 'Centre on me';
+    // Centre on me is always available, walks included (session 10 follow-up).
+    b.hidden = false;
+    b.dataset.next = 'locate';
+    b.setAttribute('aria-label', 'Centre on me');
+    b.title = 'Centre on me';
   }
   map.on('dragstart', () => { if (follow) { follow = false; syncMapBtn(); } });
 
@@ -872,7 +871,7 @@
     syncMapBtn();
     window.AurumUI?.renderTrail?.();
     window.AurumUI?.status?.();
-    window.AurumUI?.banner?.('Walk stopped', 'Pick a walk from the menu (top left)');
+    window.AurumUI?.banner?.('Walk ended', 'Pick a walk from the menu (top left)');
   }
 
   // One itinerary for the sheet, the tool result, the chat reply and the log.
@@ -1050,8 +1049,7 @@
   // Map button (zoom buttons are Leaflet's own)
   document.addEventListener('DOMContentLoaded', () => {
     $('mapBtn')?.addEventListener('click', () => {
-      if (follow && trail) { follow = false; fitTrail(); }
-      else window.AurumMap.centreOnMe();
+      window.AurumMap.centreOnMe();
       syncMapBtn();
     });
     syncMapBtn();

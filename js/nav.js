@@ -90,37 +90,50 @@
     const lm = loc ? nearestPoi(loc, ctx.S, 30) : null;
     const exit = ordinal(m.exit || 1);
     const isRound = type === 'roundabout' || type === 'exit roundabout' || type === 'roundabout turn';
-    let cue, reminder, source, cueDist = false;
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    let cue, reminder, source, cueDist = false, short, icon;
+    if (isRound) icon = 'roundabout';
+    else if (type === 'fork' && mod === 'slight left') icon = 'keep-left';
+    else if (type === 'fork' && mod === 'slight right') icon = 'keep-right';
+    else icon = ({ left: 'left', right: 'right', 'slight left': 'slight-left', 'slight right': 'slight-right', 'sharp left': 'sharp-left', 'sharp right': 'sharp-right', straight: 'straight', uturn: 'uturn' })[mod] || 'straight';
     if (lm) {
       source = 'poi';
       const st = street && street.toLowerCase() !== lm.n.toLowerCase() ? street : null;
-      if (isRound) cue = `When you reach ${lm.n}, take the ${exit} exit${st ? ' onto ' + st : ''} of the roundabout.`;
-      else if (mod === 'straight') cue = `When you reach ${lm.n}, keep straight on${st ? ' along ' + st : ''}.`;
-      else cue = `When you reach ${lm.n}, ${d.verb}${st ? ' onto ' + st : ''}.`;
+      if (isRound) {
+        cue = `When you reach ${lm.n}, take the ${exit} exit${st ? ' onto ' + st : ''} of the roundabout.`;
+        short = `Take the ${exit} exit at ${lm.n}${st ? ' onto ' + st : ''}`;
+      } else if (mod === 'straight') {
+        cue = `When you reach ${lm.n}, keep straight on${st ? ' along ' + st : ''}.`;
+        short = `Keep straight past ${lm.n}${st ? ' along ' + st : ''}`;
+      } else {
+        cue = `When you reach ${lm.n}, ${d.verb}${st ? ' onto ' + st : ''}.`;
+        short = `${cap(d.verb)} by ${lm.n}`;
+      }
       reminder = `${d.short} here, by ${lm.n}.`;
     } else if (street) {
       source = 'street';
-      if (isRound) cue = `At the roundabout, take the ${exit} exit onto ${street}.`;
-      else if (type === 'fork') cue = `At the fork, ${d.verb} onto ${street}.`;
-      else if (mod === 'straight') cue = `Continue straight onto ${street}.`;
-      else if (type === 'end of road') cue = `At the end of the road, ${d.verb} onto ${street}.`;
-      else cue = `At the end of this street, ${d.verb} onto ${street}.`;
+      if (isRound) { cue = `At the roundabout, take the ${exit} exit onto ${street}.`; short = `Take the ${exit} exit onto ${street}`; }
+      else if (type === 'fork') { cue = `At the fork, ${d.verb} onto ${street}.`; short = `Keep ${mod.includes('left') ? 'left' : 'right'} onto ${street}`; }
+      else if (mod === 'straight') { cue = `Continue straight onto ${street}.`; short = `Continue straight onto ${street}`; }
+      else if (type === 'end of road') { cue = `At the end of the road, ${d.verb} onto ${street}.`; short = `${cap(d.verb)} onto ${street}`; }
+      else { cue = `At the end of this street, ${d.verb} onto ${street}.`; short = `${cap(d.verb)} onto ${street}`; }
       reminder = `${d.short} here, onto ${street}.`;
     } else if (FEATURE_TYPES.includes(type)) {
       source = 'feature';
-      if (isRound) cue = `At the roundabout, take the ${exit} exit.`;
-      else if (type === 'fork') cue = `At the fork, ${d.verb}.`;
-      else if (type === 'end of road') cue = `At the end of the road, ${d.verb}.`;
-      else if (type === 'merge') cue = `Merge ${d.dir}.`;
-      else cue = `Keep going ${d.dir}.`;
+      if (isRound) { cue = `At the roundabout, take the ${exit} exit.`; short = `Take the ${exit} exit`; }
+      else if (type === 'fork') { cue = `At the fork, ${d.verb}.`; short = `Keep ${mod.includes('left') ? 'left' : 'right'}`; }
+      else if (type === 'end of road') { cue = `At the end of the road, ${d.verb}.`; short = `${cap(d.verb)} at the end of the road`; }
+      else if (type === 'merge') { cue = `Merge ${d.dir}.`; short = `Merge ${d.dir}`; }
+      else { cue = `Keep going ${d.dir}.`; short = `Keep going ${d.dir}`; }
       reminder = `${d.short} here.`;
     } else {
       source = 'distance';
       cueDist = true;
       cue = `In about ${round10(CUE_DIST)} metres, ${d.verb}.`;
+      short = cap(d.verb);
       reminder = `${d.short} here.`;
     }
-    return { cue, reminder, source, cueDist, verb: d.verb, landmark: lm ? lm.n : null, street: street || null };
+    return { cue, reminder, source, cueDist, verb: d.verb, landmark: lm ? lm.n : null, street: street || null, short, icon };
   }
 
   // Attach turn steps + cue sentences to a leg when the walk is built.
@@ -194,7 +207,8 @@
         name: cleanName(r.s.name),
         lat: r.loc?.lat ?? null, lng: r.loc?.lng ?? null,
         cue: c.cue, reminder: c.reminder, cueSource: c.source, cueDist: c.cueDist,
-        verb: c.verb, landmark: c.landmark, street: c.street
+        verb: c.verb, landmark: c.landmark, street: c.street,
+        short: c.short, icon: c.icon
       };
     });
     let street = null;
@@ -382,6 +396,34 @@
     }
   }
 
+  // The very next manoeuvre for the top card (session 10 follow-up, Part 1A):
+  // icon, short instruction, distance on the snapped route, and the stop it
+  // belongs to. Returns null when there is no active walk.
+  function nextTurn() {
+    const m = window.AurumMap;
+    if (!m?.trail || !m.walk || m.walk.leg >= m.trail.stops.length) return null;
+    const trail = m.trail, walk = m.walk, leg = trail.legs[walk.leg];
+    const stop = m.byId[trail.stops[walk.leg]];
+    const proj = projectOnLeg(m.me, leg);
+    const at = proj.offM <= OFF_M ? proj.at : (walk.d || 0);
+    const turns = leg.steps || [];
+    const next = turns.find((t) => t.at > at + 5);
+    const mins = Math.max(1, Math.round(((leg.len - at) / 60) * (stop.steep ? 1.25 : 1)));
+    const base = { stop: stop.n, stopId: stop.id, stopOf: `${walk.leg + 1} of ${trail.stops.length}`, minutesToStop: mins, legLeft: Math.max(0, leg.len - at) };
+    if (next) {
+      const rem = Math.max(0, next.at - at);
+      return {
+        ...base, icon: next.icon || 'straight', text: next.short || next.cue,
+        distM: Math.round(rem), now: rem <= REM_DIST, hasTurn: true,
+        cue: next.cue, cueSource: next.cueSource
+      };
+    }
+    if (leg.startCue?.fallback || !turns.length) {
+      return { ...base, icon: 'straight', text: `Head towards ${stop.n}`, distM: null, now: false, hasTurn: false, fallback: true, minutes: mins };
+    }
+    return { ...base, icon: 'straight', text: `Head towards ${stop.n}`, distM: Math.round(Math.max(0, leg.len - at)), now: false, hasTurn: false, minutes: mins };
+  }
+
   // Current instruction for the next_direction Live tool.
   function currentInstruction() {
     const m = window.AurumMap;
@@ -413,7 +455,7 @@
   function onWalkStart() { reset(); }
 
   window.AurumNav = {
-    buildLeg, projectOnLeg, currentInstruction, onFix, onArrive, onWalkStart, reset,
+    buildLeg, projectOnLeg, currentInstruction, nextTurn, onFix, onArrive, onWalkStart, reset,
     say, chime,
     get state() { return st; }
   };

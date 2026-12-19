@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '165';
+window.AurumVersion = '166';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -125,7 +125,7 @@ window.AurumVersion = '165';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd', 'pocketIntro'];
+  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd', 'pocketIntro', 'endWalk'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -227,36 +227,47 @@ window.AurumVersion = '165';
     acc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="4" r="2"/><path d="M12 7v6h5l2 6M12 10H8M9 14a5 5 0 1 0 6 6"/></svg>'
   };
 
-  // Floating walk pill: shown only once a walk is selected.
+  // Floating walk controls: the walk pill is gone (session 10 follow-up);
+  // the top card holds Pause / End walk, the bottom bar holds Pocket.
   let pocketOffered = false;
+  let pocketHintTimer = null;
+  function pulsePocket() {
+    const b = $('pillPocket'); if (!b) return;
+    b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse');
+    setTimeout(() => b.classList.remove('pulse'), 4200);
+  }
+  function showPocketHint() {
+    const h = $('pocketHint'); if (!h) return;
+    h.hidden = false; h.classList.add('on');
+    clearTimeout(pocketHintTimer);
+    pocketHintTimer = setTimeout(() => { h.classList.remove('on'); h.hidden = true; }, 6000);
+  }
   function updateWalkPill() {
-    const pill = $('walkPill'); if (!pill) return;
     const t = M.trail;
-    pill.hidden = !t;
-    if (!t) { stopBatteryLog(); pocketOffered = false; return; }
+    if (!t) {
+      stopBatteryLog(); pocketOffered = false;
+      const pb = $('pillPocket'); if (pb) pb.hidden = true;
+      return;
+    }
     const fin = M.walk.leg >= t.stops.length;
     if (fin) pocketOffered = false;
+    const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
     const pocketBtn = $('pillPocket');
-    if (pocketBtn) pocketBtn.hidden = !(M.walk.run || M.walk.leg > 0 || M.walk.d > 0) || fin;
+    if (pocketBtn) pocketBtn.hidden = !started || fin;
     if (M.walk.run) startBatteryLog(); else if (fin) stopBatteryLog();
-    // Hannah offers pocket mode once per walk, shortly after it starts.
+    // Hannah offers pocket mode once per walk: by voice in a call, else a
+    // one-line hint above the bottom bar; the Pocket button pulses 3 times.
     if (M.walk.run && !fin && !pocketOffered && !window.AurumPocket?.on) {
       pocketOffered = true;
       setTimeout(() => {
         if (!M.walk.run || window.AurumPocket?.on) return;
-        banner('Want to pop your phone in your pocket?', "Tap pocket mode and I'll guide you by voice.", {
-          ms: 9000, id: 'pocket-offer', trigger: 'pocket',
-          buttons: [
-            { label: 'Pocket mode', onClick: () => window.AurumPocket?.start() },
-            { label: 'Not now', onClick: () => {} }
-          ]
-        });
+        pulsePocket();
+        if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
+          try { window.AurumLive.sendClientContent('Say now, briefly: "Want to pop your phone in your pocket? Tap Pocket and I\'ll guide you by voice."'); } catch (e) {}
+        } else {
+          showPocketHint();
+        }
       }, 4000);
-    }
-    const playBtn = $('pillPlay');
-    if (playBtn) {
-      playBtn.querySelector('span').textContent = fin ? 'Again' : M.walk.run ? 'Pause' : (M.walk.leg > 0 || M.walk.d > 0) ? 'Resume' : 'Start';
-      playBtn.querySelector('svg').innerHTML = M.walk.run ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
     }
   }
 
@@ -268,48 +279,126 @@ window.AurumVersion = '165';
     status();
   }
 
-  // Navigation pill (top): compass arrow always pointing at the next stop.
-  // Arrow rotation is relative to GPS heading when available (so it behaves
-  // like a compass in hand), otherwise absolute bearing from north.
-  function bearingDeg(a, b) {
-    const r = Math.PI / 180;
-    const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
-    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
-    return (Math.atan2(y, x) / r + 360) % 360;
+  // Top card (session 10 follow-up, Part 1A): the walk. Left icon = next
+  // turn (sat-nav style), main line = the turn instruction, distance to the
+  // turn, second line = walk progress, then [Pause] [End walk]. Tapping the
+  // card opens the stop list.
+  const TURN_ICONS = {
+    left: '<path d="M9 20V10a4 4 0 0 1 4-4h5"/><path d="M14 2l4 4-4 4"/>',
+    right: '<path d="M15 20V10a4 4 0 0 0-4-4H6"/><path d="M10 2L6 6l4 4"/>',
+    'slight-left': '<path d="M10 20V11l-4-4"/><path d="M6 11V7h4"/>',
+    'slight-right': '<path d="M14 20V11l4-4"/><path d="M18 11V7h-4"/>',
+    'sharp-left': '<path d="M10 20V8l-5 5"/><path d="M5 13V8h5"/>',
+    'sharp-right': '<path d="M14 20V8l5 5"/><path d="M19 13V8h-5"/>',
+    straight: '<path d="M12 21V4"/><path d="M7 9l5-5 5 5"/>',
+    uturn: '<path d="M7 20V10a5 5 0 0 1 10 0v10"/><path d="M12 15l5 5 5-5" transform="translate(-5 0)"/>',
+    'keep-left': '<path d="M12 21V9l-5 5"/><path d="M7 14V9h5"/>',
+    'keep-right': '<path d="M12 21V9l5 5"/><path d="M17 14V9h-5"/>',
+    roundabout: '<path d="M12 21v-5"/><path d="M12 16a5 5 0 1 1 5-5"/><path d="M17 11l-3-3 3-3"/>',
+    arrive: '<path d="M6 21V4"/><path d="M6 5h11l-2 4 2 4H6"/>'
+  };
+  function turnIcon(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TURN_ICONS[name] || TURN_ICONS.straight}</svg>`;
   }
-  const COMPASS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  function fmtTurnDist(m) {
+    if (m == null) return '';
+    if (m <= 15) return 'Now';
+    if (m < 100) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
+    if (m < 1000) return `${Math.round(m / 10) * 10} m`;
+    return `${(m / 1000).toFixed(1)} km`;
+  }
+  function openWalkInfo() {
+    const t = M.trail; if (!t) return;
+    $('wiTitle').textContent = t.title;
+    const levelBadge = t.steep ? `<span>${IC.acc}Includes a steep climb</span>` : (t.sf ? `<span>${IC.acc}Mostly level route</span>` : '');
+    const it = M.itinerary ? M.itinerary() : null;
+    const tot = it?.totals;
+    $('wiMeta').innerHTML = `<span>${IC.clock}${tot ? `About ${fmt(tot.totalMinutes)} · ${it.started ? 'ends' : 'if you start now, ends'} about ${tot.endsAt}` : fmt(t.mins)}</span><span>${IC.walk}${tot ? `${tot.walkMinutes} min walking · ${km(tot.metres)}` : km(t.len)}</span><span>${IC.pin}${t.stops.length} stops${t.venue ? ' + break' : ''}</span>${levelBadge}`;
+    let h = '';
+    if (it) {
+      let stopNo = 0;
+      it.rows.forEach((r) => {
+        if (r.type === 'walk') {
+          h += `<li class="walkrow"><span class="n">↓</span><span class="t">${r.minutes} min walk · ${km(r.metres)}</span></li>`;
+        } else if (r.type === 'stop') {
+          const i = stopNo++;
+          const s = byId[r.id];
+          const isSkipped = M.skipped?.has(i);
+          const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
+          const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
+          h += `<li data-s="${r.id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.minutes} min · ${sub}</span>${r.todo ? `<span class="s todo">${esc(r.todo)}</span>` : ''}</span></li>`;
+        } else if (r.type === 'break') {
+          const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
+          h += `<li data-v="${r.venueId}" class="brk"><span class="n">${icon}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min · ${esc(r.band)}${r.partner ? ' · Partner' : ''} · ${esc(r.hoursToday)} · check before you go</span></span></li>`;
+        }
+      });
+    } else {
+      t.stops.forEach((id, i) => {
+        const s = byId[id];
+        const isSkipped = M.skipped?.has(i);
+        const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
+        const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
+        h += `<li data-s="${id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${sub}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
+        if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
+      });
+    }
+    $('wiStops').innerHTML = h;
+    openModal('walkInfo');
+  }
+  function askEndWalk() {
+    const t = M.trail; if (!t) return;
+    const visited = Math.min(M.walk.leg, t.stops.length);
+    $('ewText').textContent = `You've visited ${visited} of ${t.stops.length} stops. You can start it again later from Walks.`;
+    openModal('endWalk');
+  }
+  function endWalk() {
+    closeModal('endWalk');
+    try { window.AurumPocket?.exit?.(); } catch (e) {}
+    try { window.AurumCall?.closeTalk?.('endwalk'); } catch (e) {}
+    M.stopWalk();
+  }
   function status() {
     updateWalkPill();
-    const t = M.trail; if (!t) return;
-    const st = $('status'), fin = M.walk.leg >= t.stops.length;
+    const t = M.trail;
+    const st = $('status');
+    if (!t) { if (st) { st.hidden = true; st.innerHTML = ''; st.onclick = null; } return; }
+    const fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0;
     if (!started) { st.hidden = true; return; }
     st.hidden = false;
     const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
-    if (fin) { st.innerHTML = `<div class="k">Walk complete</div><div class="n">Well walked!</div>${prog}`; return; }
+    if (fin) {
+      st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon('arrive')}</span><div class="nav-main"><div class="turn-main">Walk complete</div><div class="turn-sub">Well walked!</div></div></div>${prog}`;
+      return;
+    }
     const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
-    const brg = bearingDeg(M.me, nx);
-    const heading = M.gpsHeading;
-    const rel = heading != null ? ((brg - heading + 540) % 360) - 180 : brg;
-    const arrow = `<span class="nav-arrow" style="transform:rotate(${Math.round(rel)}deg)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 L19 21 L12 16.5 L5 21 Z"/></svg></span>`;
-    const dirWord = heading != null
-      ? (Math.abs(rel) <= 30 ? 'ahead' : rel > 30 && rel <= 120 ? 'right' : rel < -30 && rel >= -120 ? 'left' : 'behind')
-      : COMPASS8[Math.round(brg / 45) % 8];
+    const nt = window.AurumNav?.nextTurn?.() || null;
     const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));
     const arriveAt = M.hm ? M.hm(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000)) : '';
     const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
     const locOff = !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
     const locLine = locOff
-      ? `<div class="d">Location is off — allow it for automatic stops</div><button class="btn pri" id="manualArrive" style="margin-top:6px">I'm at ${esc(nx.n)}</button>`
+      ? `<div class="turn-sub">Location is off — allow it for automatic stops</div><button class="btn pri" id="manualArrive" style="margin-top:6px">I'm at ${esc(nx.n)}</button>`
       : '';
     const previewLine = t.preview
-      ? `<div class="d">You're not in Bath yet — this preview starts at Bath Spa station. It will start from where you are when you arrive.</div>`
+      ? `<div class="turn-sub">You're not in Bath yet — this preview starts at Bath Spa station. It will start from where you are when you arrive.</div>`
       : '';
     const approxLine = t.approx
-      ? `<div class="d">Approximate route — street routing unavailable right now</div>`
+      ? `<div class="turn-sub">Approximate route — street routing unavailable right now</div>`
       : '';
-    st.innerHTML = `<div class="nav-row">${arrow}<div class="nav-main"><div class="k">Next · ${M.walk.leg + 1} of ${t.stops.length} · ${dirWord}</div><div class="n">${esc(nx.n)}</div><div class="d">${km(left)} · ${eta} min${arriveAt ? ` · arrive about ${arriveAt}` : ''}${M.walk.run ? '' : ' · paused'}</div></div></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    const paused = !M.walk.run;
+    const atStop = paused && M.walk.leg > 0 && !M.walk.d;
+    const icon = atStop ? 'arrive' : (nt?.icon || 'straight');
+    const main = atStop ? `At ${nx.n}` : (nt?.text || `Head towards ${nx.n}`);
+    const dist = !atStop && nt?.distM != null ? fmtTurnDist(nt.distM) : '';
+    const sub = atStop
+      ? `${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
+      : `Next stop: ${esc(nx.n)} · ${M.walk.leg + 1} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}${paused ? ' · Paused' : ''}`;
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${paused ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume' : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause'}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
+    $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); M.toggleWalk(); });
+    $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
+    st.onclick = (e) => { if (e.target.closest('button')) return; openWalkInfo(); };
   }
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
@@ -627,47 +716,10 @@ window.AurumVersion = '165';
   $('menuX')?.addEventListener('click', () => closeModal('menu'));
   $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
-  $('pillPlay')?.addEventListener('click', () => M.toggleWalk());
-  $('pillStop')?.addEventListener('click', () => M.stopWalk());
   $('pillPocket')?.addEventListener('click', () => window.AurumPocket?.start());
-  $('pillInfo')?.addEventListener('click', () => {
-    const t = M.trail; if (!t) return;
-    $('wiTitle').textContent = t.title;
-    const levelBadge = t.steep ? `<span>${IC.acc}Includes a steep climb</span>` : (t.sf ? `<span>${IC.acc}Mostly level route</span>` : '');
-    const it = M.itinerary ? M.itinerary() : null;
-    const tot = it?.totals;
-    $('wiMeta').innerHTML = `<span>${IC.clock}${tot ? `About ${fmt(tot.totalMinutes)} · ${it.started ? 'ends' : 'if you start now, ends'} about ${tot.endsAt}` : fmt(t.mins)}</span><span>${IC.walk}${tot ? `${tot.walkMinutes} min walking · ${km(tot.metres)}` : km(t.len)}</span><span>${IC.pin}${t.stops.length} stops${t.venue ? ' + break' : ''}</span>${levelBadge}`;
-    let h = '';
-    if (it) {
-      let stopNo = 0;
-      it.rows.forEach((r) => {
-        if (r.type === 'walk') {
-          h += `<li class="walkrow"><span class="n">↓</span><span class="t">${r.minutes} min walk · ${km(r.metres)}</span></li>`;
-        } else if (r.type === 'stop') {
-          const i = stopNo++;
-          const s = byId[r.id];
-          const isSkipped = M.skipped?.has(i);
-          const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
-          const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
-          h += `<li data-s="${r.id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.minutes} min · ${sub}</span>${r.todo ? `<span class="s todo">${esc(r.todo)}</span>` : ''}</span></li>`;
-        } else if (r.type === 'break') {
-          const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
-          h += `<li data-v="${r.venueId}" class="brk"><span class="n">${icon}</span><span class="t">${esc(r.name)}<span class="s">${r.arrive} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min · ${esc(r.band)}${r.partner ? ' · Partner' : ''} · ${esc(r.hoursToday)} · check before you go</span></span></li>`;
-        }
-      });
-    } else {
-      t.stops.forEach((id, i) => {
-        const s = byId[id];
-        const isSkipped = M.skipped?.has(i);
-        const cls = isSkipped ? 'skipped' : i < M.walk.leg ? 'done' : '';
-        const sub = isSkipped ? 'Skipped' : esc(s.t.filter((x) => x !== 'indoor').slice(0, 2).map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '));
-        h += `<li data-s="${id}" class="${cls}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}<span class="s">${sub}</span></span><span class="m">${Math.max(1, Math.round(walkMin(t.legs[i].len)))} min walk</span></li>`;
-        if (t.venue && i === t.brAfter) { const vk = (t.venue.kinds && t.venue.kinds[0]) || (t.venue.k === 'wine' ? 'dinner' : t.venue.k === 'coffee' ? 'cafe' : 'lunch'); h += `<li data-v="${t.venue.id}" class="brk"><span class="n">${vk === 'dinner' ? 'W' : vk === 'cafe' ? 'C' : 'F'}</span><span class="t">${esc(t.venue.n)}<span class="s">${t.venue.partner ? 'Partner · ' : ''}${esc(t.venue.band || '')}${t.venue.sample ? ' · sample venue' : ''}</span></span><span class="m">Break</span></li>`; }
-      });
-    }
-    $('wiStops').innerHTML = h;
-    openModal('walkInfo');
-  });
+  $('ewEnd')?.addEventListener('click', endWalk);
+  $('ewKeep')?.addEventListener('click', () => closeModal('endWalk'));
+  $('endWalk')?.addEventListener('click', (e) => { if (e.target.id === 'endWalk') closeModal('endWalk'); });
   $('wiX')?.addEventListener('click', () => closeModal('walkInfo'));
   $('walkInfo')?.addEventListener('click', (e) => { if (e.target.id === 'walkInfo') closeModal('walkInfo'); });
   $('wiStops')?.addEventListener('click', (e) => {
@@ -1246,7 +1298,15 @@ window.AurumVersion = '165';
     }
     const now = Date.now();
     const lines = [...pendingReqs.values()].map((p) => `${p.cat} ${Math.round((now - p.t0) / 1000)}s ${p.url.slice(0, 60)}`);
-    debugEl.textContent = lines.length ? 'Pending:\n' + lines.join('\n') : 'No pending requests';
+    // Edge-to-edge check (session 10 follow-up, Part 2b): if the bottom inset
+    // is 0, viewport-fit=cover is not active in the installed app.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    const insetB = Math.round(probe.getBoundingClientRect().height);
+    probe.remove();
+    const edge = `insetB ${insetB}px · innerH ${window.innerHeight} · screenH ${window.screen?.height ?? '?'} · ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] || 'Chrome ?'}`;
+    debugEl.textContent = (lines.length ? 'Pending:\n' + lines.join('\n') : 'No pending requests') + '\n' + edge;
   }
   if (DEBUG) setInterval(renderDebug, 1000);
 
@@ -1380,7 +1440,7 @@ window.AurumVersion = '165';
 
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
-    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard,
+    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },

@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=165">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=165">
-<link rel="modulepreload" href="/vendor/retry.js?v=165">
+<link rel="modulepreload" href="/vendor/genai.js?v=166">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=166">
+<link rel="modulepreload" href="/vendor/retry.js?v=166">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=165">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=165">
-<link rel="stylesheet" href="/styles.css?v=165">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=166">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=166">
+<link rel="stylesheet" href="/styles.css?v=166">
 </head>
 <body>
 
@@ -81,10 +81,12 @@
     <button class="cbtn end mode-call" id="tEnd" aria-label="End call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
     <button class="cbtn dec mode-ring" id="tDecline" aria-label="Decline"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
     <button class="cbtn ans mode-ring" id="tAnswer" aria-label="Answer"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></button>
+    <button class="cbtn pocket" id="pillPocket" aria-label="Pocket mode" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M9 13h6"/></svg><span>Pocket</span></button>
   </div>
+  <div id="pocketHint" hidden>Tap Pocket to walk hands-free</div>
   <div class="fabs" id="fabs"></div>
   <input type="file" id="photo" accept="image/*" capture="environment" hidden>
-  <button class="mapbtn" id="mapBtn" hidden aria-label="Centre on me"><svg class="ic-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><svg class="ic-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></svg></button>
+  <button class="mapbtn" id="mapBtn" aria-label="Centre on me"><svg class="ic-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="attrib" id="attrib" aria-label="Map credits">©</button>
 </section>
 
@@ -236,15 +238,16 @@
   </div>
 </div>
 
-  <div id="walkPill" hidden>
-    <button id="pillPlay" aria-label="Start or pause walk"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start</span></button>
-    <button id="pillStop" aria-label="Cancel walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Stop</span></button>
-    <button id="pillInfo" aria-label="Walk route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h6.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H15"/></svg><span>Route</span></button>
-    <button id="pillPocket" aria-label="Pocket mode" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M9 13h6"/></svg><span>Pocket</span></button>
-  </div>
-<div id="pocket" hidden aria-hidden="true">
+  <div id="pocket" hidden aria-hidden="true">
   <div id="pocketNext"></div>
   <button id="pocketUnlock" aria-label="Hold to unlock"><span class="ring"></span><span class="lbl">Hold to unlock</span></button>
+</div>
+<div class="modal" id="endWalk" role="dialog" aria-modal="true" aria-labelledby="ewH">
+  <div class="box ewbox">
+    <h2 id="ewH">End the walk?</h2>
+    <p id="ewText"></p>
+    <div class="ewbtns"><button class="btn ewEnd" id="ewEnd">End walk</button><button class="btn pri" id="ewKeep">Keep going</button></div>
+  </div>
 </div>
 <div class="modal" id="pocketIntro" role="dialog" aria-modal="true" aria-labelledby="piH">
   <div class="box">
@@ -265,20 +268,20 @@
   <button class="btn" id="installNo" style="background:#ffffff26;color:#fff;border:0">Later</button>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=165"></script>
-<script src="/vendor/maplibre-gl.js?v=165"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=165"></script>
-<script src="/js/data.js?v=165"></script>
-<script src="/js/telemetry.js?v=165"></script>
-<script src="/js/facts.js?v=165"></script>
-<script src="/js/venues.js?v=165"></script>
-<script src="/js/amenities.js?v=165"></script>
-<script src="/js/map.js?v=165"></script>
-<script src="/js/nav.js?v=165"></script>
-<script src="/js/pocket.js?v=165"></script>
-<script src="/js/voice.js?v=165"></script>
-<script src="/js/live.js?v=165"></script>
-<script src="/js/call.js?v=165"></script>
-<script src="/js/app.js?v=165"></script>
+<script src="/vendor/leaflet/leaflet.js?v=166"></script>
+<script src="/vendor/maplibre-gl.js?v=166"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=166"></script>
+<script src="/js/data.js?v=166"></script>
+<script src="/js/telemetry.js?v=166"></script>
+<script src="/js/facts.js?v=166"></script>
+<script src="/js/venues.js?v=166"></script>
+<script src="/js/amenities.js?v=166"></script>
+<script src="/js/map.js?v=166"></script>
+<script src="/js/nav.js?v=166"></script>
+<script src="/js/pocket.js?v=166"></script>
+<script src="/js/voice.js?v=166"></script>
+<script src="/js/live.js?v=166"></script>
+<script src="/js/call.js?v=166"></script>
+<script src="/js/app.js?v=166"></script>
 </body>
 </html>

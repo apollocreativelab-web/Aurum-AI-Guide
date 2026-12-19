@@ -79,6 +79,41 @@
     document.body.classList.remove('pocket-on');
   }
 
+  // ---- Fullscreen API (session 10 follow-up, Part 2): pocket mode only ----
+  // On Android this hides both system bars so the screen is completely black.
+  // If Android drops fullscreen (edge swipe / back gesture) we stay in pocket
+  // mode; fullscreen is only re-requested on the next deliberate tap of the
+  // unlock button, never in a loop.
+  let fsWanted = false;
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  async function requestFs() {
+    if (fsEl()) return true;
+    const el = document.documentElement;
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!fn) { log('fullscreen-fail'); return false; }
+    try {
+      const p = fn.call(el, { navigationUI: 'hide' });
+      if (p && p.then) await p;
+      log('fullscreen-on');
+      return true;
+    } catch (e) {
+      log('fullscreen-fail');
+      return false;
+    }
+  }
+  async function exitFs() {
+    if (!fsEl()) return;
+    const fn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!fn) return;
+    try { await fn.call(document); } catch (e) {}
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!on) return;
+    if (fsEl()) return;
+    // Android dropped fullscreen while pocket mode is on: stay black.
+    log('fullscreen-lost');
+  });
+
   async function enter(opts = {}) {
     if (on) return true;
     const ok = await requestWake();
@@ -87,6 +122,7 @@
       window.AurumUI?.banner?.('Your phone may lock itself, so keep it unlocked.', '', { ms: 6000, id: 'pocket-warn', trigger: 'pocket' });
     }
     on = true;
+    fsWanted = true;
     legAtEnter = window.AurumMap?.walk?.leg ?? -1;
     prevBar = document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || null;
     window.AurumSetBarColour?.('#000000');
@@ -96,12 +132,15 @@
     startWakeLoop();
     log('on');
     try { window.AurumUI?.closeModal?.('pocketIntro'); } catch (e) {}
+    // Must be called from the user gesture that started pocket mode.
+    if (!opts.noFs) requestFs();
     return true;
   }
 
   function exit() {
     if (!on) return;
     on = false;
+    fsWanted = false;
     stopWakeLoop();
     try { wakeLock?.release?.(); } catch (e) {}
     wakeLock = null;
@@ -111,6 +150,7 @@
     else window.AurumSyncBarColour?.();
     prevBar = null;
     log('off');
+    exitFs();
     // Re-sync position and route after a lock / pocket spell.
     try { window.AurumMap?.refreshPosition?.(); } catch (e) {}
     catchUp();
@@ -158,6 +198,9 @@
   function beginHold(e) {
     if (!on) return;
     e.preventDefault();
+    // A deliberate tap on the unlock area after Android dropped fullscreen
+    // re-requests it (never in a loop).
+    if (fsWanted && !fsEl()) requestFs();
     if (holdStart) return;
     holdStart = Date.now();
     setRing(0);
@@ -230,6 +273,7 @@
     start, enter, exit, openIntro,
     get on() { return on; },
     get wakeLocked() { return !!wakeLock; },
+    get fullscreen() { return !!fsEl(); },
     refreshNext
   };
 
