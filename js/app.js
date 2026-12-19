@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '168';
+window.AurumVersion = '169';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -125,7 +125,7 @@ window.AurumVersion = '168';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd', 'pocketIntro', 'endWalk'];
+  const MODALS = ['chat', 'menu', 'walkInfo', 'story', 'settings', 'walkEnd', 'pocketIntro', 'endWalk', 'permCard'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -146,6 +146,7 @@ window.AurumVersion = '168';
     if (!el) return;
     const was = el.classList.contains('on');
     el.classList.remove('on');
+    if (id === 'settings') el.classList.remove('overStart');
     syncMapAria();
     if (was) {
       if (modalReturn && document.contains(modalReturn)) { try { modalReturn.focus({ preventScroll: true }); } catch (e) {} }
@@ -165,7 +166,10 @@ window.AurumVersion = '168';
   $('settings')?.addEventListener('click', (e) => { if (e.target.id === 'settings') closeModal('settings'); });
   $('sX')?.addEventListener('click', () => closeModal('story'));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { MODALS.forEach(closeModal); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise(); }
+    if (e.key === 'Escape') {
+      if ($('permCard')?.classList.contains('on')) { $('permNo')?.click(); return; }
+      MODALS.forEach(closeModal); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise();
+    }
   });
 
   // No bottom sheet: full-screen map. Chat opens as its own modal from the
@@ -255,6 +259,11 @@ window.AurumVersion = '168';
     const pocketBtn = $('pillPocket');
     if (pocketBtn) pocketBtn.hidden = !started || fin;
     if (M.walk.run) startBatteryLog(); else if (fin) stopBatteryLog();
+    // Session 11, Part C2: first walk start is a good moment to offer install.
+    if (M.walk.run && !fin && !window.__installWalkOffered && !window.__restoringWalk) {
+      window.__installWalkOffered = true;
+      try { window.AurumInstall?.walkStarted?.(); } catch (e) {}
+    }
     // Hannah offers pocket mode once per walk: by voice in a call, else a
     // one-line hint above the bottom bar; the Pocket button pulses 3 times.
     if (M.walk.run && !fin && !pocketOffered && !window.AurumPocket?.on) {
@@ -685,6 +694,7 @@ window.AurumVersion = '168';
     r.budgetMin = r.budgetMin || parseBudget(q);
     r.source = 'chat';
     await M.applyTrail(r);
+    window.AurumUIEnsureGpsExplained?.();
     if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
     else if (fallbackKind === 'unreachable') r.intro = "I couldn't reach my planner, so here's a simpler walk. " + (r.intro || '');
     if (msgEl) msgEl.textContent = r.intro || 'Your walk is ready. Press Start when you are.';
@@ -712,6 +722,7 @@ window.AurumVersion = '168';
     const p = PRE.find((x) => x.title === title);
     if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
     closeModal('menu');
+    window.AurumUIEnsureGpsExplained?.();
   }
   $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
 
@@ -1221,6 +1232,7 @@ window.AurumVersion = '168';
     $('pttOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.ptt === true)));
     $('traceOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.trace !== false)));
     window.AurumVoice?.setLang(store.lang || 'en');
+    const sl = $('startLang')?.querySelector('span'); if (sl) sl.textContent = (store.lang || 'en').toUpperCase();
   }
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
   $('sizes')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
@@ -1452,29 +1464,215 @@ window.AurumVersion = '168';
     themeName(id) { return (VISITOR_THEMES.find((t) => t.id === id) || VISITOR_THEMES[0]).n; }
   };
 
-  // ---- PWA install prompt (ask on open) ----
+  // ---- Welcome screen (session 11, Part A) ----
+  const FEATURES = { cardCode: false };
+  const WELCOME_SHOWN_AT = Date.now();
+  function hasWalkInProgress() {
+    try {
+      const w = JSON.parse(localStorage.getItem('aurum-walk') || 'null');
+      if (!w || !Array.isArray(w.stops) || !w.stops.length) return false;
+      if (Date.now() - (w.savedAt || 0) > 12 * 3600 * 1000) return false;
+      if ((w.leg || 0) >= w.stops.length) return false;
+      return !!(w.run || w.startedAt || (w.leg || 0) > 0);
+    } catch (e) { return false; }
+  }
+  function welcomeLog(choice) {
+    try { window.AurumTelemetry?.log('welcome', { choice, ms: Date.now() - WELCOME_SHOWN_AT }); } catch (e) {}
+  }
+  function hideWelcome() {
+    const sp = $('startPage'); if (sp) sp.hidden = true;
+    window.AurumSyncBarColour?.();
+  }
+  const PHONE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
+  function renderWelcome() {
+    const cont = hasWalkInProgress();
+    const pri = $('startPrimary'), sec = $('startSecondary');
+    if (pri) pri.innerHTML = cont ? 'Continue your walk' : PHONE_SVG + '<span>Call Hannah</span>';
+    if (sec) sec.textContent = cont ? 'Call Hannah' : 'Pick a ready-made walk';
+    const cc = $('startCardCode'); if (cc) cc.hidden = !FEATURES.cardCode;
+    const lg = $('startLang');
+    if (lg) { const s = lg.querySelector('span'); if (s) s.textContent = (store.lang || 'en').toUpperCase(); }
+  }
+  $('startPrimary')?.addEventListener('click', () => {
+    const cont = hasWalkInProgress();
+    welcomeLog(cont ? 'continue' : 'call');
+    hideWelcome();
+    if (cont) { window.AurumUIEnsureGpsExplained?.(); window.AurumCall?.continueWalk?.(); }
+    else window.AurumCall?.startIntake?.();
+  });
+  $('startSecondary')?.addEventListener('click', () => {
+    const cont = hasWalkInProgress();
+    if (cont) { welcomeLog('call'); hideWelcome(); window.AurumCall?.startIntake?.(); }
+    else { welcomeLog('walks'); hideWelcome(); openModal('menu'); }
+  });
+  $('startMap')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    welcomeLog('map');
+    hideWelcome();
+    window.AurumExploreRequested = true;
+    window.AurumUIEnsureGpsExplained?.();
+  });
+  $('startLang')?.addEventListener('click', () => {
+    welcomeLog('language');
+    $('settings')?.classList.add('overStart');
+    openModal('settings');
+    setTimeout(() => { try { $('lang')?.scrollIntoView({ block: 'center' }); $('lang')?.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  });
+
+  // ---- Permission explainers (session 11, Part B) ----
+  const PERM_CFG = {
+    mic: {
+      title: 'Hannah needs your microphone',
+      text: 'So you can talk to her. Your phone will ask you next.',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>'
+    },
+    location: {
+      title: 'Hannah needs your location',
+      text: "So she can guide you and tell you about what's around you.",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>'
+    }
+  };
+  let permPending = null;
+  function permLog(kind, step, result) {
+    try { window.AurumTelemetry?.log('perm', { kind, step, result }); } catch (e) {}
+  }
+  async function permState(kind) {
+    try {
+      if (navigator.permissions?.query) {
+        const st = await navigator.permissions.query({ name: kind === 'mic' ? 'microphone' : 'geolocation' });
+        return st.state;
+      }
+    } catch (e) {}
+    try {
+      const f = localStorage.getItem('aurum-perm-' + kind);
+      if (f === 'granted' || f === 'denied') return f;
+    } catch (e) {}
+    return 'prompt';
+  }
+  function permFlag(kind, v) { try { localStorage.setItem('aurum-perm-' + kind, v); } catch (e) {} }
+  async function watchPromptResult(kind) {
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const st = await permState(kind);
+      if (st === 'granted' || st === 'denied') { permFlag(kind, st); permLog(kind, 'prompt', st); return; }
+    }
+  }
+  function showPermExplainer(kind, cb) {
+    const cfg = PERM_CFG[kind];
+    if (!cfg) { cb?.(); return; }
+    permPending = { kind, cb };
+    $('permH').textContent = cfg.title;
+    $('permT').textContent = cfg.text;
+    $('permIcon').innerHTML = cfg.icon;
+    openModal('permCard');
+  }
+  $('permNo')?.addEventListener('click', () => {
+    const p = permPending; permPending = null;
+    closeModal('permCard');
+    if (p) permLog(p.kind, 'explainer', 'notnow');
+  });
+  $('permGo')?.addEventListener('click', () => {
+    const p = permPending; permPending = null;
+    closeModal('permCard');
+    if (!p) return;
+    permLog(p.kind, 'explainer', 'continue');
+    permFlag(p.kind, 'asked');
+    try { p.cb?.(); } catch (e) {}
+    watchPromptResult(p.kind);
+  });
+  async function ensurePerm(kind, cb) {
+    const st = await permState(kind);
+    if (st === 'granted' || st === 'denied') { cb?.(); return true; }
+    let asked = false;
+    try { asked = localStorage.getItem('aurum-perm-' + kind) === 'asked'; } catch (e) {}
+    if (asked) { cb?.(); return true; }
+    showPermExplainer(kind, cb);
+    return false;
+  }
+  window.AurumPerm = { ensure: ensurePerm, state: permState };
+
+  // ---- PWA install pop-up, Android only (session 11, Part C) ----
   let deferredInstall = null;
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  let installShownThisSession = false;
+  let installPendingTrigger = null;
+  let installRetryTimer = null;
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isTouch = () => !!window.matchMedia?.('(pointer: coarse)').matches;
+  function installAsked() { try { return localStorage.getItem('aurum-install-asked') === '1'; } catch (e) { return false; } }
+  function installLog(step, trigger, extra) {
+    try { window.AurumTelemetry?.log('install', { step, trigger: trigger || null, ...(extra || {}) }); } catch (e) {}
+  }
+  function syncInstallItem() {
+    const b = $('setInstall');
+    if (b) b.hidden = !(deferredInstall && !isStandalone());
+  }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstall = e;
-    if (!isStandalone && !store.installDismissed) $('installBar').hidden = false;
+    installLog('available', null);
+    syncInstallItem();
   });
-  $('installYes')?.addEventListener('click', async () => {
-    $('installBar').hidden = true;
-    if (deferredInstall) {
-      deferredInstall.prompt();
-      try { await deferredInstall.userChoice; } catch (e) {}
-      deferredInstall = null;
-    } else {
-      banner('To install', 'Browser menu ⋮ → “Install app” / “Add to Home screen”');
-    }
+  window.addEventListener('appinstalled', () => {
+    deferredInstall = null;
+    installLog('installed', null);
+    window.AurumPopup?.close();
+    syncInstallItem();
   });
-  $('installNo')?.addEventListener('click', () => {
-    $('installBar').hidden = true;
-    store.installDismissed = true; save();
-  });
-  window.addEventListener('appinstalled', () => { $('installBar').hidden = true; });
+  function canShowInstall() {
+    return !!deferredInstall && !isStandalone() && isTouch() && !installAsked() && !installShownThisSession;
+  }
+  async function doInstall(trigger) {
+    const ev = deferredInstall;
+    if (!ev) return;
+    installLog('accepted', trigger);
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      const outcome = choice?.outcome || 'unknown';
+      installLog('outcome', trigger, { outcome });
+      if (outcome !== 'accepted') { try { localStorage.setItem('aurum-install-asked', '1'); } catch (e) {} }
+    } catch (e) {}
+    deferredInstall = null;
+    syncInstallItem();
+  }
+  function showInstallPopup(trigger) {
+    if (!canShowInstall()) return false;
+    installShownThisSession = true;
+    installLog('shown', trigger);
+    window.AurumPopup?.open({
+      icon: '/img/logo.png',
+      title: 'Add Hannah to your home screen?',
+      text: 'Opens full screen with her own icon, and pocket mode works best.',
+      buttons: [
+        { label: 'Continue in browser', onClick: () => { try { localStorage.setItem('aurum-install-asked', '1'); } catch (e) {} installLog('dismissed', trigger); } },
+        { label: 'Install', primary: true, onClick: () => doInstall(trigger) }
+      ]
+    });
+    return true;
+  }
+  function scheduleInstallCheck() {
+    if (installRetryTimer) return;
+    const wait = Math.max(0, 30000 - (Date.now() - WELCOME_SHOWN_AT));
+    installRetryTimer = setTimeout(() => {
+      installRetryTimer = null;
+      if (!installPendingTrigger || !canShowInstall()) { installPendingTrigger = null; return; }
+      const busy = window.AurumPocket?.on || (window.AurumCall?.isActive?.() && window.AurumLive?.state === 'speak') || window.AurumPopup?.isOpen?.();
+      if (busy) { installRetryTimer = setTimeout(() => { installRetryTimer = null; scheduleInstallCheck(); }, 5000); return; }
+      const tr = installPendingTrigger; installPendingTrigger = null;
+      showInstallPopup(tr);
+    }, wait);
+  }
+  function requestInstall(trigger) {
+    if (!canShowInstall()) return;
+    installPendingTrigger = trigger;
+    scheduleInstallCheck();
+  }
+  $('setInstall')?.addEventListener('click', () => { doInstall('settings'); });
+  window.AurumInstall = {
+    walkStarted: () => requestInstall('walk'),
+    callEnded: () => requestInstall('call'),
+    show: showInstallPopup
+  };
 
   // ---- Chatty asides: one short fact between stops (text card; spoken in-call) ----
   let lastAsideAt = 0;
@@ -1561,11 +1759,12 @@ window.AurumVersion = '168';
   // ---- Start ----
   syncBarColour();
   applyPrefs();
+  renderWelcome();
   renderMsgs();
   updateLocLabel();
-  // GPS timing (item 6): don't prompt over the start page. Start at once
-  // only for returning visitors who already granted permission; otherwise
-  // wait until "Call your guide" / "Explore the map" is tapped (call.js).
+  // GPS timing (session 11, Part B): never prompt on the welcome screen.
+  // Start at once only when location is already granted; otherwise the
+  // explainer card appears the first time the map or a walk needs it.
   let gpsStarted = false;
   function ensureGps() {
     if (gpsStarted) return;
@@ -1573,7 +1772,15 @@ window.AurumVersion = '168';
     M.startGps();
   }
   window.AurumUIEnsureGps = ensureGps;
-  if (window.AurumExploreRequested) ensureGps();
+  window.AurumUIEnsureGpsExplained = async function () {
+    if (gpsStarted) return;
+    if (window.AurumPerm?.ensure) {
+      const go = await window.AurumPerm.ensure('location', () => { ensureGps(); });
+      if (!go) return;
+    }
+    ensureGps();
+  };
+  if (window.AurumExploreRequested) window.AurumUIEnsureGpsExplained();
   if (navigator.permissions?.query) {
     navigator.permissions.query({ name: 'geolocation' }).then((st) => {
       if (st.state === 'granted') ensureGps();
@@ -1591,12 +1798,12 @@ window.AurumVersion = '168';
   (async () => {
     try {
       await window.AurumVenues?.load?.();
+      window.__restoringWalk = true;
       const restored = await M.restoreWalk();
+      window.__restoringWalk = false;
       if (restored) {
-        const sp = $('startPage'); if (sp) sp.hidden = true;
-        syncBarColour();
-        ensureGps();
-        banner('Welcome back — your walk continues', M.trail?.title || '');
+        // Keep the welcome screen: its primary button becomes "Continue your walk".
+        renderWelcome();
         M.drawPins();
       }
     } catch (e) {}

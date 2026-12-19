@@ -323,7 +323,7 @@
     try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason }); } catch (e) {}
     try {
       if (reason === 'mic-denied' || reason === 'mic-missing') {
-        window.AurumUI?.banner('Hannah needs your microphone', 'Tap the lock icon in the address bar, allow the microphone, then tap Call again.', {
+        window.AurumUI?.banner('Hannah needs your microphone', 'To turn it on: tap the padlock or tune icon in the address bar › Permissions › Microphone. You can still type to her.', {
           ms: 12000,
           buttons: [
             { label: 'Type instead', onClick: () => { closeTalk(); window.AurumUI?.openChat?.(); } },
@@ -449,6 +449,10 @@
   // "Talk to the Guide" from an attraction card: tell its story, interruptible.
   // Neutral wording ? never assumes the visitor is at the place.
   async function talkAbout(s) {
+    if (window.AurumPerm?.ensure) {
+      const go = await window.AurumPerm.ensure('mic', () => { talkAbout(s); });
+      if (!go) return;
+    }
     window.AurumUI?.beginConversation?.(); // capture position once, at conversation start
     callActive = true; callStop = s; resetCall();
     switchedToText = false;
@@ -514,6 +518,12 @@
       return;
     }
     if (!(await signalOk())) { weakChoice('call'); return; }
+    if (callActive) return;
+    // Session 11, Part B: explain the microphone first, once, before the browser prompt.
+    if (window.AurumPerm?.ensure) {
+      const go = await window.AurumPerm.ensure('mic', () => { startCall(); });
+      if (!go) return;
+    }
     if (callActive) return;
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
@@ -583,6 +593,12 @@
       return;
     }
     if (!(await signalOk())) { weakChoice('intake'); return; }
+    if (callActive) return;
+    // Session 11, Part B: explain the microphone first, once, before the browser prompt.
+    if (window.AurumPerm?.ensure) {
+      const go = await window.AurumPerm.ensure('mic', () => { startIntake(); });
+      if (!go) return;
+    }
     if (callActive) return;
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
@@ -802,6 +818,7 @@
   function closeTalk(reason) {
     const wasActive = callActive;
     const stopAtClose = callStop;
+    const callMs = callStart ? Date.now() - callStart : 0;
     // Cleanup must always finish (17 Dec night item 3): even if one step
     // throws, the call UI returns to idle, the mic is released and a new
     // call can start.
@@ -824,6 +841,8 @@
         try { window.AurumTelemetry?.log('milestone', { name: 'call-ended', reason }); } catch (e) {}
         window.AurumUI?.banner?.('Hannah hung up', 'Tap to call her back', { ms: 8000, onTap: () => startCall() });
       }
+      // Session 11, Part C2: first call over a minute is a good moment to offer install.
+      if (wasActive && callMs > 60000) { try { window.AurumInstall?.callEnded?.(); } catch (e) {} }
       // Hanging up must not stall the walk (item 1).
       try {
         const M = window.AurumMap;
@@ -884,17 +903,6 @@
   $('tDecline')?.addEventListener('click', declineCall);
   $('pillCall')?.addEventListener('click', startCall);
   $('talkCta')?.addEventListener('click', startCall);
-  $('startCall')?.addEventListener('click', () => {
-    const sp = $('startPage'); if (sp) sp.hidden = true;
-    window.AurumSyncBarColour?.();
-    window.AurumUIEnsureGps?.(); // location prompt after the explanation (item 6)
-    startIntake();
-  });
-  $('startSkip')?.addEventListener('click', () => {
-    const sp = $('startPage'); if (sp) sp.hidden = true;
-    window.AurumSyncBarColour?.();
-    window.AurumUIEnsureGps?.();
-  });
 
   window.AurumCall = {
     startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,

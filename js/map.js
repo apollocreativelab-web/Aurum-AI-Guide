@@ -793,7 +793,7 @@
           // (that showed the "I'm at …" button and caused a false arrival).
           if (err && err.code === 1) {
             gpsFixed = false; gpsPerm = 'denied';
-            window.AurumUI?.banner?.('Location is off', 'Allow Location for this site in your browser settings, then reopen Hannah');
+            window.AurumUI?.banner?.('Location is off', 'To turn it on: tap the padlock or tune icon in the address bar › Permissions › Location. The map still works without it.');
           } else if (!gpsFixed || Date.now() - lastFixAt > 60000) {
             gpsFixed = false; gpsPerm = 'unavailable';
           }
@@ -831,7 +831,7 @@
       follow = true;
       // Prefer real GPS. Simulation only in demo mode (item 4) — never
       // silently when location is denied/unavailable.
-      if (!useGps) startGps();
+      if (!useGps) { if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps(); }
       if (!useGps && DEMO) requestAnimationFrame(step);
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
     }
@@ -846,7 +846,7 @@
     window.AurumNav?.onWalkStart();
     if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     walk.run = true; walk.last = 0; follow = true;
-    if (!useGps) startGps();
+    if (!useGps) { if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps(); }
     if (!useGps && DEMO) requestAnimationFrame(step);
     drawPins();
     saveWalk();
@@ -1027,7 +1027,8 @@
     setFollow(v) { follow = v; },
     get follow() { return follow; },
     centreOnMe() {
-      startGps(); refreshPosition();
+      if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps();
+      refreshPosition();
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
       follow = true;
       syncMapBtn();
@@ -1037,7 +1038,8 @@
     toggleLock() {
       follow = !follow;
       if (follow) {
-        startGps(); refreshPosition();
+        if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps();
+        refreshPosition();
         map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
         if (!gpsFixed) window.AurumUI?.banner?.('Finding you…', 'GPS fix takes a few seconds — keep Location on');
       }
