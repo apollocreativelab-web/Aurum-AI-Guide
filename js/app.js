@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '161';
+window.AurumVersion = '162';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -73,6 +73,31 @@ window.AurumVersion = '161';
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.addEventListener('pointerdown', keepAwake, { passive: true });
+
+  // ---- Battery logging during a walk (session 10, Part D) ----
+  let batteryTimer = null;
+  async function logBattery() {
+    try {
+      if (!navigator.getBattery) return;
+      const b = await navigator.getBattery();
+      window.AurumTelemetry?.log('battery', {
+        level: Math.round((b.level ?? 0) * 100),
+        charging: !!b.charging,
+        pocket: !!window.AurumPocket?.on,
+        call: !!window.AurumCall?.isActive?.()
+      });
+    } catch (e) {}
+  }
+  function startBatteryLog() {
+    if (batteryTimer) return;
+    logBattery();
+    batteryTimer = setInterval(logBattery, 5 * 60 * 1000);
+  }
+  function stopBatteryLog() {
+    if (batteryTimer) { clearInterval(batteryTimer); batteryTimer = null; }
+    logBattery();
+  }
+  window.AurumBattery = { log: logBattery, start: startBatteryLog, stop: stopBatteryLog };
 
   // ---- Artwork (same SVG illustrations as demo, themed by CSS vars) ----
   function art(kind) {
@@ -208,11 +233,12 @@ window.AurumVersion = '161';
     const pill = $('walkPill'); if (!pill) return;
     const t = M.trail;
     pill.hidden = !t;
-    if (!t) { pocketOffered = false; return; }
+    if (!t) { stopBatteryLog(); pocketOffered = false; return; }
     const fin = M.walk.leg >= t.stops.length;
     if (fin) pocketOffered = false;
     const pocketBtn = $('pillPocket');
     if (pocketBtn) pocketBtn.hidden = !(M.walk.run || M.walk.leg > 0 || M.walk.d > 0) || fin;
+    if (M.walk.run) startBatteryLog(); else if (fin) stopBatteryLog();
     // Hannah offers pocket mode once per walk, shortly after it starts.
     if (M.walk.run && !fin && !pocketOffered && !window.AurumPocket?.on) {
       pocketOffered = true;
