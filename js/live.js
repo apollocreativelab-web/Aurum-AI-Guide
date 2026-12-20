@@ -27,6 +27,7 @@
   let lastConnectError = null; // { message, code } of the last failed connect/token (call-retry log)
   let siHash = null;         // short hash of the systemInstruction sent to the session (item 4g)
   let siLen = null;
+  let placesInPrompt = 0;    // count of place names in the ALL PLACES line (session 14 follow-up)
   let wantConnected = false;
   let resumeHandle = null;
   let reconnectTimer = null;
@@ -249,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=171')
+      sdkPromise = import('/vendor/genai.js?v=173')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1169,23 +1170,85 @@
           type: 'OBJECT',
           properties: {}
         }
+      },
+      {
+        name: 'list_walks',
+        behavior: 'BLOCKING',
+        description: 'List the ready-made walks in the app (title, stops and minutes). Use when the visitor asks "what walks do you have?", "what ready-made walks are there?" or "suggest a walk". Read out a few titles with their stops and minutes.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {}
+        }
       }
     ]
   }];
 
-  function findPlaceByName(name) {
+  // Forgiving landmark match (session 14 follow-up): exact, aliases, includes,
+  // then word overlap with a little typo tolerance. Misses return the 3 closest.
+  const PLACE_ALIASES = {
+    abbey: 'Bath Abbey', crescent: 'Royal Crescent', baths: 'Roman Baths', circus: 'The Circus',
+    pump: 'The Pump Room', 'pump room': 'The Pump Room', thermae: 'Thermae Bath Spa',
+    'roman baths': 'Roman Baths', 'bath abbey': 'Bath Abbey', 'royal crescent': 'Royal Crescent'
+  };
+  const PLACE_STOP = new Set(['the', 'a', 'an', 'of', 'and', 'at', 'in', 'on', 'to', 'st', 'saint']);
+  function normPlace(s) {
+    return String(s || '').toLowerCase().replace(/[’']/g, '').replace(/&/g, ' and ')
+      .replace(/[^a-z0-9]+/g, ' ').replace(/\bthe\b/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function placeTokens(s) { return normPlace(s).split(' ').filter((w) => w && !PLACE_STOP.has(w)); }
+  function lev(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function tokenClose(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4) return false;
+    return lev(a, b) <= (Math.max(a.length, b.length) >= 7 ? 2 : 1);
+  }
+  function placeScore(query, name) {
+    const qt = placeTokens(query), nt = placeTokens(name);
+    if (!qt.length || !nt.length) return 0;
+    const hit = qt.filter((q) => nt.some((n) => tokenClose(q, n))).length;
+    const nHit = nt.filter((n) => qt.some((q) => tokenClose(q, n))).length;
+    return (hit / qt.length) * 0.75 + (nHit / nt.length) * 0.25;
+  }
+  function findPlaceMatch(name) {
     const M = window.AurumMap;
-    if (!M || !name) return null;
-    const low = String(name).toLowerCase().trim();
-    const all = M.S || [];
-    const hit = all.find((s) => s.n.toLowerCase() === low)
-      || all.find((s) => s.n.toLowerCase().replace(/^the /, '') === low.replace(/^the /, ''))
-      || all.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || s.n.toLowerCase().includes(low))
-      || null;
-    if (hit) return hit;
+    const all = M?.S || [];
+    const raw = String(name || '').trim();
+    if (!M || !raw) return { place: null, closest: [] };
+    const low = raw.toLowerCase();
+    const nq = normPlace(raw);
+    let hit = all.find((s) => s.n.toLowerCase() === low) || all.find((s) => normPlace(s.n) === nq);
+    if (!hit) {
+      const alias = PLACE_ALIASES[nq] || PLACE_ALIASES[low];
+      if (alias) hit = all.find((s) => normPlace(s.n) === normPlace(alias));
+    }
+    if (!hit && nq.length >= 3) {
+      hit = all.find((s) => { const n = normPlace(s.n); return n && (nq.includes(n) || n.includes(nq)); });
+    }
+    if (!hit) {
+      const scored = all.map((s) => ({ s, sc: placeScore(raw, s.n) })).filter((x) => x.sc >= 0.6)
+        .sort((a, b) => b.sc - a.sc || a.s.n.length - b.s.n.length);
+      if (scored.length) hit = scored[0].s;
+    }
+    if (hit) return { place: hit, closest: [] };
     // "Take me back to the station" → Bath Spa station (session 06 item 2).
-    if (/\b(station|train|railway)\b/.test(low) && M.byId?.bathspa) return M.byId.bathspa;
-    return null;
+    if (/\b(station|train|railway)\b/.test(low) && M.byId?.bathspa) return { place: M.byId.bathspa, closest: [] };
+    const closest = all.map((s) => ({ s, sc: placeScore(raw, s.n) }))
+      .sort((a, b) => b.sc - a.sc || a.s.n.length - b.s.n.length).slice(0, 3).map((x) => x.s.n);
+    return { place: null, closest };
+  }
+  function findPlaceByName(name) { return findPlaceMatch(name).place; }
+  function logPlaceMiss(tool, query, closest) {
+    try { window.AurumTelemetry?.log('place-miss', { tool, query: String(query || '').slice(0, 80), closest }); } catch (e) {}
   }
   function findVenueByName(name) {
     const Vv = window.AurumVenues;
@@ -1296,7 +1359,11 @@
           if (!v) return { ok: false, error: `No venue called "${args.break_venue}". Call find_food for real venues and offer the visitor a choice.` };
           breakVenue = v;
         }
-        if (!ids.length) return { ok: false, error: 'No recognised places in that list. Use exact names from the landmark list.' };
+        if (!ids.length) {
+          const closest = [...new Set(missing.flatMap((n) => findPlaceMatch(n).closest))].slice(0, 3);
+          logPlaceMiss('show_walk', (args.stops || []).join(', '), closest);
+          return { ok: false, error: `No recognised places in that list. Closest names in the guide: ${closest.join(', ')}. Offer these to the visitor.`, closest };
+        }
         if (args.break_after) {
           const ba = String(args.break_after).toLowerCase().trim();
           if (ba === 'end') breakAfter = ids.length - 1;
@@ -1348,8 +1415,12 @@
         return result;
       }
       if (name === 'guide_to_place') {
-        const s = findPlaceByName(args.place);
-        if (!s) return { ok: false, error: 'Place not recognised. Use an exact name from the landmark list.' };
+        const m = findPlaceMatch(args.place);
+        const s = m.place;
+        if (!s) {
+          logPlaceMiss('guide_to_place', args.place, m.closest);
+          return { ok: false, error: `Place not recognised. Closest names in the guide: ${m.closest.join(', ')}. Offer these to the visitor.`, closest: m.closest };
+        }
         const ok = await M.guideTo(s.id);
         if (!ok) return { ok: false, error: 'Could not plan a route there.' };
         // Start the walk so GPS arrivals ring on the way (17 Dec log: arrival
@@ -1359,7 +1430,8 @@
         return { ok: true, destination: s.n, route: (M.trail?.stops || []).map((id) => M.byId[id]?.n || id) };
       }
       if (name === 'open_place') {
-        const s = findPlaceByName(args.place);
+        const m = findPlaceMatch(args.place);
+        const s = m.place;
         if (s) { UI?.openStop?.(s, false); return { ok: true, opened: s.n }; }
         // Also open VENUE cards (cafés, restaurants) — links to reviews online.
         const Vv = window.AurumVenues;
@@ -1367,7 +1439,8 @@
         const v = Vv?.ready?.() ? Vv.all().find((x) => x.n.toLowerCase() === low)
           || Vv.all().find((x) => x.n.toLowerCase().includes(low) || low.includes(x.n.toLowerCase())) : null;
         if (v) { UI?.openVenue?.(v, false); return { ok: true, opened: v.n, venue: true }; }
-        return { ok: false, error: 'Place not recognised.' };
+        logPlaceMiss('open_place', args.place, m.closest);
+        return { ok: false, error: `Place not recognised. Closest names in the guide: ${m.closest.join(', ')}. Offer these to the visitor.`, closest: m.closest };
       }
       if (name === 'open_in_maps') {
         const q = String(args.query || '').trim();
@@ -1660,6 +1733,14 @@
         UI?.refreshStopList?.();
         try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: name, via: 'voice', stopsLeft: M.trail.stops.length }); } catch (e) {}
         return { ok: true, removed: name, stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off the walk." Never mention the removed stop again.' };
+      }
+      if (name === 'list_walks') {
+        const D = window.AURUM_DATA || {};
+        const PRE = D.PRE || [];
+        const S = D.S || [];
+        const nameOf = (id) => (S.find((s) => s.id === id) || M?.byId?.[id] || {}).n || id;
+        const walks = PRE.map((p) => ({ title: p.title, minutes: p.mins || null, stops: (p.stops || []).map(nameOf) }));
+        return { ok: true, walks, note: 'Read out a few titles with their stops and minutes. If the visitor picks one, call show_walk with those stops in that order.' };
       }
       if (name === 'skip_stop') {
         if (!M?.trail) return { ok: false, error: 'No walk is active.' };
@@ -2024,7 +2105,9 @@
     const si = systemInstruction || '';
     siHash = si ? shortHash(si) : null;
     siLen = si.length;
-    try { window.AurumTelemetry?.log('srv', { callId, kind: 'connectSetup', siHash, siLen, voice: VOICE, model: model || LIVE_MODEL_FALLBACK, languageCode: languageCode || 'en-GB', tools: TOOLS[0].functionDeclarations.length, setupHash: tok.setupHash || null }); } catch (e) {}
+    const pm = si.match(/ALL PLACES IN THE GUIDE \(names only\): ([^\n]*)/);
+    placesInPrompt = pm ? (window.AurumMap?.S || []).filter((s) => pm[1].includes(s.n)).length : 0;
+    try { window.AurumTelemetry?.log('srv', { callId, kind: 'connectSetup', siHash, siLen, placesInPrompt, voice: VOICE, model: model || LIVE_MODEL_FALLBACK, languageCode: languageCode || 'en-GB', tools: TOOLS[0].functionDeclarations.length, setupHash: tok.setupHash || null }); } catch (e) {}
     const client = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     const Modality = window.Modality || { AUDIO: 'AUDIO' };
     const gen = opts.gen || ++connGen;
@@ -2290,7 +2373,7 @@
         flags: { aec: FLAGS.aec, ns: FLAGS.ns, agc: FLAGS.agc, gateOff: FLAGS.gateOff, leadMs: FLAGS.leadMs },
         endReason: endReason || 'hangup',
         durationMs: callStartedAt ? Date.now() - callStartedAt : null,
-        tokenMs, wsOpenMs, setupMs, siHash, siLen,
+        tokenMs, wsOpenMs, setupMs, siHash, siLen, placesInPrompt,
         firstAudioMs: firstPlayedAt && answerTapAt ? firstPlayedAt - answerTapAt : null,
         underruns, rebuffers, reconnects,
         leadMs: Math.round(leadSec * 1000),
@@ -2349,7 +2432,7 @@
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
     turnDone = false; discardReply = false; fadedOut = false;
     sessionReady = false; preSetupMic = []; pendingClientTexts = []; pendingStreamEnd = null; pendingRefreshSummary = null; setupMs = null;
-    lastConnectError = null; siHash = null; siLen = null;
+    lastConnectError = null; siHash = null; siLen = null; placesInPrompt = 0;
     leadSec = FLAGS.leadMs ? FLAGS.leadMs / 1000 : LEAD_START;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
@@ -2393,7 +2476,7 @@
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
     turnDone = false; discardReply = false; fadedOut = false;
     sessionReady = false; preSetupMic = []; pendingClientTexts = []; pendingStreamEnd = null; pendingRefreshSummary = null; setupMs = null;
-    lastConnectError = null; siHash = null; siLen = null;
+    lastConnectError = null; siHash = null; siLen = null; placesInPrompt = 0;
     leadSec = FLAGS.leadMs ? FLAGS.leadMs / 1000 : LEAD_START;
     tokenMs = null; wsOpenMs = null; callStartedAt = Date.now();
     wantConnected = true;
@@ -2559,6 +2642,7 @@
     get micPackets() { return micPackets; },
     get vadFloor() { return vadFloor; },
     start, stop, sendText, sendClientContent, stopPlayback, interrupt, unlockAudio, executeTool,
+    findPlaceByName, findPlaceMatch,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) {

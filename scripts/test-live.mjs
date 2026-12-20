@@ -334,3 +334,109 @@ test('stall watch does not fire after an audioStreamEnd with no inputTranscripti
   assert.ok(sb.state.closed >= 1);
   assert.equal(sb.errors.length, 0);
 });
+
+// ---- Session 14 follow-up: missing landmarks, ready-made walks, logging ----
+
+function loadData() {
+  const sb = { window: {} };
+  sb.window.window = sb.window;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'js/data.js'), 'utf8'), sb);
+  return sb.window.AURUM_DATA;
+}
+
+test('places: every place name is in the prompt, key places first, placesInPrompt logged', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: true, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 }, dist: (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 70000) } });
+  const si = sb.sandbox.AurumCall.liveSystemInstruction('');
+  const m = si.match(/ALL PLACES IN THE GUIDE \(names only\): ([^\n]*)/);
+  assert.ok(m, 'ALL PLACES line present');
+  const names = D.S.map((x) => x.n).filter((n) => m[1].includes(n));
+  assert.equal(names.length, D.S.length, 'every place name included');
+  assert.equal(names[0], 'Roman Baths');
+  assert.equal(names[1], 'Bath Abbey');
+  assert.ok(names.includes('Royal Crescent'));
+  assert.ok(si.includes('Landmark stories you can draw on:'));
+  assert.ok(si.includes('PLACES NOT IN YOUR GUIDE: If the visitor names a place, first call guide_to_place'));
+  assert.ok(si.includes('list_walks'));
+  assert.ok(si.includes('ONE QUESTION OR THE WALK'));
+  const r = await sb.sandbox.AurumLive.start(si, {});
+  assert.equal(r.ok, true);
+  const setup = sb.events.find((e) => e.type === 'srv' && e.kind === 'connectSetup');
+  assert.equal(setup.placesInPrompt, D.S.length);
+  assert.ok(setup.siLen > 0);
+  assert.ok(setup.siLen < 20000, 'prompt stays small');
+});
+
+test('findPlaceByName: forgiving names resolve; nonsense returns 3 closest', () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: false, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 } } });
+  const L = sb.sandbox.AurumLive;
+  for (const q of ['The Roman Baths', 'Roman baths', 'the Abbey', 'Abbey', 'the Crescent', 'Royal Cresent', 'the Circus', 'Pump Room']) {
+    const hit = L.findPlaceByName(q);
+    assert.ok(hit, q + ' resolves');
+  }
+  assert.equal(L.findPlaceByName('the Abbey').n, 'Bath Abbey');
+  assert.equal(L.findPlaceByName('Royal Cresent').n, 'Royal Crescent');
+  assert.equal(L.findPlaceByName('the Circus').n, 'The Circus');
+  const miss = L.findPlaceMatch('Zorblax Quantum Diner');
+  assert.equal(miss.place, null);
+  assert.equal(miss.closest.length, 3);
+});
+
+test('guide_to_place from Combe Down, Twerton and Claverton Down resolves the Roman Baths', async () => {
+  const D = loadData();
+  for (const me of [{ lat: 51.362, lng: -2.353 }, { lat: 51.379, lng: -2.444 }, { lat: 51.373, lng: -2.33 }]) {
+    const guided = [];
+    const sb = makeSandbox({ loadLive: true, loadCall: false, map: {
+      S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me, walk: { leg: 0, run: false },
+      guideTo: async (id) => { guided.push(id); return true; }, continueWalk() {}, trail: { stops: ['roman'] }
+    } });
+    const res = await sb.sandbox.AurumLive.executeTool('guide_to_place', { place: 'Take me to the Roman Baths' });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.destination, 'Roman Baths');
+    assert.deepEqual(guided, ['roman']);
+  }
+});
+
+test('guide_to_place miss logs place-miss with the 3 closest names', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: false, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 } } });
+  const res = await sb.sandbox.AurumLive.executeTool('guide_to_place', { place: 'Zorblax Quantum Diner' });
+  assert.equal(res.ok, false);
+  assert.equal(res.closest.length, 3);
+  const miss = sb.events.find((e) => e.type === 'place-miss');
+  assert.ok(miss);
+  assert.equal(miss.tool, 'guide_to_place');
+  assert.equal(miss.closest.length, 3);
+});
+
+test('list_walks returns the presets with stops and minutes', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: false, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 } } });
+  sb.sandbox.AURUM_DATA = D;
+  const res = await sb.sandbox.AurumLive.executeTool('list_walks', {});
+  assert.equal(res.ok, true);
+  assert.equal(res.walks.length, D.PRE.length);
+  const roman = res.walks.find((w) => w.title === 'Roman & medieval Bath');
+  assert.ok(roman);
+  assert.deepEqual([...roman.stops], ['Thermae Bath Spa', 'Roman Baths', 'Bath Abbey', 'Guildhall Market']);
+  assert.equal(roman.minutes, 56);
+});
+
+test('preset note names the walk and tells Hannah not to replace it', () => {
+  const sb = makeSandbox({ loadLive: false, loadCall: true });
+  const note = sb.sandbox.AurumCall.presetNote('Roman & medieval Bath', ['Thermae Bath Spa', 'Roman Baths', 'Bath Abbey', 'Guildhall Market']);
+  assert.match(note, /^\[WALK\] The visitor has started the ready-made walk "Roman & medieval Bath": Thermae Bath Spa, Roman Baths, Bath Abbey, Guildhall Market\./);
+  assert.match(note, /Do not replace it with show_walk/);
+});
+
+test('logging: stopBatteryLog logs only when a timer was running; Download all exists', () => {
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+  assert.ok(app.includes('function stopBatteryLog() {\n    if (!batteryTimer) return;'));
+  assert.ok(app.includes("$('diagDownloadAll')"));
+  assert.ok(app.includes('exportText?.(0)'));
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="diagDownloadAll"'));
+  const tel = fs.readFileSync(path.join(root, 'js/telemetry.js'), 'utf8');
+  assert.ok(tel.includes('async function exportRange()'));
+});

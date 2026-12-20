@@ -2,6 +2,28 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 follow-up ? missing landmarks, ready-made walks, logging (v173)
+
+Brief: `Hannah missing landmarks - updated 20 Dec.txt` + late-night toilet follow-up. Bumped to v173. `node --check` clean; `npm run check-text` clean; `npm test` 54/54 (live 13, nav 7, pocket 8, session12 8, session14 18).
+
+### What changed
+- **Every place in the prompt (`js/call.js`):** `nearestLandmarks(M, 25)` stays as it was; one extra line `ALL PLACES IN THE GUIDE (names only): ?` lists all 93 names (~1.5 KB), key places first (Roman Baths, Bath Abbey, The Pump Room, Thermae Bath Spa, Pulteney Bridge, Royal Crescent, The Circus, Jane Austen Centre, Holburne Museum, Royal Victoria Park, Sydney Gardens, Parade Gardens ? only those in `M.S`, exact names). Arrival refresh still sends only the 25 nearest. `placesInPrompt` logged at connect next to `siHash`/`siLen` (and in the call summary).
+- **Forgiving place match (`js/live.js`):** `findPlaceMatch` / `findPlaceByName` ? exact, aliases (Abbey ? Bath Abbey, Crescent ? Royal Crescent, Baths ? Roman Baths, Circus ? The Circus, Pump Room ? The Pump Room), includes, then word overlap with edit-distance tolerance (so "Royal Cresent" resolves). Misses return `ok:false` with the 3 closest names and log `place-miss {tool, query, closest}`; used by `guide_to_place`, `open_place`, `show_walk`, `remove_stop`.
+- **Prompt rules:** "PLACES NOT IN YOUR GUIDE" rewritten (try `guide_to_place`/`open_place` first; `open_in_maps` only for things clearly not in the guide); new "READY-MADE WALKS" and "ONE QUESTION OR THE WALK" rules.
+- **Ready-made walks:** new `list_walks` tool (title, stops, minutes) in `js/live.js` + mirrored in `api/live-token.js` (19 tools). Starting a preset during a call sends `[WALK] The visitor has started the ready-made walk "?": ?` (`AurumCall.presetNote`, `pickPreset` in `js/app.js`); Hannah must not replace it unless asked.
+- **Logging:** Settings ? **Download all** (`#diagDownloadAll`) exports the whole stored log (`exportText(0)`, up to 5,000 events) and shows the range in the banner ("Log from 19 Dec 14:02 to 20 Dec 16:08", `AurumTelemetry.exportRange`). `stopBatteryLog()` now logs only when a timer was actually running (no duplicate battery events on app open).
+- **Late-night toilets (`js/amenities.js`):** venue caf?s with no hours are only offered when the arrival time is 08:00?17:00; public toilets and stations with no hours keep the old rule; if only unknown-hours places are left the result is empty ? `noneOpen` with the pub suggestion.
+
+### Tests added
+- `scripts/test-live.mjs`: all place names in the prompt + key places first + `placesInPrompt` logged; `findPlaceByName` aliases/typos + 3 closest on a miss; `guide_to_place` from Combe Down, Twerton and Claverton Down; `place-miss` log; `list_walks`; preset note; battery/Download all source checks.
+- `scripts/test-session14.mjs`: Abbey Mon 23:30 ? no rows (noneOpen); unknown-hours caf? offered at 11:00 and dropped at 23:30.
+
+### Mac's test (pending)
+1. Call from home: "take me to the Roman Baths", then "the Abbey", then "the Royal Crescent".
+2. "What walks do you have?"
+3. Pick a ready-made walk in the app ? she talks about that walk.
+4. Settings ? Download all, send it.
+
 ## Session 14 ? find nearby, toilets and food filters (v171)
 
 Brief: `14 Session - find nearby, toilets and food filters.txt` + `S14 01 toilets-updated.csv`; corrections review `Session 14 corrections - v171 review 20 Dec.txt`. Bumped to v171. `node --check` clean; `npm run check-text` clean; `npm test` 45/45 (live 6, nav 7, pocket 8, session12 8, session14 16).

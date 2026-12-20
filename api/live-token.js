@@ -221,6 +221,15 @@ const LIVE_TOOLS = [{
         type: 'OBJECT',
         properties: {}
       }
+    },
+    {
+      name: 'list_walks',
+      behavior: 'BLOCKING',
+      description: 'List the ready-made walks in the app (title, stops and minutes). Use when the visitor asks "what walks do you have?", "what ready-made walks are there?" or "suggest a walk". Read out a few titles with their stops and minutes.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {}
+      }
     }
   ]
 }];

@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '171';
+window.AurumVersion = '173';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -94,7 +94,8 @@ window.AurumVersion = '171';
     batteryTimer = setInterval(logBattery, 5 * 60 * 1000);
   }
   function stopBatteryLog() {
-    if (batteryTimer) { clearInterval(batteryTimer); batteryTimer = null; }
+    if (!batteryTimer) return;
+    clearInterval(batteryTimer); batteryTimer = null;
     logBattery();
   }
   window.AurumBattery = { log: logBattery, start: startBatteryLog, stop: stopBatteryLog };
@@ -1112,7 +1113,13 @@ window.AurumVersion = '171';
   });
   async function pickPreset(title) {
     const p = PRE.find((x) => x.title === title);
-    if (p) await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
+    if (p) {
+      await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
+      if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
+        const stops = (M.trail?.stops || p.stops).map((id) => byId[id]?.n || id);
+        try { window.AurumLive.sendClientContent(window.AurumCall.presetNote?.(p.title, stops) || `[WALK] The visitor has started the ready-made walk "${p.title}": ${stops.join(', ')}. Talk about this walk. Do not replace it with show_walk unless the visitor asks to change it.`); } catch (e) {}
+      }
+    }
     closeModal('menu');
     window.AurumUIEnsureGpsExplained?.();
   }
@@ -2127,6 +2134,24 @@ window.AurumVersion = '171';
       a.download = `hannah-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jsonl`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) {}
+  });
+  $('diagDownloadAll')?.addEventListener('click', async () => {
+    try {
+      const text = await window.AurumTelemetry?.exportText?.(0);
+      if (!text) { banner('No diagnostics yet', 'Use the app first, then download the log'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = `hannah-diagnostics-all-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jsonl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      const r = await window.AurumTelemetry?.exportRange?.();
+      const fmt = (iso) => {
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      };
+      banner('Whole log downloaded', r ? `Log from ${fmt(r.from)} to ${fmt(r.to)}` : 'All stored events');
     } catch (e) {}
   });
   $('diagTrace')?.addEventListener('click', async () => {

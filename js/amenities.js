@@ -211,6 +211,13 @@
     } catch (e) { return fallback; }
   }
 
+  // Venue cafés with no hours are only offered in daytime (08:00-17:00 arrival).
+  function unknownVenueHoursOk(c, arrival) {
+    if (c.hours || c.source !== 'venue') return true;
+    const m = arrival.getHours() * 60 + arrival.getMinutes();
+    return m >= 8 * 60 && m < 17 * 60;
+  }
+
   // ---- Toilet ranking (A3) ----
   async function findToilets(filters = {}, from, atTime) {
     const now = atTime || new Date();
@@ -229,9 +236,10 @@
     const pre = [];
     for (const x of straight) {
       const c = x.c;
+      const w0 = walkMinOf(x.d);
+      const arr0 = new Date(now.getTime() + w0 * 60000);
+      if (!unknownVenueHoursOk(c, arr0)) continue;
       if (c.hours) {
-        const w0 = walkMinOf(x.d);
-        const arr0 = new Date(now.getTime() + w0 * 60000);
         const o0 = openAt(c.hours, arr0);
         if (o0 === false) continue;
         if (o0 === true) {
@@ -253,6 +261,7 @@
     near.forEach((c, i) => {
       const w = mins[i];
       const arrival = new Date(now.getTime() + w * 60000);
+      if (!unknownVenueHoursOk(c, arrival)) return;
       const open = c.hours ? openAt(c.hours, arrival) : null;
       const h = c.hours ? hoursAt(c.hours, arrival) : { open: null, close: null, text: 'hours not known' };
       if (open === false) return; // closed at arrival

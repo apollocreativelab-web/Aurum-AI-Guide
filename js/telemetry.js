@@ -292,6 +292,21 @@
     all.sort((a, b) => String(a.t).localeCompare(String(b.t)));
     return all.map((e) => JSON.stringify(e)).join('\n');
   }
+  // Time range of the stored log (for the "Download all" banner).
+  async function exportRange() {
+    flush();
+    await new Promise((r) => setTimeout(r, 300));
+    const all = await idbAll();
+    if (!all.length) return null;
+    let lo = null, hi = null;
+    for (const e of all) {
+      const t = String(e.t || '');
+      if (!t) continue;
+      if (!lo || t < lo) lo = t;
+      if (!hi || t > hi) hi = t;
+    }
+    return lo && hi ? { from: lo, to: hi, count: all.length } : null;
+  }
 
   // Last call only: trace/srv/mark/turn (+ call/send/mic) as JSONL.
   async function exportLastCall() {
@@ -320,7 +335,7 @@
   }
 
   window.AurumTelemetry = {
-    init, log, setVersion, exportText, exportLastCall, clearAll, count,
+    init, log, setVersion, exportText, exportRange, exportLastCall, clearAll, count,
     get installId() { return installId; },
     get sessionId() { return sessionId; }
   };

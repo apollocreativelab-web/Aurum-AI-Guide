@@ -278,3 +278,26 @@ test('toilet data: confirmed rows are verified/public/free with the no-ticket no
   assert.ok(abbey && /No ticket needed for the toilets/.test(abbey.note), 'no-ticket note');
   assert.ok(!JSON.stringify(toilets).includes('Stall Street store'), 'no Stall Street M&S reference');
 });
+
+test('late night: Abbey Mon 23:30 offers no unknown-hours venue caf?s (noneOpen)', async () => {
+  const sb = makeRealEngine();
+  await sb.AurumVenues.load();
+  await sb.AurumAmenities.load();
+  const rows = await sb.AurumAmenities.find('toilets', {}, { lat: 51.38148, lng: -2.35873 }, new Date('2026-12-21T23:30:00'));
+  assert.equal(rows.length, 0, 'nothing open at 23:30');
+  for (const id of ['venue-janes-espresso', 'venue-wild-cafe', 'venue-gainsborough-afternoon-tea']) {
+    assert.ok(!rows.some((r) => r.id === id), id + ' not offered at night');
+  }
+});
+
+test('daytime: unknown-hours venue caf?s are still offered between 08:00 and 17:00', async () => {
+  const sb = makeRealEngine();
+  await sb.AurumVenues.load();
+  await sb.AurumAmenities.load();
+  // Stand right by Jane's Espresso Bar (no hours known) at 11:00.
+  const rows = await sb.AurumAmenities.find('toilets', {}, { lat: 51.38246, lng: -2.35839 }, new Date('2026-12-21T11:00:00'));
+  assert.ok(rows.some((r) => r.id === 'venue-janes-espresso'), 'Jane\'s Espresso offered at 11:00');
+  // Same spot at 23:30: the unknown-hours caf? is dropped.
+  const night = await sb.AurumAmenities.find('toilets', {}, { lat: 51.38246, lng: -2.35839 }, new Date('2026-12-21T23:30:00'));
+  assert.ok(!night.some((r) => r.id === 'venue-janes-espresso'), 'Jane\'s Espresso not offered at 23:30');
+});
