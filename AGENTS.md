@@ -115,6 +115,11 @@ Before public launch: delete every marked block (grep must return nothing), keep
 - On finish or "handover": overwrite HANDOVER.md, update AGENTS.md if durable facts changed, confirm safe to start fresh.
 - Suggest handover when the session gets long. Quality first: read more when diagnosis truly needs it.
 
+## Agents
+- Developer (.github/agents/developer.agent.md): builds briefs and the Tester's UI change requests. The only agent that edits app code.
+- Tester (.github/agents/tester.agent.md): tests the live app on Android and iPhone emulation, tests Hannah's actions via typed chat with ?debug=1, reviews the UI as a first-time tourist and a non-native English speaker, and hands its top 5 UI requests to the Developer. Reports go in docs/test-reports/. Never edits app code, and never starts voice calls unless asked.
+- The loop: Tester report > Mac reviews the handoff and sends it > Developer builds > handoff back > Tester re-tests.
+
 ## Known issues / gotchas
 - **Mobile audio:** never force AudioContext sampleRate (24kHz forced = silent on iOS). Play Live only via hidden `<audio playsinline>` fed by MediaStreamDestination; unlock on pointerdown capture. Two paths = double voice.
 - **Echo on loudspeaker:** inherent in browsers; headphones recommended.

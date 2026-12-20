@@ -11,3 +11,5 @@ node_modules/
 .gitignore
 package-lock.json
 docs/traces/
+docs/test-reports/screens/
+docs/test-reports/screens-iphone/

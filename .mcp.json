@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--device=Pixel 9", "--output-dir=docs/test-reports/screens"]
+    },
+    "playwright-iphone": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--browser=webkit", "--device=iPhone 15", "--output-dir=docs/test-reports/screens-iphone"]
+    }
+  }
+}
