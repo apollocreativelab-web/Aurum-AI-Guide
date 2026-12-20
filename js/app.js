@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '173';
+window.AurumVersion = '174';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -171,7 +171,7 @@ window.AurumVersion = '173';
     const sc = $('chatBody');
     if (sc) sc.scrollTop = sc.scrollHeight;
   }
-  $('pillAvatar')?.addEventListener('click', openChat); // tap Hannah's picture = chat
+  $('pillAvatar')?.addEventListener('click', () => { if (!window.AurumCall?.isActive?.()) openChat(); }); // tap Hannah's picture = chat (not during a call)
   $('chatX')?.addEventListener('click', () => closeModal('chat'));
   $('chat')?.addEventListener('click', (e) => { if (e.target.id === 'chat') closeModal('chat'); });
 
@@ -940,6 +940,7 @@ window.AurumVersion = '173';
     }
     const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
     const det = M.detour || null;
+    const detPaused = !!M.detourPaused;
     const isDetourStop = !!(nx && nx.detour);
     const nt = window.AurumNav?.nextTurn?.() || null;
     const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));

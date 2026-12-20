@@ -2,6 +2,14 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 hotfix ? detour crash + Hannah's picture in a call (v174)
+
+Found in Mac's prod test (20 Dec, 17:31): "I want you to take me to Roman Baths" ? `guide_to_place` returned `ok:false, error:"detPaused is not defined"`.
+
+- **`js/app.js` `status()`:** `detPaused` was used in the walk card (Continue walk / Skip toilet stop) but never defined ? `const detPaused = !!M.detourPaused;` added next to `const det = M.detour`. This threw on every walk status render, so `guide_to_place` failed and the walk card could not draw.
+- **`styles.css`:** removed `#hannahPill[data-mode=call] .cavatar{display:none!important}` (added in v166) so Hannah's picture stays in the pill during a call. Tapping it during a call no longer opens chat (`pillAvatar` handler checks `AurumCall.isActive()`).
+- Bumped to v174. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
+
 ## Session 14 follow-up ? missing landmarks, ready-made walks, logging (v173)
 
 Brief: `Hannah missing landmarks - updated 20 Dec.txt` + late-night toilet follow-up. Bumped to v173. `node --check` clean; `npm run check-text` clean; `npm test` 54/54 (live 13, nav 7, pocket 8, session12 8, session14 18).
