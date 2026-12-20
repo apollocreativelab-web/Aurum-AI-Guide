@@ -1,0 +1,344 @@
+{
+ "generated": "2026-12-20",
+ "source": "OpenStreetMap contributors (ODbL 1.0), via Overpass API; fixed places from Bath guide",
+ "counts": {
+  "bus_station": 1,
+  "cash": 15,
+  "hospital": 1,
+  "pharmacy": 10,
+  "police": 2,
+  "station": 1,
+  "taxi": 6,
+  "water": 5
+ },
+ "items": [
+  {
+   "id": "bus-bath",
+   "kind": "bus_station",
+   "name": "Bath Bus Station",
+   "lat": 51.377731,
+   "lng": -2.359122,
+   "address": "1 Dorchester Street, Bath BA1 1SS"
+  },
+  {
+   "id": "cash-n35",
+   "kind": "cash",
+   "name": "Sainsbury's",
+   "lat": 51.376814,
+   "lng": -2.378383,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n29",
+   "kind": "cash",
+   "name": "Halifax",
+   "lat": 51.378683,
+   "lng": -2.359919,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n23",
+   "kind": "cash",
+   "name": "HSBC UK",
+   "lat": 51.378901,
+   "lng": -2.359978,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n24",
+   "kind": "cash",
+   "name": "HSBC UK",
+   "lat": 51.37894,
+   "lng": -2.359819,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n22",
+   "kind": "cash",
+   "name": "Barclays",
+   "lat": 51.379032,
+   "lng": -2.3595,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n33",
+   "kind": "cash",
+   "name": "Metro Bank",
+   "lat": 51.379699,
+   "lng": -2.359569,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n32",
+   "kind": "cash",
+   "name": "Metro Bank",
+   "lat": 51.379787,
+   "lng": -2.359392,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n21",
+   "kind": "cash",
+   "name": "NatWest",
+   "lat": 51.380088,
+   "lng": -2.360087,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n27",
+   "kind": "cash",
+   "name": "Santander",
+   "lat": 51.380733,
+   "lng": -2.360894,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n28",
+   "kind": "cash",
+   "name": "Santander",
+   "lat": 51.38076,
+   "lng": -2.360788,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n30",
+   "kind": "cash",
+   "name": "Nationwide",
+   "lat": 51.381891,
+   "lng": -2.36029,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n31",
+   "kind": "cash",
+   "name": "Nationwide",
+   "lat": 51.381931,
+   "lng": -2.360406,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n26",
+   "kind": "cash",
+   "name": "Lloyds Bank",
+   "lat": 51.383327,
+   "lng": -2.361064,
+   "note": "cash machine"
+  },
+  {
+   "id": "cash-n25",
+   "kind": "cash",
+   "name": "Lloyds Bank",
+   "lat": 51.383384,
+   "lng": -2.361072,
+   "note": "bank (ATM)"
+  },
+  {
+   "id": "cash-n34",
+   "kind": "cash",
+   "name": "Tesco Bank",
+   "lat": 51.395627,
+   "lng": -2.389997,
+   "note": "cash machine"
+  },
+  {
+   "id": "ae-ruh",
+   "kind": "hospital",
+   "name": "Royal United Hospital (A&E)",
+   "lat": 51.3917,
+   "lng": -2.3915,
+   "address": "Combe Park, Bath BA1 3NG",
+   "note": "A&E open 24 hours"
+  },
+  {
+   "id": "pharmacy-pw485884862",
+   "kind": "pharmacy",
+   "name": "Wellsway Pharmacy",
+   "lat": 51.374329,
+   "lng": -2.366562
+  },
+  {
+   "id": "pharmacy-pn4570485998",
+   "kind": "pharmacy",
+   "name": "Hounsell and Greene",
+   "lat": 51.376376,
+   "lng": -2.374114,
+   "opening_hours": "Mo-Fr 08:30-13:00, Fr 08:30-17:30, Mo-Th 14:00-18:00, Fr 14:00-17:30",
+   "wheelchair": "yes"
+  },
+  {
+   "id": "pharmacy-pw461885152",
+   "kind": "pharmacy",
+   "name": "Widcombe Pharmacy",
+   "lat": 51.376426,
+   "lng": -2.354597,
+   "opening_hours": "Mo-Fr 08:30-18:00; Sa 09:00-14:00"
+  },
+  {
+   "id": "pharmacy-pw55360921",
+   "kind": "pharmacy",
+   "name": "Boots",
+   "lat": 51.378458,
+   "lng": -2.359039,
+   "wheelchair": "yes"
+  },
+  {
+   "id": "pharmacy-pw373546312",
+   "kind": "pharmacy",
+   "name": "Lifestyle Pharmacy",
+   "lat": 51.381315,
+   "lng": -2.361793,
+   "opening_hours": "Mo-Sa 09:00-17:30",
+   "wheelchair": "no"
+  },
+  {
+   "id": "pharmacy-pw123131487",
+   "kind": "pharmacy",
+   "name": "Superdrug",
+   "lat": 51.381518,
+   "lng": -2.361377,
+   "wheelchair": "yes"
+  },
+  {
+   "id": "pharmacy-pw123131489",
+   "kind": "pharmacy",
+   "name": "Boots",
+   "lat": 51.38154,
+   "lng": -2.3611,
+   "opening_hours": "Mo-Sa 09:00-13:00,14:00-17:30; Su 10:30-16:30",
+   "wheelchair": "yes"
+  },
+  {
+   "id": "pharmacy-pw373843885",
+   "kind": "pharmacy",
+   "name": "A.H. Hale Ltd",
+   "lat": 51.383315,
+   "lng": -2.356774,
+   "wheelchair": "no"
+  },
+  {
+   "id": "pharmacy-pn3772708543",
+   "kind": "pharmacy",
+   "name": "Pulteney Pharmacy",
+   "lat": 51.385309,
+   "lng": -2.352553,
+   "wheelchair": "no"
+  },
+  {
+   "id": "pharmacy-pw123132736",
+   "kind": "pharmacy",
+   "name": "Hawes Whiston & Co.",
+   "lat": 51.388484,
+   "lng": -2.36801,
+   "wheelchair": "no"
+  },
+  {
+   "id": "police-bath",
+   "kind": "police",
+   "name": "Bath Police Station",
+   "lat": 51.3788,
+   "lng": -2.3585,
+   "address": "Lewis House, Manvers Street, Bath BA1 1JG"
+  },
+  {
+   "id": "police-nom",
+   "kind": "police",
+   "name": "Bath Police Station",
+   "lat": 51.382212,
+   "lng": -2.36476,
+   "address": "Monmouth Street, Bath"
+  },
+  {
+   "id": "station-bathspa",
+   "kind": "station",
+   "name": "Bath Spa station",
+   "lat": 51.377647,
+   "lng": -2.356986,
+   "address": "Dorchester Street, Bath BA1 1SU"
+  },
+  {
+   "id": "taxi-tn449813684",
+   "kind": "taxi",
+   "name": "",
+   "lat": 51.377805,
+   "lng": -2.356916
+  },
+  {
+   "id": "taxi-tw217540666",
+   "kind": "taxi",
+   "name": "Abbey Taxi's",
+   "lat": 51.379869,
+   "lng": -2.356896
+  },
+  {
+   "id": "taxi-tn472449278",
+   "kind": "taxi",
+   "name": "",
+   "lat": 51.381196,
+   "lng": -2.362431
+  },
+  {
+   "id": "taxi-tn449813686",
+   "kind": "taxi",
+   "name": "",
+   "lat": 51.381652,
+   "lng": -2.358341
+  },
+  {
+   "id": "taxi-tw591679830",
+   "kind": "taxi",
+   "name": "V Cars",
+   "lat": 51.381679,
+   "lng": -2.363025
+  },
+  {
+   "id": "taxi-tn4622290576",
+   "kind": "taxi",
+   "name": "",
+   "lat": 51.384896,
+   "lng": -2.362118
+  },
+  {
+   "id": "water-dn10989719212",
+   "kind": "water",
+   "name": "",
+   "lat": 51.378623,
+   "lng": -2.358724,
+   "fee": "no",
+   "wheelchair": "yes"
+  },
+  {
+   "id": "water-dn10893439687",
+   "kind": "water",
+   "name": "",
+   "lat": 51.378766,
+   "lng": -2.359744,
+   "fee": "no",
+   "wheelchair": "yes"
+  },
+  {
+   "id": "water-dn10981569027",
+   "kind": "water",
+   "name": "",
+   "lat": 51.380274,
+   "lng": -2.36194,
+   "fee": "no",
+   "wheelchair": "yes"
+  },
+  {
+   "id": "water-dn10974178220",
+   "kind": "water",
+   "name": "",
+   "lat": 51.381144,
+   "lng": -2.357569,
+   "fee": "no"
+  },
+  {
+   "id": "water-dn10981599388",
+   "kind": "water",
+   "name": "",
+   "lat": 51.387196,
+   "lng": -2.349642,
+   "fee": "no"
+  }
+ ]
+}

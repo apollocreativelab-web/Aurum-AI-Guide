@@ -52,8 +52,13 @@ try {
 } catch (e) { console.error('[venues] cannot load POIs:', e.message); process.exit(1); }
 
 const inputArg = process.argv.find((a) => a.endsWith('.csv'));
-const inputPath = inputArg ? join(root, inputArg) : join(root, 'venues-input.csv');
-if (!existsSync(inputPath)) { console.error('[venues] venues-input.csv missing in repo root'); process.exit(1); }
+if (!inputArg) {
+  console.error('[venues] Usage: node scripts/venues/import.mjs venues-input-checked.csv [--all]');
+  console.error('[venues] Refusing to run without an explicit CSV argument (venues-input.csv is an older unchecked file).');
+  process.exit(1);
+}
+const inputPath = join(root, inputArg);
+if (!existsSync(inputPath)) { console.error(`[venues] ${inputArg} missing in repo root`); process.exit(1); }
 const rows = parseCsv(readFileSync(inputPath, 'utf8'));
 console.log(`[venues] ${rows.length} rows, includeAll=${includeAll}`);
 
@@ -201,15 +206,21 @@ for (let i = 0; i < rows.length; i++) {
   const near = stops.map((s) => ({ id: s.id, d: hav({ lat, lng }, s) })).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => x.id);
   const zone = dAbbey <= 900 ? 'centre' : 'edge';
   const taId = r.tripadvisor_location_id || (r.tripadvisor_url || '').match(/-d(\d+)-/)?.[1] || '';
+  const DIET = ['vegan_only', 'vegetarian_only', 'vegan_options', 'veggie_options', 'gluten_free_options', 'halal'];
+  const diet = String(r.diet || '').split(';').map((s) => s.trim()).filter((s) => DIET.includes(s));
+  const dogs = ['inside', 'outside_only', 'no'].includes(r.dogs) ? r.dogs : '';
+  const toilets = ['customers', 'no'].includes(r.toilets) ? r.toilets : '';
   venues.push({
     id, n: r.name, kinds, band: r.price_band, priceNote: r.price_note || '', cuisine: r.cuisine || '',
     area: r.area || '', addr: [r.address, r.postcode].filter(Boolean).join(' ').trim(),
     lat: +lat.toFixed(5), lng: +lng.toFixed(5), d: r.description,
     goodFor: String(r.good_for || '').split(';').map((s) => s.trim()).filter(Boolean),
+    diet, dogs, toilets,
     stepFree: r.step_free || 'unknown', booking: r.booking || 'walk_in',
     web: r.website || '', ta: r.tripadvisor_url || '', taId,
     hours, osmId, partner: String(r.partner || 'no').toLowerCase() === 'yes',
     zone, near,
+    ...(r.checked_date ? { checked: r.checked_date } : {}),
     ...(r.status !== 'verified' ? { unverified: true } : {})
   });
   geocodedRows.push({ ...r, lat: +lat.toFixed(5), lng: +lng.toFixed(5) });

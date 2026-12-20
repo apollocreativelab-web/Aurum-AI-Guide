@@ -42,8 +42,10 @@
   const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
   function parseHours(str) {
     if (!str) return null;
+    const raw = String(str).trim();
+    if (/^24\/7$/i.test(raw)) return [{ days: new Set(DAYS), open: 0, close: 1440, allDay: true }];
     const rules = [];
-    for (const part of String(str).split(';')) {
+    for (const part of raw.split(';')) {
       const m = part.trim().match(/^([A-Za-z,\-\s]+)\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/);
       if (!m) continue;
       const days = new Set();
@@ -57,7 +59,8 @@
         } else if (DAYS.includes(t)) days.add(t);
       }
       const toMin = (s) => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm; };
-      rules.push({ days, open: toMin(m[2]), close: toMin(m[3]) });
+      const open = toMin(m[2]), close = toMin(m[3]);
+      rules.push({ days, open, close, allDay: open === 0 && close === 1440 });
     }
     return rules.length ? rules : null;
   }
@@ -67,6 +70,7 @@
     const day = DAYS[date.getDay()];
     const mins = date.getHours() * 60 + date.getMinutes();
     for (const r of rules) {
+      if (r.allDay) return true;
       if (!r.days.has(day)) continue;
       if (r.close > r.open) { if (mins >= r.open && mins < r.close) return true; }
       else if (mins >= r.open || mins < r.close) return true; // overnight
@@ -82,6 +86,7 @@
     const today = rules.filter((r) => r.days.has(day));
     if (!today.length) return { open: false, close: null, text: 'closed today' };
     for (const r of today) {
+      if (r.allDay) return { open: true, close: null, text: 'open 24 hours' };
       if (r.close > r.open) {
         if (mins >= r.open && mins < r.close) return { open: true, close: fmtMin(r.close), text: `open until ${fmtMin(r.close)} today` };
       } else if (mins >= r.open || mins < r.close) {

@@ -1,0 +1,10 @@
+osm_id,name,lat,lng,opening_hours,wheelchair,fee,access,tags
+node/2524395605,,51.379309,-2.328524,,yes,no,permissive,addr:floor=1;addr:housename=University Hall;addr:housenumber=2W;addr:place=University of Bath;changing_table=no;check_date=2023-11-21;level=0;toilets:disposal=flush
+node/4680396202,,51.379191,-2.325143,,,,,
+node/11013663897,,51.369505,-2.343847,,yes,,customers,changing_table=yes
+node/13609229349,,51.362178,-2.365757,,,,,
+node/13837033081,,51.391468,-2.390092,,,,,
+way/157289377,,51.373633,-2.378533,24/7,yes,yes,,building=yes;ref:GB:uprn=10001147064;toilets:wheelchair=yes;wheelchair:description=This is a unisex toilet with disabled access and baby changing. It costs 20p to use.
+way/377655376,,51.365623,-2.345511,,yes,,,building=toilets;toilets:wheelchair=yes
+way/477038374,,51.396863,-2.393380,,,,,building=yes;ref:GB:uprn=10001147058
+way/753420258,,51.397436,-2.345757,,yes,no,,building=yes;note=Use by key obtainable in shop next door

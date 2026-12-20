@@ -2,6 +2,31 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 ? find nearby, toilets and food filters (v171)
+
+Brief: `14 Session - find nearby, toilets and food filters.txt` + `S14 01 toilets-updated.csv`; corrections review `Session 14 corrections - v171 review 20 Dec.txt`. Bumped to v171. `node --check` clean; `npm run check-text` clean; `npm test` 45/45 (live 6, nav 7, pocket 8, session12 8, session14 16).
+
+### What changed
+- **Engine (`js/amenities.js`, extended ? no second module):** `js/toilets.json` is the source for kind `toilets` (OSM toilets it replaces dropped, `access` private/no dropped). New kinds: `cash`, `pharmacy`, `water`, `benches`, `taxi`, `step_free`, `changing_places`, `getting_back`, `help` (from `js/nearby-places.json` + `data/amenities.json`). `find(kind, filters, from, atTime)` and `findFood(kind, filters, from, atTime)`; legacy `nearby(me, kind, limit)` kept. `ready(kind)` waits only for that kind's file (Fix 7b). Toilet ranking: pre-filter closed / closing within 10 min at straight-line arrival, take 6 nearest, OSRM table (2 s cap), re-check hours (Fix 2); unknown hours rank after known-open unless 3+ min nearer; ties: no-detour/break/next-stop, smaller detour, free. `toiletCandidates()` merges a toilets.json row with a venue within 40 m when the names match (token match, generic words ignored), keeping toilet details + venue hours if missing and setting `venueId` (Fix 3). `toiletNote()` says "It's inside <name>. No ticket needed for the toilets." for public attraction toilets.
+- **Food filters:** `find_food` keeps its name and gains `filters` (vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band) via `AurumAmenities.findFood`; missing-one-filter fallback + `needs`. Food/coffee removed from `find_nearby` kinds and description (Fix 4). `js/venues.js` handles `24/7` and `Mo-Su 00:00-24:00` as always open with no closing time (Fix 6).
+- **Live tools (`js/live.js` + mirrored `api/live-token.js`, 18 tools):** `find_nearby` extended (kinds, filters, max, autoGo), `go_to_nearby`, `set_needs`, `clear_needs`. `nearbyCache` Map keeps the last results by id so `go_to_nearby` looks up first and only searches straight-line if missing (Fix 5). Results carry `status`; note says "For status to_check say 'should have', not 'has'" (Fix 7c). Prompt rule PRACTICAL HELP in `js/call.js` updated (detour wording, allergy, needs).
+- **Detour (temporary toilet stop, `js/map.js`):** synthetic `__detour__` stop in `byId`; `trail.detour`; `startDetour/skipDetour/resumeDetour/arriveDetour/checkDetourProximity`; navy dotted leg (`dashArray: '2 10'`), `pin-detour`; pauses within 25 m, resumes on Continue or 60 m away; excluded from progress/summary/thumbnail; persisted in `aurum-walk`. Reuses `removeStop`/`skipCurrent`/`undoEdit` (session 12).
+- **UI (`js/app.js`, `index.html`, `styles.css`):** menu ? Nearby sheet (`#openNearby`): needs chips, 9 tiles, toilet list + Go to nearest, food/coffee filter chips, Help 999/111. Needs store `localStorage 'aurum-needs'` (`setNeeds`/`clearNeeds`, logged GDPR-SENSITIVE). Detour UI: walk card sub-line, Skip toilet stop, paused card, stop-list row, cards; dog warning; venue card diet/dogs/toilets; `offlinePractical()` extended.
+- **Data + scripts:** `scripts/build-toilets.mjs` (toilets-input.csv ? toilets-geocoded.csv, js/toilets.json, toilets-osm-candidates.csv); `scripts/import-osm-nearby.mjs` (Overpass/Nominatim ? js/nearby-places.json); `scripts/venues/import.mjs` now requires an explicit CSV arg and maps diet/dogs/toilets. `js/venues.json` restored to the v170 set (51 venues, 0 unverified) with diet/dogs/toilets migrated (Fix 1). `sw.js` precaches toilets.json + nearby-places.json. `LAUNCH-CHECKLIST.md` item 10 (Overpass/Nominatim).
+- **Toilet data (20 Dec confirmations):** Bath Abbey, Victoria Art Gallery, Holburne Museum and Roman Baths / Pump Room ? verified, public, free, checked 2026-12-20, hours kept; Pump Room hours come from The Pump Room Restaurant via the Fix 3 merge. M&S SouthGate stays verified; no Stall Street M&S reference remains.
+
+### Known gaps
+- Re-run `node scripts/import-osm-nearby.mjs` when Overpass is back (mirrors were down; cash/pharmacy/water/taxi came from data/amenities.json + Nominatim).
+- `dogs` is blank on every venue (no data yet) ? `find_food` with dogs returns the missing-one list.
+- `toilets-osm-candidates.csv` rows still to add or ignore; Guildhall Market still `to_check`.
+
+### Mac's test (pending)
+1. Food with Vegan on ? Boston Tea Party and Comptoir Libanais appear.
+2. In a call by the Abbey after 5 pm: "I need the loo" ? an open place, not unknown hours.
+3. "a caf?" ? same place not offered twice.
+4. Toilet, then "take me to the other one" ? switches within a couple of seconds.
+5. Send the field log (Download log).
+
 ## Session 12 ? pop-ups, place cards and editing a walk (v170)
 
 Brief: `12 Session - pop-ups, place cards and editing a walk.txt` + mockups `S12 01 Place card.png`, `S12 02 Stop list - remove and skip.png`, `S12 03 Confirmation pop-up.png`. Bumped to v170. `node --check` clean; `npm run check-text` clean; `npm test` 29/29 (live 6, nav 7, pocket 8, session12 8).

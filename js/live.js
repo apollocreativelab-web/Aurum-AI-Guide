@@ -249,7 +249,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=170')
+      sdkPromise = import('/vendor/genai.js?v=171')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1038,7 +1038,7 @@
       {
         name: 'find_food',
         behavior: 'BLOCKING',
-        description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+        description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. Mention hours only when the place closes within 30 minutes, with "last time I checked".',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -1046,7 +1046,8 @@
             band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
             near: { type: 'STRING', description: 'here (visitor position), next_stop, end_of_walk, or on_walk (least detour on the current/planned route)' },
             open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
-            good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
+            good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' },
+            filters: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Optional filters: vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, band, open_now' }
           },
           required: ['kind']
         }
@@ -1096,14 +1097,48 @@
       {
         name: 'find_nearby',
         behavior: 'BLOCKING',
-        description: 'Find practical amenities near the visitor: toilets, drinking water, benches, pharmacies, taxi ranks or step-free entrances. Use whenever the visitor asks where the nearest toilet, bench, pharmacy, taxi rank, drinking water or step-free entrance is. Returns up to 3 nearest with distance, compass direction, wheelchair access and opening hours if known. Say "check before you go" for opening hours. If nothing is found nearby, say so and offer open_in_maps.',
+        description: 'Find practical help near the visitor: toilets, cash machines, pharmacies, drinking water, places out of the rain, getting back (station/bus/taxi) or help (police/A&E). Use whenever the visitor asks for a toilet/loo/restroom/bathroom, a cash machine, pharmacy, water refill, shelter from rain, the way back to the station, or help. For food and coffee use find_food. Returns ranked results with name, walking minutes, open/closed at arrival, fee, access and one useful note. For kind "toilet" pass autoGo:true: the detour to the top result starts at once and the rest come back as alternatives. Filters (only when asked): accessible, baby_change, changing_places, free, vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band. Say "last time I checked" for hours, fees, dog and diet details. Never invent a place, opening time or fee. If nothing is open, say so plainly and suggest the nearest pub as advice only (no route).',
         parameters: {
           type: 'OBJECT',
           properties: {
-            kind: { type: 'STRING', description: 'One of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance' }
+            kind: { type: 'STRING', description: 'One of: toilet, cash, pharmacy, water, shelter, getting_back, help' },
+            filters: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Optional filters: accessible, baby_change, changing_places, free, vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band' },
+            max: { type: 'NUMBER', description: 'Maximum results (default 3)' },
+            autoGo: { type: 'BOOLEAN', description: 'For kind toilet: true starts the detour to the top result at once' }
           },
           required: ['kind']
         }
+      },
+      {
+        name: 'go_to_nearby',
+        behavior: 'BLOCKING',
+        description: 'Switch to another nearby option returned by find_nearby, or add a food/coffee stop to the walk. mode: detour (temporary stop before the next stop), replace_next (replace the next stop), end_walk (end the walk and route to the place).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            id: { type: 'STRING', description: 'The id of the place from find_nearby' },
+            mode: { type: 'STRING', description: 'detour, replace_next or end_walk' }
+          },
+          required: ['id']
+        }
+      },
+      {
+        name: 'set_needs',
+        behavior: 'BLOCKING',
+        description: 'Remember the visitor\'s needs for this visit: vegan, vegetarian, coeliac, gluten_free, dog, buggy, wheelchair, baby, halal. Use when they say "I\'m vegan", "we\'ve got the dog", "I\'m coeliac", "with a buggy" or "I use a wheelchair".',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            needs: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Needs to remember' }
+          },
+          required: ['needs']
+        }
+      },
+      {
+        name: 'clear_needs',
+        behavior: 'BLOCKING',
+        description: 'Forget the visitor\'s remembered needs.',
+        parameters: { type: 'OBJECT', properties: {} }
       },
       {
         name: 'next_direction',
@@ -1238,6 +1273,7 @@
     };
   }
 
+  const nearbyCache = new Map();
   async function executeTool(name, args) {
     const M = window.AurumMap;
     const UI = window.AurumUI;
@@ -1369,6 +1405,31 @@
         const kind = ['cafe', 'lunch', 'dinner', 'afternoon_tea'].includes(args.kind) ? args.kind
           : /evening/.test(tod) ? 'dinner' : /lunchtime/.test(tod) ? 'lunch' : 'cafe';
         const band = ['£', '££', '£££'].includes(args.band) ? args.band : null;
+        // Fix 4: filters via AurumAmenities.findFood (including missing-one-filter fallback and visitor needs).
+        const A = window.AurumAmenities;
+        const UI = window.AurumUI;
+        if (A?.findFood && (args.filters?.length || args.good_for || args.open_now || args.band)) {
+          const f = {};
+          for (const x of (args.filters || [])) {
+            const k = String(x).toLowerCase().trim();
+            if (['vegan', 'vegetarian', 'gluten_free', 'dogs', 'kids', 'step_free', 'outdoor', 'quick', 'open_now'].includes(k)) f[k] = true;
+            else if (k === 'band' || k === '£' || k === '££' || k === '£££') f.band = k === 'band' ? '£' : k;
+          }
+          if (args.good_for) {
+            const g = String(args.good_for).toLowerCase();
+            if (g === 'vegan') f.vegan = true;
+            if (g === 'veggie' || g === 'vegetarian') f.vegetarian = true;
+            if (['kids', 'quick', 'outdoor'].includes(g)) f[g] = true;
+          }
+          if (args.open_now) f.open_now = true;
+          if (band) f.band = band;
+          Object.assign(f, UI?.needsFilters?.() || {});
+          const res = await A.findFood(kind, f, M.me, now);
+          if (res.exact) {
+            return { ok: true, kind, exact: true, venues: res.results.slice(0, 3).map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, about ${r.walkMin} min walk): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
+          }
+          return { ok: true, kind, exact: false, venues: res.near.slice(0, 3).map((r) => `${r.name} (${r.band || '££'}, about ${r.walkMin} min walk): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
+        }
         try { M.revealVenues?.(); } catch (e) {}
         const onWalk = args.near === 'on_walk' && M.trail;
         let anchor = M.me;
@@ -1434,15 +1495,121 @@
         if (!A?.ready?.()) return { ok: false, error: 'Amenities list still loading. Say you are not sure and suggest asking again in a moment.' };
         try { M.refreshPosition?.(); } catch (e) {}
         const kind = A.normKind(args.kind);
-        if (!kind) return { ok: false, error: 'Unknown kind. Use one of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance.' };
-        const list = A.nearby(M.me, kind, 3);
-        if (!list.length) return { ok: true, kind, results: [], note: `No ${A.label(kind)} found in central Bath in Hannah's list. Say so honestly and offer open_in_maps.` };
+        if (!kind) return { ok: false, error: 'Unknown kind. Use one of: toilet, food, coffee, cash, pharmacy, water, shelter, getting_back, help.' };
+        const filters = {};
+        for (const f of (args.filters || [])) {
+          const k = String(f).toLowerCase().trim();
+          if (['accessible', 'baby_change', 'changing_places', 'free', 'vegan', 'vegetarian', 'gluten_free', 'dogs', 'kids', 'step_free', 'outdoor', 'quick', 'open_now'].includes(k)) filters[k] = true;
+          else if (k === 'band' || k === '£' || k === '££' || k === '£££') filters.band = k === 'band' ? '£' : k;
+        }
+        // Visitor needs remembered for this visit (B3).
+        const UI = window.AurumUI;
+        if (kind === 'toilets') Object.assign(filters, UI?.toiletNeedsFilters?.() || {});
+        if (kind === 'food' || kind === 'coffee') Object.assign(filters, UI?.needsFilters?.() || {});
+        const max = Math.max(1, Math.min(6, Number(args.max) || 3));
+        const now = M.nowDate ? M.nowDate() : new Date();
+        let rows;
+        if (kind === 'food' || kind === 'coffee') {
+          const res = await A.findFood(kind, filters, M.me, now);
+          rows = res.exact ? res.results : res.near;
+          if (!res.exact && rows.length) {
+            return { ok: true, kind, exact: false, results: rows.slice(0, max).map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, hours: r.hoursText, missing: r.missing, tags: r.tags })), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
+          }
+        } else {
+          rows = await A.find(kind, filters, M.me, now);
+        }
+        if (kind === 'help') {
+          return { ok: true, kind, results: rows.slice(0, max).map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, note: r.note })), note: 'Emergency: say to call 999 first — never delay that. Urgent but not an emergency: NHS 111. Give the nearest police station or A&E (Royal United Hospital) only if asked. If it is far, say so and suggest a taxi.' };
+        }
+        if (!rows.length) {
+          try { window.AurumTelemetry?.log('nearby_gap', { kind, filters }); } catch (e) {}
+          try { window.AurumTelemetry?.log('nearby', { kind, filters, via: 'voice', results: 0, chosenRank: null, walkMin: null, mode: null, addedMin: 0, noneOpen: true }); } catch (e) {}
+          if (kind === 'toilets') {
+            const pubs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).filter((v) => (v.kinds || []).includes('dinner') && /pub/i.test(v.cuisine || '')).map((v) => ({ v, d: M.dist(M.me, v) })).sort((a, b) => a.d - b.d)[0];
+            return { ok: true, kind, results: [], noneOpen: true, note: 'Nothing I know of is open near here right now. Say so plainly. As advice only, you may suggest the nearest pub: ' + (pubs ? pubs.v.n + ' — pubs will usually let you use theirs if you ask.' : 'pubs will usually let you use theirs if you ask.') + ' No route unless the visitor asks.' };
+          }
+          return { ok: true, kind, results: [], noneOpen: true, note: 'Nothing found nearby. Say so honestly and offer open_in_maps.' };
+        }
+        const top = rows.slice(0, max);
+        for (const r of rows) nearbyCache.set(r.id, { ...r, kind });
+        let autoGo = null;
+        if ((kind === 'toilets' || kind === 'food' || kind === 'coffee') && args.autoGo) {
+          const r = top[0];
+          const res = await M.startDetour(kind === 'toilets' ? 'toilet' : kind, r);
+          if (res.ok) {
+            try { window.AurumUI?.cacheDetourClip?.({ name: r.name, kind }); } catch (e) {}
+            autoGo = { started: true, name: r.name, walkMin: r.walkMin, addedMin: res.addedMin || 0, next: res.next?.n || null, warnings: res.warnings || [] };
+            try { window.AurumTelemetry?.log('nearby', { kind, filters, via: 'voice', results: rows.length, chosenRank: 0, walkMin: r.walkMin, mode: 'detour', addedMin: res.addedMin || 0, noneOpen: false }); } catch (e) {}
+            try { window.AurumTelemetry?.log('detour', { action: 'start', kind: kind === 'toilets' ? 'toilet' : kind, pauseSec: 0 }); } catch (e) {}
+          }
+        }
         return {
           ok: true,
           kind,
-          results: list.map((x) => A.describe(x)),
-          note: 'Describe only from this list. For opening hours add "check before you go".'
+          autoGo,
+          results: top.map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, openNow: r.openNow, closesAt: r.closesAt, hours: r.hoursText, fee: r.fee, access: r.access, tags: r.tags, note: r.note, status: r.status, checkedDate: r.checkedDate })),
+          note: 'Answer in 1 or 2 sentences: the name, the minutes, one useful note. Use only what this returns. Say "last time I checked" for hours, fees, dog and diet details. Never invent a place, opening time or fee. For status to_check say "should have", not "has". For allergies/coeliac never say a place or dish is safe: "They list gluten-free options. Tell the staff you\'re coeliac and ask about cross-contamination."'
         };
+      }
+      if (name === 'go_to_nearby') {
+        const A = window.AurumAmenities;
+        if (!A?.ready?.()) return { ok: false, error: 'Amenities list still loading.' };
+        const id = String(args.id || '');
+        const mode = ['detour', 'replace_next', 'end_walk'].includes(args.mode) ? args.mode : 'detour';
+        // Fix 5: look the id up in the last results cache first; only if missing,
+        // search without walking times (straight-line only).
+        let found = nearbyCache.get(id) || null, foundKind = found?.kind || null;
+        if (!found) {
+          for (const k of ['toilets', 'cash', 'pharmacy', 'water', 'shelter', 'getting_back', 'help']) {
+            const rows = await A.find(k, {}, M.me, M.nowDate ? M.nowDate() : new Date());
+            const r = rows.find((x) => x.id === id);
+            if (r) { found = r; foundKind = k; break; }
+          }
+        }
+        if (!found) return { ok: false, error: 'Place not found. Use an id from find_nearby.' };
+        if (mode === 'end_walk') {
+          M.stopWalk();
+          const res = await M.startDetour(foundKind, found);
+          return res.ok ? { ok: true, mode, name: found.name } : { ok: false, error: res.error || 'Could not route there.' };
+        }
+        if (mode === 'replace_next' && M.trail && M.walk.leg < M.trail.stops.length) {
+          const prevTrail = M.trail;
+          const prevLeg = M.walk.leg, prevRun = M.walk.run, prevStarted = M.walk.startedAt || 0;
+          const prevSkipped = new Set(M.skipped || []);
+          const stops = prevTrail.stops.slice();
+          stops[prevLeg] = '__detour__';
+          const prevById = M.byId.__detour__;
+          M.byId.__detour__ = { id: '__detour__', n: found.name, lat: found.lat, lng: found.lng, t: ['detour'], m: 0, p: 0, a: 'detour', s: '', zone: 'centre', layer: 1, detour: true };
+          const ok = await M.applyTrail({ title: prevTrail.title, stops, fixed: 1, preset: prevTrail.preset ? 1 : 0, edited: true, venueId: prevTrail.venue?.id || null, brAfter: prevTrail.brAfter, brMinutes: prevTrail.brMinutes }, true);
+          if (!ok) { if (prevById) M.byId.__detour__ = prevById; else delete M.byId.__detour__; return { ok: false, error: 'Could not replace the next stop.' }; }
+          M.trail.origin = prevTrail.origin || M.trail.origin;
+          M.walk.leg = prevLeg;
+          M.walk.run = prevRun;
+          M.walk.startedAt = prevStarted;
+          if (M.skipped) { M.skipped.clear(); prevSkipped.forEach((i) => { const id = prevTrail.stops[i]; const ni = M.trail.stops.indexOf(id); if (ni >= 0 && ni < M.walk.leg) M.skipped.add(ni); }); }
+          M.setDetour?.({ kind: foundKind, id: found.id, name: found.name, lat: found.lat, lng: found.lng, dwellMin: M.detourDwellFor ? M.detourDwellFor(foundKind, found) : 5, stopIndex: prevLeg, arrived: false, pausedAt: 0, oneOff: false });
+          M.setDetour?.({ kind: foundKind, id: found.id, name: found.name, lat: found.lat, lng: found.lng, dwellMin: M.detourDwellFor ? M.detourDwellFor(foundKind, found) : 5, stopIndex: prevLeg, arrived: false, pausedAt: 0, oneOff: false });
+          M.setDetour?.({ kind: foundKind, id: found.id, name: found.name, lat: found.lat, lng: found.lng, dwellMin: M.detourDwellFor ? M.detourDwellFor(foundKind, found) : 5, stopIndex: prevLeg, arrived: false, pausedAt: 0, oneOff: false });
+          M.setDetour?.({ kind: foundKind, id: found.id, name: found.name, lat: found.lat, lng: found.lng, dwellMin: M.detourDwellFor ? M.detourDwellFor(foundKind, found) : 5, stopIndex: prevLeg, arrived: false, pausedAt: 0, oneOff: false });
+          M.drawRoute?.(); M.drawPins?.(); M.saveWalk?.();
+          return { ok: true, mode, name: found.name };
+        }
+        const res = await M.startDetour(foundKind, found);
+        if (!res.ok) return { ok: false, error: res.error || 'Could not start the detour.' };
+        try { window.AurumTelemetry?.log('detour', { action: 'start', kind: foundKind, pauseSec: 0 }); } catch (e) {}
+        return { ok: true, mode: 'detour', name: found.name, walkMin: found.walkMin, addedMin: res.addedMin || 0, next: res.next?.n || null, warnings: res.warnings || [] };
+      }
+      if (name === 'set_needs') {
+        const UI = window.AurumUI;
+        if (!UI?.setNeeds) return { ok: false, error: 'Needs not available.' };
+        const list = UI.setNeeds(args.needs || []);
+        return { ok: true, needs: list, note: 'Remembered for this visit. Use them for food, coffee and toilet picks.' };
+      }
+      if (name === 'clear_needs') {
+        const UI = window.AurumUI;
+        if (!UI?.clearNeeds) return { ok: false, error: 'Needs not available.' };
+        UI.clearNeeds();
+        return { ok: true, needs: [] };
       }
       if (name === 'set_theme') {
         const ok = UI?.setTheme?.(args.theme);

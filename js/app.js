@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '170';
+window.AurumVersion = '171';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -454,7 +454,10 @@ window.AurumVersion = '170';
       <div class="pc-row"><button type="button" class="btn" data-act="dir">${SHEET_IC.nav}Directions</button><button type="button" class="btn" data-act="web">${SHEET_IC.globe}Website</button><button type="button" class="btn" data-act="break">${SHEET_IC.plus}Break</button></div>`;
     const info = `<div class="pc-info"><span>${SHEET_IC.clock}${esc(hoursLine)}</span><span>${SHEET_IC.ticket}${esc(priceLine)}</span></div>`;
     const chips = (v.goodFor || []).length ? `<div class="pc-more"><b>Good for</b><br>${esc(v.goodFor.join(' · '))}</div>` : '';
-    const more = `<div class="pc-more"><b>Good to know</b><br>${esc(v.d || '')}${v.cuisine ? `<br>Cuisine: ${esc(v.cuisine)}` : ''}${v.addr ? `<br>${esc(v.addr)}` : ''}${v.stepFree && v.stepFree !== 'unknown' ? `<br>Step-free: ${esc(String(v.stepFree))}` : ''}${v.booking ? `<br>Booking: ${esc(String(v.booking).replace(/_/g, ' '))}` : ''}${v.sample ? '<br>Sample venue (demo).' : ''}</div>`;
+    const dietTxt = (v.diet || []).map((d) => ({ vegan_only: 'Fully vegan', vegetarian_only: 'Vegetarian', vegan_options: 'Vegan options', veggie_options: 'Vegetarian options', gluten_free_options: 'Gluten-free options', halal: 'Halal' }[d] || d)).join(' · ');
+    const dogsTxt = v.dogs === 'inside' ? 'Dogs welcome inside' : v.dogs === 'outside_only' ? 'Dogs welcome outside only' : v.dogs === 'no' ? 'No dogs' : '';
+    const toiletsTxt = v.toilets === 'customers' ? 'Customer toilets' : v.toilets === 'no' ? 'No customer toilets' : (v.kinds || []).includes('cafe') ? 'Customer toilets (caf?)' : '';
+    const more = `<div class="pc-more"><b>Good to know</b><br>${esc(v.d || '')}${v.cuisine ? `<br>Cuisine: ${esc(v.cuisine)}` : ''}${v.addr ? `<br>${esc(v.addr)}` : ''}${v.stepFree && v.stepFree !== 'unknown' ? `<br>Step-free: ${esc(String(v.stepFree))}` : ''}${v.booking ? `<br>Booking: ${esc(String(v.booking).replace(/_/g, ' '))}` : ''}${dietTxt ? `<br>Diet: ${esc(dietTxt)}` : ''}${dogsTxt ? `<br>${esc(dogsTxt)}` : ''}${toiletsTxt ? `<br>${esc(toiletsTxt)}` : ''}${v.sample ? '<br>Sample venue (demo).' : ''}</div>`;
     const ta = v.ta ? `<div class="pc-more"><a href="${esc(v.ta)}" target="_blank" rel="noopener">Reviews on Tripadvisor ↗</a></div>` : '';
     return peek + hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(v.n)}</h2><div class="pc-sub">${esc(distLine(v))}</div>${actions}${info}${chips}${more}${ta}`;
   }
@@ -543,12 +546,18 @@ window.AurumVersion = '170';
     const t = M.trail; if (!t) return '';
     const it = M.itinerary ? M.itinerary() : null;
     const tot = it?.totals;
-    const meta = `${t.stops.length} stop${t.stops.length === 1 ? '' : 's'}${t.venue ? ' + break' : ''}${tot ? ` · about ${fmt(tot.totalMinutes)}` : ''}`;
+        const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
+    const meta = `${realStops} stop${realStops === 1 ? '' : 's'}${t.venue ? ' + break' : ''}${tot ? ` · about ${fmt(tot.totalMinutes)}` : ''}`;
     let h = `<div class="sl-head"><h2>${esc(t.title)}${t.edited ? ' <span class="sl-edited">(edited)</span>' : ''}</h2><div class="sl-meta">${esc(meta)}</div></div><ul class="sl-list">`;
     let stopNo = 0;
     const rows = it ? it.rows : [];
     rows.forEach((r) => {
       if (r.type === 'walk') return;
+      if (r.type === 'detour') {
+        const label = r.kind === 'toilet' ? 'Toilet stop' : r.kind === 'cash' ? 'Cash machine' : r.kind === 'water' ? 'Water refill' : r.kind === 'pharmacy' ? 'Pharmacy' : r.kind === 'food' ? 'Food stop' : r.kind === 'coffee' ? 'Coffee stop' : r.kind === 'shelter' ? 'Out of the rain' : 'Stop';
+        h += `<li class="sl-row det" data-detour="1"><span class="sl-n">WC</span><span class="sl-t">${esc(label)} · ${esc(r.name)}<span class="sl-s">${esc(r.arrive)} · ${r.minutes} min</span></span><button type="button" class="sl-btn sl-x" data-act="remove-detour" aria-label="Remove ${esc(r.name)}">×</button></li>`;
+        return;
+      }
       if (r.type === 'stop') {
         const i = stopNo++;
         const s = byId[r.id];
@@ -613,6 +622,7 @@ window.AurumVersion = '170';
         renderStopList();
         return;
       }
+      if (act === 'remove-detour') { await skipDetourFromUi(); renderStopList(); return; }
       if (act === 'add') { openAddStop(); return; }
       if (act === 'add-pick') {
         const id = b.dataset.id;
@@ -669,6 +679,251 @@ window.AurumVersion = '170';
     M.stopWalk();
   }
 
+  // ---- Session 14: visitor needs (B3), kept on the phone only ----
+  const NEEDS_KEY = 'aurum-needs';
+  const NEED_LABELS = {
+    vegan: 'Vegan', vegetarian: 'Vegetarian', coeliac: 'Coeliac', gluten_free: 'Gluten-free',
+    dog: 'With a dog', dogs: 'With a dog', buggy: 'With a buggy', wheelchair: 'Wheelchair',
+    step_free: 'Step-free', baby: 'Baby', halal: 'Halal'
+  };
+  function loadNeeds() {
+    try { const a = JSON.parse(localStorage.getItem(NEEDS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  let needs = loadNeeds();
+  function saveNeeds() { try { localStorage.setItem(NEEDS_KEY, JSON.stringify(needs)); } catch (e) {} }
+  function normNeed(n) {
+    const s = String(n || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+    if (s === 'dog' || s === 'dogs' || s === 'with_a_dog' || s === 'dog_friendly') return 'dog';
+    if (s === 'coeliac' || s === 'celiac' || s === 'gluten' || s === 'gluten_free') return 'coeliac';
+    if (s === 'vegan') return 'vegan';
+    if (s === 'vegetarian' || s === 'veggie') return 'vegetarian';
+    if (s === 'buggy' || s === 'pushchair' || s === 'pram') return 'buggy';
+    if (s === 'wheelchair' || s === 'step_free' || s === 'mobility') return 'wheelchair';
+    if (s === 'baby' || s === 'baby_change') return 'baby';
+    if (s === 'halal') return 'halal';
+    return s;
+  }
+  function setNeeds(list) {
+    const arr = (Array.isArray(list) ? list : [list]).map(normNeed).filter(Boolean);
+    needs = [...new Set(arr)];
+    saveNeeds();
+    // GDPR-SENSITIVE: visitor needs (diet, religion, health) in the sensitive field only
+    try { window.AurumTelemetry?.log('needs', { count: needs.length }, { needs: needs.slice() }); } catch (e) {}
+    return needs.slice();
+  }
+  function clearNeeds() {
+    needs = []; saveNeeds();
+    try { window.AurumTelemetry?.log('needs', { count: 0 }, { needs: [] }); } catch (e) {}
+    return [];
+  }
+  function getNeeds() { return needs.slice(); }
+  function needsFilters() {
+    const f = {};
+    if (needs.includes('vegan')) f.vegan = true;
+    if (needs.includes('vegetarian')) f.vegetarian = true;
+    if (needs.includes('coeliac') || needs.includes('gluten_free')) f.gluten_free = true;
+    if (needs.includes('dog')) f.dogs = true;
+    if (needs.includes('wheelchair') || needs.includes('buggy')) f.step_free = true;
+    return f;
+  }
+  function toiletNeedsFilters() {
+    const f = {};
+    if (needs.includes('wheelchair')) f.accessible = true;
+    if (needs.includes('baby')) f.baby_change = true;
+    return f;
+  }
+  function needLabel(n) { return NEED_LABELS[n] || n; }
+
+  // ---- Session 14: Nearby sheet (Part D) ----
+  const NEARBY_TILES = [
+    { id: 'toilets', label: 'Toilets', ic: 'WC' },
+    { id: 'coffee', label: 'Coffee', ic: '?' },
+    { id: 'food', label: 'Food', ic: '🍽' },
+    { id: 'cash', label: 'Cash machine', ic: '?' },
+    { id: 'pharmacy', label: 'Pharmacy', ic: '?' },
+    { id: 'water', label: 'Water refill', ic: '💧' },
+    { id: 'shelter', label: 'Out of the rain', ic: '?' },
+    { id: 'getting_back', label: 'Getting back', ic: '🚉' },
+    { id: 'help', label: 'Help', ic: '!' }
+  ];
+  const FOOD_CHIPS = [
+    ['open_now', 'Open now'], ['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten_free', 'Gluten-free'],
+    ['dogs', 'Dogs welcome'], ['kids', 'Kids'], ['step_free', 'Step-free'], ['outdoor', 'Outdoor seating'],
+    ['quick', 'Quick bite'], ['band', '?']
+  ];
+  const MEAL_CHIPS = [['coffee', 'Coffee'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['afternoon_tea', 'Afternoon tea']];
+  let nearbyState = { tile: null, filters: {}, meal: 'coffee' };
+
+  function nearbyNeedsHtml() {
+    if (!needs.length) return '';
+    return `<div class="nb-needs"><span class="nb-lbl">For you</span>${needs.map((n) => `<button type="button" class="nb-chip on" data-need="${esc(n)}" aria-label="Remove ${esc(needLabel(n))}">${esc(needLabel(n))} ?</button>`).join('')}</div>`;
+  }
+  function nearbyTilesHtml() {
+    return `<div class="nb-grid">${NEARBY_TILES.map((t) => `<button type="button" class="nb-tile${nearbyState.tile === t.id ? ' on' : ''}" data-tile="${t.id}"><span class="nb-ic">${t.ic}</span><span>${esc(t.label)}</span></button>`).join('')}</div>`;
+  }
+  function nearbyResultRow(r, kind) {
+    const mins = r.walkMin != null ? `${r.walkMin} min` : '';
+    const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : (r.hoursText && r.hoursText !== 'hours not known' ? r.hoursText : 'Hours not known');
+    const tags = (r.tags || []).filter((t) => !['public', 'customers', 'free', '20p', 'unknown'].includes(t)).slice(0, 4).join(' · ');
+    const miss = (r.missing || []).length ? `<div class="nb-miss">${esc(r.missing.join(' · '))}</div>` : '';
+    const note = r.note ? `<div class="nb-note">${esc(r.note)}</div>` : '';
+    const actions = kind === 'help' ? '' : `<div class="nb-acts"><button type="button" class="btn pri" data-act="go" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Go now</button><button type="button" class="btn" data-act="add" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Add to walk</button></div>`;
+    return `<div class="nb-row" data-id="${esc(r.id)}" data-kind="${esc(kind)}" data-row="1"><div class="nb-row-t"><b>${esc(r.name)}</b><span>${esc(mins)}${r.cuisine ? ' · ' + esc(r.cuisine) : ''}</span></div><div class="nb-hours">${esc(hours)}</div>${tags ? `<div class="nb-tags">${esc(tags)}</div>` : ''}${miss}${note}${actions}</div>`;
+  }
+  async function renderNearby() {
+    const body = $('sheetBody');
+    if (!body) return;
+    const A = window.AurumAmenities;
+    if (!A?.ready?.()) { body.innerHTML = '<div class="sl-hint">Loading nearby places?</div>'; return; }
+    let h = nearbyNeedsHtml() + nearbyTilesHtml();
+    const tile = nearbyState.tile;
+    if (!tile) {
+      h += '<div class="sl-hint">Pick what you need nearby.</div>';
+    } else if (tile === 'help') {
+      h += `<div class="nb-help"><p class="nb-help-t">Emergency: call 999 first.</p><a class="btn pri" href="tel:999">Call 999</a><p class="nb-help-t">Urgent but not an emergency: NHS 111.</p><a class="btn" href="tel:111">Call 111</a></div>`;
+      const rows = await A.find('help', {}, M.me, M.nowDate ? M.nowDate() : new Date());
+      h += rows.slice(0, 5).map((r) => nearbyResultRow(r, 'help')).join('');
+    } else if (tile === 'toilets') {
+      const f = { ...toiletNeedsFilters() };
+      const rows = await A.find('toilets', f, M.me, M.nowDate ? M.nowDate() : new Date());
+      if (!rows.length) h += '<div class="sl-hint">Nothing I know of is open near here right now.</div>';
+      else {
+        h += `<button type="button" class="btn pri nb-go" data-act="go" data-id="${esc(rows[0].id)}" data-kind="toilets">Go to nearest · ${esc(rows[0].name)}</button>`;
+        h += rows.slice(0, 6).map((r) => nearbyResultRow(r, 'toilets')).join('');
+      }
+    } else if (tile === 'food' || tile === 'coffee') {
+      const meal = nearbyState.meal || (tile === 'coffee' ? 'coffee' : 'lunch');
+      h += `<div class="nb-chips">${MEAL_CHIPS.map(([id, n]) => `<button type="button" class="nb-chip${meal === id ? ' on' : ''}" data-meal="${id}">${n}</button>`).join('')}</div>`;
+      h += `<div class="nb-chips">${FOOD_CHIPS.map(([id, n]) => `<button type="button" class="nb-chip${nearbyState.filters[id] ? ' on' : ''}" data-filter="${id}">${n}</button>`).join('')}</div>`;
+      const f = { ...nearbyState.filters, ...needsFilters() };
+      if (f.band) f.band = '?';
+      const res = await A.findFood(meal, f, M.me, M.nowDate ? M.nowDate() : new Date());
+      if (res.exact) {
+        h += res.results.slice(0, 8).map((r) => nearbyResultRow(r, 'food')).join('');
+      } else {
+        h += '<div class="sl-hint">No exact match nearby.</div>';
+        h += res.near.map((r) => nearbyResultRow(r, 'food')).join('');
+      }
+    } else {
+      const rows = await A.find(tile, {}, M.me, M.nowDate ? M.nowDate() : new Date());
+      if (!rows.length) h += '<div class="sl-hint">Nothing found nearby.</div>';
+      else h += rows.slice(0, 5).map((r) => nearbyResultRow(r, tile)).join('');
+    }
+    body.innerHTML = h;
+    body.onclick = async (e) => {
+      const b = e.target.closest('[data-tile],[data-need],[data-meal],[data-filter],[data-act]');
+      if (!b) return;
+      if (b.dataset.tile) { nearbyState.tile = b.dataset.tile; if (b.dataset.tile === 'food' && nearbyState.meal === 'coffee') nearbyState.meal = 'lunch'; try { window.AurumTelemetry?.log('nearby', { kind: b.dataset.tile, filters: nearbyState.filters, via: 'sheet', results: null, chosenRank: null, walkMin: null, mode: null, addedMin: 0, noneOpen: false }); } catch (e) {} renderNearby(); return; }
+      if (b.dataset.need) { setNeeds(needs.filter((n) => n !== b.dataset.need)); renderNearby(); return; }
+      if (b.dataset.meal) { nearbyState.meal = b.dataset.meal; renderNearby(); return; }
+      if (b.dataset.filter) { const k = b.dataset.filter; nearbyState.filters[k] = !nearbyState.filters[k]; renderNearby(); return; }
+      if (b.dataset.act === 'go') { await nearbyGo(b.dataset.kind, b.dataset.id); return; }
+      if (b.dataset.act === 'add') { await nearbyAdd(b.dataset.kind, b.dataset.id); return; }
+      if (b.dataset.row) {
+        const kind = b.dataset.kind, id = b.dataset.id;
+        const A = window.AurumAmenities;
+        const rows = await A.find(kind, kind === 'toilets' ? toiletNeedsFilters() : {}, M.me, M.nowDate ? M.nowDate() : new Date());
+        const r = rows.find((x) => x.id === id);
+        if (!r) return;
+        if (kind === 'toilets') { openToiletCard(r); return; }
+        if (kind === 'food' || kind === 'coffee') { const v = window.AurumVenues?.byId?.(r.venueId || r.id); if (v) openVenue(v, false); return; }
+        openToiletCard(r);
+      }
+    };
+  }
+  async function nearbyGo(kind, id) {
+    const A = window.AurumAmenities;
+    const rows = await A.find(kind, kind === 'toilets' ? toiletNeedsFilters() : {}, M.me, M.nowDate ? M.nowDate() : new Date());
+    const r = rows.find((x) => x.id === id) || rows[0];
+    if (!r) return;
+    window.AurumSheet?.close('go');
+    if (kind === 'getting_back') {
+      const t = M.trail;
+      const stopsLeft = t && M.walk.leg < t.stops.length;
+      if (stopsLeft) {
+        const ok = await window.AurumDialog.showConfirm({ id: 'end-walk-station', title: 'End the walk here?', message: 'Hannah will take you to ' + r.name + '.', confirmText: 'End walk', cancelText: 'Keep going', destructive: true });
+        if (!ok) return;
+      }
+      M.stopWalk();
+      const res = await M.startDetour('getting_back', r);
+      if (res.ok) banner(`Heading to ${r.name}`, `About ${r.walkMin} min walk`);
+      return;
+    }
+    const res = await M.startDetour(kind, r);
+    if (res.ok) {
+      cacheDetourClip({ name: r.name, kind });
+      try { window.AurumTelemetry?.log('nearby', { kind, filters: nearbyState.filters, via: 'sheet', results: rows.length, chosenRank: rows.indexOf(r), walkMin: r.walkMin, mode: 'detour', addedMin: res.addedMin || 0, noneOpen: false }); } catch (e) {}
+      banner(`Heading to ${r.name}`, `About ${r.walkMin} min walk`);
+    }
+  }
+  async function nearbyAdd(kind, id) {
+    const A = window.AurumAmenities;
+    const rows = await A.find(kind, {}, M.me, M.nowDate ? M.nowDate() : new Date());
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    window.AurumSheet?.close('add');
+    if (kind === 'food' || kind === 'coffee') {
+      const v = window.AurumVenues?.byId?.(r.venueId || r.id);
+      if (v) { await addVenueBreak(v); return; }
+    }
+    const res = await M.startDetour(kind, r);
+    if (res.ok) banner(`${r.name} added`, 'Temporary stop on your walk');
+  }
+  function openNearby() {
+    nearbyState = { tile: null, filters: {}, meal: 'coffee' };
+    sheetMode = 'nearby'; sheetItem = null;
+    M.setSelected?.(null);
+    sheetOpen('nearby', '<div class="sl-hint">Loading nearby places?</div>', 'half');
+    renderNearby();
+  }
+
+  // ---- Session 14: detour arrival card + skip ----
+  function detourArrive(det) {
+    const label = det.kind === 'toilet' ? 'Toilet stop' : det.kind === 'cash' ? 'Cash machine' : det.kind === 'water' ? 'Water refill' : det.kind === 'pharmacy' ? 'Pharmacy' : det.kind === 'food' ? 'Food stop' : det.kind === 'coffee' ? 'Coffee stop' : det.kind === 'shelter' ? 'Out of the rain' : 'Stop';
+    try { window.AurumTelemetry?.log('detour', { action: 'arrive', kind: det.kind, pauseSec: 0 }); } catch (e) {}
+    // Hannah clip: outside a call, speak the arrival line; in a call, send it.
+    const line = `Here we are. Your walk's paused, so take your time. Tap Continue when you're ready.`;
+    const clipKey = 'aurum-detour-clip-' + det.name;
+    try { localStorage.setItem(clipKey, line); } catch (e) {}
+    if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
+      try { window.AurumLive.sendClientContent(`[NAV] Say now, briefly: ${line}`); } catch (e) {}
+    } else {
+      try { window.AurumNav?.say?.(line, 'detour-arrive'); } catch (e) {}
+    }
+    banner(`${label} · Walk paused`, 'Tap Continue walk when you are ready', { ms: 8000 });
+    status();
+  }
+  function cacheDetourClip(det) {
+    if (!det) return;
+    const line = `Here we are. Your walk's paused, so take your time. Tap Continue when you're ready.`;
+    try { localStorage.setItem('aurum-detour-clip-' + det.name, line); } catch (e) {}
+  }
+  async function skipDetourFromUi() {
+    const ok = await M.skipDetour();
+    if (ok) {
+      banner('Toilet stop skipped', 'Heading to the next stop');
+      tellHannahWalk('skipped', 'the detour stop');
+    }
+  }
+  function openToiletCard(r) {
+    if (!r) return;
+    const status = r.status === 'to_check' ? 'Not checked yet' : '';
+    const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : 'Hours not known';
+    const html = `<div class="pc-peek"><div class="pc-thumb">${art('venue')}</div><div class="pc-peek-tx"><h2>${esc(r.name)}</h2><div class="pc-dist">${r.walkMin} min walk · ${esc(hours)}</div><div class="pc-hook">${esc(r.note || '')}</div></div></div><div class="pc-actions"><button type="button" class="btn pri" data-act="toilet-go">Go now</button></div>${status ? `<div class="pc-more">${esc(status)}</div>` : ''}`;
+    sheetMode = 'toilet'; sheetItem = r;
+    sheetOpen('place', html, 'peek');
+    const body = $('sheetBody');
+    if (body) body.onclick = async (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'toilet-go') { window.AurumSheet?.close('go'); const res = await M.startDetour('toilet', r); if (res.ok) banner(`Heading to ${r.name}`, `About ${r.walkMin} min walk`); } };
+  }
+  function openDetourCard(det) {
+    if (!det) return;
+    const html = `<div class="pc-peek"><div class="pc-thumb">${art('venue')}</div><div class="pc-peek-tx"><h2>${esc(det.name)}</h2><div class="pc-dist">${det.kind === 'toilet' ? 'Toilet stop' : 'Stop'} · ${det.dwellMin || 0} min</div><div class="pc-hook">Temporary stop on your walk</div></div></div><div class="pc-actions"><button type="button" class="btn pri" data-act="det-skip">Skip this stop</button></div>`;
+    sheetMode = 'detour'; sheetItem = det;
+    sheetOpen('place', html, 'peek');
+    const body = $('sheetBody');
+    if (body) body.onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'det-skip') { window.AurumSheet?.close('skip'); skipDetourFromUi(); } };
+  }
+
   function status() {
     updateWalkPill();
     const t = M.trail;
@@ -677,12 +932,14 @@ window.AurumVersion = '170';
     const fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || !!M.walk.startedAt;
     st.hidden = false;
-    const prog = `<div class="prog">${t.stops.map((_, i) => `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
+        const prog = `<div class="prog">${t.stops.map((id, i) => byId[id]?.detour ? '' : `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
     if (fin) {
       st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon('arrive')}</span><div class="nav-main"><div class="turn-main">Walk complete</div><div class="turn-sub">Well walked!</div></div></div>${prog}`;
       return;
     }
     const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
+    const det = M.detour || null;
+    const isDetourStop = !!(nx && nx.detour);
     const nt = window.AurumNav?.nextTurn?.() || null;
     const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));
     const arriveAt = M.hm ? M.hm(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000)) : '';
@@ -705,15 +962,19 @@ window.AurumVersion = '170';
     const sub = atStop
       ? `${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
       : `Next stop: ${esc(nx.n)} · ${M.walk.leg + 1} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}${!started ? ' · Not started' : paused ? ' · Paused' : ''}`;
-    const playBtn = !started
-      ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Start'
-      : paused
-        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
-        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
-    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${playBtn}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div><div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    const playBtn = detPaused
+      ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Continue walk'
+      : !started
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Start'
+        : paused
+          ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
+          : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
+    const skipDetBtn = (isDetourStop || detPaused) ? `<button class="turn-btn det-skip" id="turnSkipDet">Skip ${det && det.kind === 'toilet' ? 'toilet stop' : 'stop'}</button>` : '';
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${playBtn}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
-    $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); M.toggleWalk(); });
+    $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); if (detPaused) { M.resumeDetour('tap'); } else M.toggleWalk(); });
     $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
+    $('turnSkipDet')?.addEventListener('click', (e) => { e.stopPropagation(); skipDetourFromUi(); });
     st.onclick = (e) => { if (e.target.closest('button')) return; openWalkInfo(); };
   }
 
@@ -722,6 +983,13 @@ window.AurumVersion = '170';
   function arrive(i, via) {
     const s = byId[M.trail.stops[i]];
     try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n, via: via || 'gps' }); } catch (e) {}
+    // Dog warning before a stop, from data (B3): unknown means "check at the door".
+    if (needs.includes('dog') && s && !s.detour) {
+      const d = s.dogs || '';
+      if (d === 'no') banner(`Dogs aren't allowed inside ${s.n}`, 'Last time I checked', { ms: 6000 });
+      else if (d === 'grounds_only') banner(`Dogs are only allowed in the grounds at ${s.n}`, 'Last time I checked', { ms: 6000 });
+      else if (!d) banner(`I'm not sure about dogs at ${s.n}`, 'Check at the door', { ms: 6000 });
+    }
     M.pendingBreak = !!(M.trail.venue && i === M.trail.brAfter);
     renderTrail();
     // Last stop: the end-of-walk card is shown once the story card closes
@@ -852,6 +1120,7 @@ window.AurumVersion = '170';
 
   // ---- Hamburger menu + walk pill + walk details ----
   $('menuBtn')?.addEventListener('click', () => openModal('menu'));
+  $('openNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
   $('menuX')?.addEventListener('click', () => closeModal('menu'));
   $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
@@ -1089,20 +1358,28 @@ window.AurumVersion = '170';
     const low = q.toLowerCase();
     const A = window.AurumAmenities;
     const kindRe = [
-      ['toilets', /\b(toilet|toilets|loo|wc|restroom|bathroom|public conveniences?)\b/],
+      ['toilets', /\b(toilet|toilets|loo|wc|restroom|bathroom|washroom|public conveniences?|need to go|spend a penny)\b/],
       ['drinking_water', /\b(drinking water|water fountain|fountain|refill|tap water|drink water)\b/],
       ['benches', /\b(bench|benches|sit down|somewhere to sit|seating|rest my legs)\b/],
       ['pharmacy', /\b(pharmacy|pharmacies|chemist|medicine|medication|prescription)\b/],
       ['taxi', /\b(taxi|taxis|cab|taxi rank)\b/],
-      ['step_free_entrance', /\b(step.?free|wheelchair|accessible entrance|ramp)\b/]
+      ['step_free_entrance', /\b(step.?free|wheelchair|accessible entrance|ramp)\b/],
+      ['cash', /\b(cash machine|atm|cashpoint|bank|money)\b/],
+      ['shelter', /\b(out of the rain|raining|rain|shelter|indoors)\b/],
+      ['help', /\b(emergency|police|hospital|a&e|ambulance|999|111)\b/]
     ];
     for (const [kind, re] of kindRe) {
       if (!re.test(low)) continue;
       if (!A?.ready?.()) return null;
+      if (kind === 'toilets') {
+        const list = A.nearby(M.me, 'toilets', 3);
+        if (!list.length) return "I don't have any toilets listed near here. Try asking again when you have signal, or check your maps app.";
+        return `Nearest toilets: ${list.map((x) => A.describe(x)).join('; ')}. Check before you go.`;
+      }
       const list = A.nearby(M.me, kind, 3);
       if (!list.length) return `I don't have any ${A.label(kind)} listed near here. Try asking again when you have signal, or check your maps app.`;
       const lines = list.map((x) => A.describe(x));
-      return `Nearest ${A.label(kind)}: ${lines.join('; ')}.${kind === 'toilets' || kind === 'pharmacy' ? ' Check before you go.' : ''}`;
+      return `Nearest ${A.label(kind)}: ${lines.join('; ')}.${kind === 'pharmacy' ? ' Check before you go.' : ''}`;
     }
     // Cafés / a sit-down drink: real venues from the local list.
     if (/\b(cafe|café|coffee|tea room|tearoom|somewhere for a drink|cup of tea)\b/.test(low)) {
@@ -1571,7 +1848,8 @@ window.AurumVersion = '170';
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
-    refreshStopList, walkStopsLine, tellHannahWalk,
+    refreshStopList, walkStopsLine, tellHannahWalk, detourArrive, skipDetourFromUi, openDetourCard, openToiletCard, openNearby, cacheDetourClip,
+    setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
@@ -1871,6 +2149,11 @@ window.AurumVersion = '170';
   });
   $('openSetMenu')?.addEventListener('click', () => setTimeout(refreshDiagCount, 300));
 
+  // Session 14: POI dogs/indoor flags (blank = unknown; indoor from tags).
+  for (const s of S) {
+    if (s.dogs === undefined) s.dogs = '';
+    if (s.indoor === undefined) s.indoor = (s.t || []).includes('indoor');
+  }
   // ---- Start ----
   syncBarColour();
   applyPrefs();

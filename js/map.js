@@ -180,6 +180,15 @@
     if (trail) {
       trail.stops.forEach((id, i) => {
         const s = byId[id];
+        if (s.detour) {
+          const m = L.marker([s.lat, s.lng], {
+            icon: L.divIcon({ className: '', html: '<div class="pin-detour"><span>WC</span></div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+            zIndexOffset: 700
+          });
+          m.on('click', () => window.AurumUI?.openDetourCard?.(detour));
+          m.addTo(pinsLayer);
+          return;
+        }
         const done = i < walk.leg;
         const cls = skipped.has(i) ? 'pin-num skipped' : done ? 'pin-num done' : 'pin-num';
         const ssel = selected && selected.kind === 'stop' && selected.id === s.id;
@@ -537,6 +546,7 @@
       fixed: !!t.fixed, preset: !!t.preset, edited: !!t.edited, preview: isPreview(), approx: !!legs.approx, budgetMin: t.budgetMin || null
     };
     walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
+    detour = null; detourPaused = false;
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
     venueReveal = false;
@@ -571,8 +581,13 @@
     trail.legs.forEach((leg, i) => {
       const latlngs = leg.pts.map((p) => [p.lat, p.lng]);
       const done = i < walk.leg;
+      const isDetourLeg = !!(detour && (i === detour.stopIndex || i === detour.stopIndex + 1));
       L.polyline([latlngs], { color: '#ffffff', weight: 9, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
-      L.polyline([latlngs], { color: done ? '#8c9399' : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8a96', weight: 5.5, opacity: done ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+      if (isDetourLeg) {
+        L.polyline([latlngs], { color: '#172d50', weight: 5, opacity: 0.95, dashArray: '2 10', lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+      } else {
+        L.polyline([latlngs], { color: done ? '#8c9399' : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8a96', weight: 5.5, opacity: done ? 0.55 : 1, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+      }
     });
   }
 
@@ -581,6 +596,8 @@
     const o = trail.origin || START;
     const pts = [[o.lat, o.lng], ...trail.stops.map((i) => [byId[i].lat, byId[i].lng])];
     if (trail.venue) pts.push([trail.venue.lat, trail.venue.lng]);
+    if (detour) pts.push([detour.lat, detour.lng]);
+    if (detour) pts.push([detour.lat, detour.lng]);
     map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [20, 110], paddingBottomRight: [90, 130], maxZoom: 17 });
   }
 
@@ -601,7 +618,8 @@
         title: trail.title, stops: trail.stops, venueId: trail.venue?.id || null,
         brAfter: trail.brAfter, brMinutes: trail.brMinutes, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0, edited: trail.edited ? 1 : 0, leg: walk.leg, run: walk.run,
         startedAt: walk.startedAt || 0, skipped: [...skipped], savedAt: Date.now(),
-        steps: trail.legs.map((l) => l.steps || null), startCues: trail.legs.map((l) => l.startCue || null)
+        steps: trail.legs.map((l) => l.steps || null), startCues: trail.legs.map((l) => l.startCue || null),
+        detour: detour ? { kind: detour.kind, id: detour.id, name: detour.name, lat: detour.lat, lng: detour.lng, dwellMin: detour.dwellMin, stopIndex: detour.stopIndex, arrived: detour.arrived, pausedAt: detour.pausedAt, oneOff: detour.oneOff } : null
       }));
     } catch (e) {}
   }
@@ -632,6 +650,11 @@
         }
       });
     }
+    if (w.detour) {
+      detour = { ...w.detour };
+      trail.detour = detour;
+      detourPaused = !!detour.arrived;
+    }
     walk.leg = Math.min(w.leg || 0, trail.stops.length);
     walk.run = !!w.run && walk.leg < trail.stops.length;
     walk.startedAt = w.startedAt || 0;
@@ -647,6 +670,7 @@
   // walk.run true so the next stop rings without pressing Continue (item 1);
   // the simulated demo walk pauses at each stop as before.
   function arriveAt(i, via) {
+    if (trail && trail.stops[i] === '__detour__') { arriveDetour(); return; }
     walk.d = 0; walk.last = 0;
     if (!walk.startedAt) walk.startedAt = nowDate().getTime();
     if (!DEMO) walk.run = true;
@@ -838,6 +862,7 @@
       return;
     }
     me = posAt(L, walk.d); moveMe();
+    if (detour) { checkDetourProximity(); if (!walk.run) return; }
     window.AurumNav?.onFix({ accuracy: 5 });
     if (follow) map.panTo([me.lat, me.lng], { animate: false });
     if (ts - lastStatus > 500) { lastStatus = ts; window.AurumUI?.status(); }
@@ -876,7 +901,9 @@
     if (follow) map.panTo([me.lat, me.lng]);
     syncMapBtn();
     window.AurumUI?.updateLocLabel?.();
-    if (!trail || !walk.run || walk.leg >= trail.stops.length) return;
+    if (!trail || walk.leg >= trail.stops.length) return;
+    if (detour) { checkDetourProximity(); if (!walk.run) return; }
+    if (!walk.run) return;
     const radius = arrivalRadius();
     // Arrival at ANY later stop (item 7): stops passed without stopping
     // are marked skipped; arriving at an already-visited stop never rings.
@@ -972,6 +999,7 @@
   function stopWalk() {
     walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     trail = null;
+    detour = null; detourPaused = false;
     pendingBreak = false;
     follow = false;
     skipped = new Set();
@@ -1014,8 +1042,16 @@
       walkMinutes += w; metres += rem;
       clock += w * 60000;
       const arrive = round5(new Date(clock));
-      rows.push({ type: 'stop', id: s.id, name: s.n, arrive: done ? 'Visited' : hm(arrive), minutes: done ? 0 : (s.m || 0), mode: 'outside', todo: todoOf(s), openAtArrival: null, hoursToday: null, warning: null, done });
-      if (!done) { stayMinutes += s.m || 0; clock += (s.m || 0) * 60000; }
+      if (s.detour) {
+        if (!done) {
+          rows.push({ type: 'detour', id: detour?.id || s.id, name: s.n, kind: detour?.kind || 'toilet', arrive: hm(arrive), minutes: detour?.dwellMin || 0, done: false });
+          stayMinutes += detour?.dwellMin || 0;
+          clock += (detour?.dwellMin || 0) * 60000;
+        }
+      } else {
+        rows.push({ type: 'stop', id: s.id, name: s.n, arrive: done ? 'Visited' : hm(arrive), minutes: done ? 0 : (s.m || 0), mode: 'outside', todo: todoOf(s), openAtArrival: null, hoursToday: null, warning: null, done });
+        if (!done) { stayMinutes += s.m || 0; clock += (s.m || 0) * 60000; }
+      }
       if (t.venue && i === t.brAfter && !done) {
         const bArrive = round5(new Date(clock));
         const h = Vv?.hoursAt?.(t.venue, bArrive);
@@ -1040,6 +1076,7 @@
     const t = trail;
     const visited = [], skippedNames = [];
     t.stops.forEach((id, i) => {
+      if (id === '__detour__') return;
       if (skipped.has(i)) skippedNames.push(byId[id].n);
       else if (i < walk.leg) visited.push(byId[id]);
     });
@@ -1102,6 +1139,7 @@
     });
     trail.stops.forEach((id, i) => {
       const s = byId[id];
+      if (s.detour) return;
       const [x, y] = xy(s);
       const done = i < walk.leg && !skipped.has(i);
       g.beginPath(); g.arc(x, y, 13, 0, Math.PI * 2);
@@ -1115,6 +1153,220 @@
     });
     g.fillStyle = gold; g.fillRect(0, h - 6, w, 6);
     return c;
+  }
+
+  // ---- Session 14: temporary detour stop (toilet, cash, water, food...) ----
+  // A detour is a temporary stop inserted before the next stop. It is not a
+  // POI: it has no story, no arrival card, and does not count in progress.
+  let detour = null;
+  let detourPaused = false;
+
+  function detourDwell(kind) {
+    if (kind === 'toilet') return 5;
+    if (kind === 'cash') return 3;
+    if (kind === 'water') return 2;
+    if (kind === 'pharmacy') return 10;
+    if (kind === 'food' || kind === 'coffee') return 20;
+    if (kind === 'shelter') return 0;
+    return 5;
+  }
+  function detourDwellFor(kind, place) {
+    if (kind === 'toilet') {
+      if (place && (place.kind === 'cafe' || place.kind === 'shop')) return 10;
+      return 5;
+    }
+    if (kind === 'food' || kind === 'coffee') {
+      const k = place?.kind === 'cafe' ? 'cafe' : 'lunch';
+      return BREAK_MIN[k] || 20;
+    }
+    return detourDwell(kind);
+  }
+
+  async function startDetour(kind, place, opts = {}) {
+    if (!place || place.lat == null) return { ok: false, error: 'No place.' };
+    const dwellMin = opts.dwellMin != null ? opts.dwellMin : detourDwellFor(kind, place);
+    const origin = walkStart();
+    if (!trail || walk.leg >= trail.stops.length) {
+      const target = { id: '__detour__', n: place.name, lat: place.lat, lng: place.lng, t: ['detour'], m: 0, p: 0, a: 'detour', s: '', zone: 'centre', layer: 1, detour: true };
+      const prevById = byId.__detour__;
+      byId.__detour__ = target;
+      const ok = await applyTrail({ title: 'To ' + place.name, stops: ['__detour__'], fixed: 1, br: null }, true);
+      if (!ok) { if (prevById) byId.__detour__ = prevById; else delete byId.__detour__; return { ok: false, error: lastApplyError || 'Could not plan a route.' }; }
+      detour = { kind, id: place.id, name: place.name, lat: place.lat, lng: place.lng, dwellMin, stopIndex: 0, arrived: false, pausedAt: 0, oneOff: true };
+      trail.detour = detour;
+      walk.run = true;
+      drawRoute(); drawPins();
+      window.AurumUI?.renderTrail?.();
+      window.AurumUI?.status?.();
+      saveWalk();
+      return { ok: true, addedMin: 0, oneOff: true, next: null, place };
+    }
+    const prevTrail = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevById = byId.__detour__;
+    const target = { id: '__detour__', n: place.name, lat: place.lat, lng: place.lng, t: ['detour'], m: 0, p: 0, a: 'detour', s: '', zone: 'centre', layer: 1, detour: true };
+    byId.__detour__ = target;
+    const stops = [...trail.stops.slice(0, walk.leg), '__detour__', ...trail.stops.slice(walk.leg)];
+    const ok = await applyTrail({
+      title: trail.title, stops, fixed: 1, preset: trail.preset ? 1 : 0, edited: true,
+      venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes
+    }, true);
+    if (!ok || !trail) {
+      if (prevById) byId.__detour__ = prevById; else delete byId.__detour__;
+      return { ok: false, error: lastApplyError || 'Could not add the detour.' };
+    }
+    trail.origin = prevTrail.origin || trail.origin;
+    walk.leg = prevLeg;
+    walk.run = prevRun;
+    walk.startedAt = prevStarted;
+    skipped = new Set();
+    prevSkipped.forEach((i) => {
+      const id = prevTrail.stops[i];
+      const ni = trail.stops.indexOf(id);
+      if (ni >= 0 && ni < walk.leg) skipped.add(ni);
+    });
+    detour = { kind, id: place.id, name: place.name, lat: place.lat, lng: place.lng, dwellMin, stopIndex: walk.leg, arrived: false, pausedAt: 0, oneOff: false };
+    trail.detour = detour;
+    recalcDetourArrivals();
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    const next = walk.leg + 1 < trail.stops.length ? byId[trail.stops[walk.leg + 1]] : null;
+    const addedMin = Math.max(0, Math.round((trail.mins || 0) - (prevTrail.mins || 0)));
+    return { ok: true, addedMin, next, place, warnings: detourWarnings() };
+  }
+
+  function recalcDetourArrivals() {
+    if (!trail || !detour) return;
+    const t = trail;
+    let clock = nowDate().getTime();
+    const arrivals = [];
+    for (let i = 0; i < t.stops.length; i++) {
+      const s = byId[t.stops[i]];
+      const L = t.legs[i];
+      const w = walkMin(L.len) * (s.steep ? 1.25 : 1);
+      clock += w * 60000;
+      arrivals.push(new Date(clock));
+      clock += (s.m || 0) * 60000;
+      if (i === detour.stopIndex) clock += (detour.dwellMin || 0) * 60000;
+    }
+    t.arrivals = arrivals;
+    t.mins = Math.max(15, Math.round((clock - nowDate().getTime()) / 60000 / 5) * 5);
+  }
+
+  function detourWarnings() {
+    const out = [];
+    if (!trail || !detour) return out;
+    const t = trail;
+    const it = itinerary();
+    if (it && it.totals.totalMinutes > 240) out.push('The walk is now over 4 hours.');
+    if (t.venue && t.brAfter >= 0 && t.arrivals?.[t.brAfter]) {
+      const h = window.AurumVenues?.hoursAt?.(t.venue, t.arrivals[t.brAfter]);
+      if (h && h.open === false) out.push(`${t.venue.n} will be closed by the time you get there.`);
+    }
+    return out;
+  }
+
+  function arriveDetour() {
+    if (!detour) return;
+    detour.arrived = true;
+    detour.pausedAt = nowDate().getTime();
+    detourPaused = true;
+    walk.run = false;
+    walk.d = 0;
+    window.AurumNav?.onArrive(walk.leg, 'detour');
+    drawRoute(); drawPins();
+    saveWalk();
+    window.AurumUI?.detourArrive?.(detour);
+  }
+
+  async function resumeDetour(via) {
+    if (!detour) return false;
+    detourPaused = false;
+    const pauseSec = detour.pausedAt ? Math.max(0, Math.round((nowDate().getTime() - detour.pausedAt) / 1000)) : 0;
+    try { window.AurumTelemetry?.log('detour', { action: via === 'auto' ? 'resume_auto' : 'resume_tap', kind: detour.kind, pauseSec }); } catch (e) {}
+    const idx = detour.stopIndex;
+    const oneOff = detour.oneOff;
+    const prevById = byId.__detour__;
+    const prevDetour = detour;
+    detour = null;
+    if (trail) delete trail.detour;
+    if (oneOff) { stopWalk(); return true; }
+    const stops = trail.stops.filter((_, i) => i !== idx);
+    if (!stops.length) { stopWalk(); return true; }
+    const prevTrail = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevVenue = prevTrail.venue, prevBrAfter = prevTrail.brAfter, prevBrMinutes = prevTrail.brMinutes;
+    const prevOrigin = prevTrail.origin;
+    const ok = await applyTrail({
+      title: prevTrail.title, stops, fixed: 1, preset: prevTrail.preset ? 1 : 0, edited: true,
+      venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes
+    }, true);
+    if (!ok || !trail) { if (prevById) byId.__detour__ = prevById; detour = prevDetour; return false; }
+    trail.origin = prevOrigin || trail.origin;
+    walk.leg = Math.min(prevLeg, trail.stops.length);
+    walk.run = prevRun && walk.leg < trail.stops.length;
+    walk.startedAt = prevStarted;
+    skipped = new Set();
+    prevSkipped.forEach((i) => {
+      const id = prevTrail.stops[i];
+      const ni = trail.stops.indexOf(id);
+      if (ni >= 0 && ni < walk.leg) skipped.add(ni);
+    });
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    return true;
+  }
+
+  async function skipDetour() {
+    if (!detour) return false;
+    const d = detour;
+    try { window.AurumTelemetry?.log('detour', { action: 'skip', kind: d.kind, pauseSec: d.pausedAt ? Math.max(0, Math.round((nowDate().getTime() - d.pausedAt) / 1000)) : 0 }); } catch (e) {}
+    const idx = d.stopIndex;
+    const oneOff = d.oneOff;
+    const prevById = byId.__detour__;
+    detour = null; detourPaused = false;
+    if (trail) delete trail.detour;
+    if (oneOff) { stopWalk(); return true; }
+    const stops = trail.stops.filter((_, i) => i !== idx);
+    if (!stops.length) { stopWalk(); return true; }
+    const prevTrail = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevVenue = prevTrail.venue, prevBrAfter = prevTrail.brAfter, prevBrMinutes = prevTrail.brMinutes;
+    const prevOrigin = prevTrail.origin;
+    const ok = await applyTrail({
+      title: prevTrail.title, stops, fixed: 1, preset: prevTrail.preset ? 1 : 0, edited: true,
+      venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes
+    }, true);
+    if (!ok || !trail) { if (prevById) byId.__detour__ = prevById; detour = d; return false; }
+    trail.origin = prevOrigin || trail.origin;
+    walk.leg = Math.min(prevLeg, trail.stops.length);
+    walk.run = prevRun && walk.leg < trail.stops.length;
+    walk.startedAt = prevStarted;
+    skipped = new Set();
+    prevSkipped.forEach((i) => {
+      const id = prevTrail.stops[i];
+      const ni = trail.stops.indexOf(id);
+      if (ni >= 0 && ni < walk.leg) skipped.add(ni);
+    });
+    drawRoute(); drawPins();
+    window.AurumUI?.renderTrail?.();
+    window.AurumUI?.status?.();
+    saveWalk();
+    return true;
+  }
+
+  function checkDetourProximity() {
+    if (!detour || !trail) return;
+    const d = dist(me, detour);
+    if (!detour.arrived && d <= 25) { arriveDetour(); return; }
+    if (detour.arrived && detourPaused && d >= 60) { resumeDetour('auto'); }
   }
 
   // Expose
@@ -1135,10 +1387,13 @@
     startGps, refreshPosition,
     get pendingBreak() { return pendingBreak; },
     set pendingBreak(v) { pendingBreak = v; },
-    applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe,
+    applyTrail, guideTo, drawPins, drawRoute, fitTrail, toggleWalk, continueWalk, stopWalk, moveMe, osrmTable, walkStart,
     revealVenues() { venueReveal = true; drawPins(); },
     manualArrive, rerouteFromHere, addToWalk, restoreWalk, saveWalk, isPreview,
-    editTrail, removeStop, skipCurrent, undoEdit,
+    editTrail, removeStop, skipCurrent, undoEdit, startDetour, skipDetour, resumeDetour, arriveDetour, detourDwellFor,
+    get detour() { return detour; },
+    get detourPaused() { return detourPaused; },
+    setDetour(d) { detour = d || null; detourPaused = !!(d && d.arrived); if (trail) trail.detour = detour; },
     get selected() { return selected; },
     setSelected(sel) { selected = sel || null; drawPins(); },
     setFollow(v) { follow = v; },

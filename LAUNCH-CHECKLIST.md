@@ -118,3 +118,10 @@ to this file in the same commit.
 - **Wikimedia upload/thumb hosts** (`upload.wikimedia.org`, `thumb.wikimedia.org`) — photo hotlinks
   (see item 6); self-host to avoid hotlinking.
 - **OpenStreetMap website** (`www.openstreetmap.org`) — attribution link only.
+
+## 10. Session 14 data ? toilets, nearby places, venue diet/dogs/toilets
+
+- **js/toilets.json** ? built by `scripts/build-toilets.mjs` from `toilets-input.csv` (council list + Mac's local knowledge) and OpenStreetMap (Nominatim/Overpass, ODbL). Re-run by hand; phones never call Overpass or Nominatim.
+- **js/nearby-places.json** ? built by `scripts/import-osm-nearby.mjs` from OpenStreetMap (Overpass/Nominatim, ODbL) plus fixed places (Bath Spa station, bus station, RUH A&E, police station). Re-run by hand.
+- **Venue columns** `diet`, `dogs`, `toilets` ? from each venue's own site/menu; blank means unknown, never yes. `checked_date` updated when a row changes.
+- **OSM credit** ? already on the map and in Settings; keep it visible.

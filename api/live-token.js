@@ -90,7 +90,7 @@ const LIVE_TOOLS = [{
     {
       name: 'find_food',
       behavior: 'BLOCKING',
-      description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. If hours are given, add "it\'s worth checking before you go".',
+      description: 'Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. Mention hours only when the place closes within 30 minutes, with "last time I checked".',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -98,7 +98,8 @@ const LIVE_TOOLS = [{
           band: { type: 'STRING', description: 'Optional price band: £, ££ or £££ (default ££)' },
           near: { type: 'STRING', description: 'here (visitor position), next_stop, end_of_walk, or on_walk (least detour on the current/planned route)' },
           open_now: { type: 'BOOLEAN', description: 'True to only return venues open now (when hours known)' },
-          good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' }
+          good_for: { type: 'STRING', description: 'Optional need, e.g. kids, veggie, vegan, quick, rainy_day, outdoor' },
+          filters: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Optional filters: vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, band, open_now' }
         },
         required: ['kind']
       }
@@ -148,14 +149,48 @@ const LIVE_TOOLS = [{
     {
       name: 'find_nearby',
       behavior: 'BLOCKING',
-      description: 'Find practical amenities near the visitor: toilets, drinking water, benches, pharmacies, taxi ranks or step-free entrances. Use whenever the visitor asks where the nearest toilet, bench, pharmacy, taxi rank, drinking water or step-free entrance is. Returns up to 3 nearest with distance, compass direction, wheelchair access and opening hours if known. Say "check before you go" for opening hours. If nothing is found nearby, say so and offer open_in_maps.',
+      description: 'Find practical help near the visitor: toilets, cash machines, pharmacies, drinking water, places out of the rain, getting back (station/bus/taxi) or help (police/A&E). Use whenever the visitor asks for a toilet/loo/restroom/bathroom, a cash machine, pharmacy, water refill, shelter from rain, the way back to the station, or help. For food and coffee use find_food. Returns ranked results with name, walking minutes, open/closed at arrival, fee, access and one useful note. For kind "toilet" pass autoGo:true: the detour to the top result starts at once and the rest come back as alternatives. Filters (only when asked): accessible, baby_change, changing_places, free, vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band. Say "last time I checked" for hours, fees, dog and diet details. Never invent a place, opening time or fee. If nothing is open, say so plainly and suggest the nearest pub as advice only (no route).',
       parameters: {
         type: 'OBJECT',
         properties: {
-          kind: { type: 'STRING', description: 'One of: toilets, drinking_water, benches, pharmacy, taxi, step_free_entrance' }
+          kind: { type: 'STRING', description: 'One of: toilet, cash, pharmacy, water, shelter, getting_back, help' },
+          filters: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Optional filters: accessible, baby_change, changing_places, free, vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band' },
+          max: { type: 'NUMBER', description: 'Maximum results (default 3)' },
+          autoGo: { type: 'BOOLEAN', description: 'For kind toilet: true starts the detour to the top result at once' }
         },
         required: ['kind']
       }
+    },
+    {
+      name: 'go_to_nearby',
+      behavior: 'BLOCKING',
+      description: 'Switch to another nearby option returned by find_nearby, or add a food/coffee stop to the walk. mode: detour (temporary stop before the next stop), replace_next (replace the next stop), end_walk (end the walk and route to the place).',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          id: { type: 'STRING', description: 'The id of the place from find_nearby' },
+          mode: { type: 'STRING', description: 'detour, replace_next or end_walk' }
+        },
+        required: ['id']
+      }
+    },
+    {
+      name: 'set_needs',
+      behavior: 'BLOCKING',
+      description: 'Remember the visitor\'s needs for this visit: vegan, vegetarian, coeliac, gluten_free, dog, buggy, wheelchair, baby, halal. Use when they say "I\'m vegan", "we\'ve got the dog", "I\'m coeliac", "with a buggy" or "I use a wheelchair".',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          needs: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Needs to remember' }
+        },
+        required: ['needs']
+      }
+    },
+    {
+      name: 'clear_needs',
+      behavior: 'BLOCKING',
+      description: 'Forget the visitor\'s remembered needs.',
+      parameters: { type: 'OBJECT', properties: {} }
     },
     {
       name: 'next_direction',
