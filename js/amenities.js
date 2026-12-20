@@ -409,7 +409,7 @@
       const arrival = new Date(now.getTime() + w * 60000);
       const h = p.opening_hours ? hoursAt(p.opening_hours, arrival) : { open: null, close: null, text: 'hours not known' };
       out.push({
-        id: p.id, name: p.name || label(kind), kind, lat: p.lat, lng: p.lng, walkMin: w,
+        id: p.id, name: p.name || label(kind), kind, lat: p.lat, lng: p.lng, walkMin: w, subkind: p.kind || null,
         openNow: h.open, closesAt: h.close, hoursText: h.text, fee: p.fee || 'unknown', access: 'public',
         tags: [], note: p.note || p.address || '', checkedDate: null, status: 'verified', ...extra
       });

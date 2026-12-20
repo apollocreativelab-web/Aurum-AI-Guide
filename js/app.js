@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '174';
+window.AurumVersion = '175';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -457,7 +457,7 @@ window.AurumVersion = '174';
     const chips = (v.goodFor || []).length ? `<div class="pc-more"><b>Good for</b><br>${esc(v.goodFor.join(' · '))}</div>` : '';
     const dietTxt = (v.diet || []).map((d) => ({ vegan_only: 'Fully vegan', vegetarian_only: 'Vegetarian', vegan_options: 'Vegan options', veggie_options: 'Vegetarian options', gluten_free_options: 'Gluten-free options', halal: 'Halal' }[d] || d)).join(' · ');
     const dogsTxt = v.dogs === 'inside' ? 'Dogs welcome inside' : v.dogs === 'outside_only' ? 'Dogs welcome outside only' : v.dogs === 'no' ? 'No dogs' : '';
-    const toiletsTxt = v.toilets === 'customers' ? 'Customer toilets' : v.toilets === 'no' ? 'No customer toilets' : (v.kinds || []).includes('cafe') ? 'Customer toilets (caf?)' : '';
+    const toiletsTxt = v.toilets === 'customers' ? 'Customer toilets' : v.toilets === 'no' ? 'No customer toilets' : (v.kinds || []).includes('cafe') ? 'Customer toilets (caf\u00E9)' : '';
     const more = `<div class="pc-more"><b>Good to know</b><br>${esc(v.d || '')}${v.cuisine ? `<br>Cuisine: ${esc(v.cuisine)}` : ''}${v.addr ? `<br>${esc(v.addr)}` : ''}${v.stepFree && v.stepFree !== 'unknown' ? `<br>Step-free: ${esc(String(v.stepFree))}` : ''}${v.booking ? `<br>Booking: ${esc(String(v.booking).replace(/_/g, ' '))}` : ''}${dietTxt ? `<br>Diet: ${esc(dietTxt)}` : ''}${dogsTxt ? `<br>${esc(dogsTxt)}` : ''}${toiletsTxt ? `<br>${esc(toiletsTxt)}` : ''}${v.sample ? '<br>Sample venue (demo).' : ''}</div>`;
     const ta = v.ta ? `<div class="pc-more"><a href="${esc(v.ta)}" target="_blank" rel="noopener">Reviews on Tripadvisor ↗</a></div>` : '';
     return peek + hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(v.n)}</h2><div class="pc-sub">${esc(distLine(v))}</div>${actions}${info}${chips}${more}${ta}`;
@@ -738,26 +738,26 @@ window.AurumVersion = '174';
   // ---- Session 14: Nearby sheet (Part D) ----
   const NEARBY_TILES = [
     { id: 'toilets', label: 'Toilets', ic: 'WC' },
-    { id: 'coffee', label: 'Coffee', ic: '?' },
+    { id: 'coffee', label: 'Coffee', ic: '\u2615' },
     { id: 'food', label: 'Food', ic: '🍽' },
-    { id: 'cash', label: 'Cash machine', ic: '?' },
-    { id: 'pharmacy', label: 'Pharmacy', ic: '?' },
+    { id: 'cash', label: 'Cash machine', ic: '\u00A3' },
+    { id: 'pharmacy', label: 'Pharmacy', ic: '+' },
     { id: 'water', label: 'Water refill', ic: '💧' },
-    { id: 'shelter', label: 'Out of the rain', ic: '?' },
+    { id: 'shelter', label: 'Out of the rain', ic: '\u2602' },
     { id: 'getting_back', label: 'Getting back', ic: '🚉' },
     { id: 'help', label: 'Help', ic: '!' }
   ];
   const FOOD_CHIPS = [
     ['open_now', 'Open now'], ['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten_free', 'Gluten-free'],
     ['dogs', 'Dogs welcome'], ['kids', 'Kids'], ['step_free', 'Step-free'], ['outdoor', 'Outdoor seating'],
-    ['quick', 'Quick bite'], ['band', '?']
+    ['quick', 'Quick bite'], ['band', '\u00A3']
   ];
   const MEAL_CHIPS = [['coffee', 'Coffee'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['afternoon_tea', 'Afternoon tea']];
   let nearbyState = { tile: null, filters: {}, meal: 'coffee' };
 
   function nearbyNeedsHtml() {
     if (!needs.length) return '';
-    return `<div class="nb-needs"><span class="nb-lbl">For you</span>${needs.map((n) => `<button type="button" class="nb-chip on" data-need="${esc(n)}" aria-label="Remove ${esc(needLabel(n))}">${esc(needLabel(n))} ?</button>`).join('')}</div>`;
+    return `<div class="nb-needs"><span class="nb-lbl">For you</span>${needs.map((n) => `<button type="button" class="nb-chip on" data-need="${esc(n)}" aria-label="Remove ${esc(needLabel(n))}">${esc(needLabel(n))} \u00D7</button>`).join('')}</div>`;
   }
   function nearbyTilesHtml() {
     return `<div class="nb-grid">${NEARBY_TILES.map((t) => `<button type="button" class="nb-tile${nearbyState.tile === t.id ? ' on' : ''}" data-tile="${t.id}"><span class="nb-ic">${t.ic}</span><span>${esc(t.label)}</span></button>`).join('')}</div>`;
@@ -765,7 +765,8 @@ window.AurumVersion = '174';
   function nearbyResultRow(r, kind) {
     const mins = r.walkMin != null ? `${r.walkMin} min` : '';
     const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : (r.hoursText && r.hoursText !== 'hours not known' ? r.hoursText : 'Hours not known');
-    const tags = (r.tags || []).filter((t) => !['public', 'customers', 'free', '20p', 'unknown'].includes(t)).slice(0, 4).join(' · ');
+    const SUBKIND_LABEL = { taxi: 'Taxi rank', bus_station: 'Bus station', station: 'Station', police: 'Police station', hospital: 'Hospital (A&E)', cash: 'Cash machine', pharmacy: 'Pharmacy', water: 'Water refill' };
+    const tags = (r.tags || []).filter((t) => !['public', 'customers', 'free', '20p', 'unknown'].includes(t)).map((t) => SUBKIND_LABEL[t] || t).slice(0, 4).join(' · ');
     const miss = (r.missing || []).length ? `<div class="nb-miss">${esc(r.missing.join(' · '))}</div>` : '';
     const note = r.note ? `<div class="nb-note">${esc(r.note)}</div>` : '';
     const actions = kind === 'help' ? '' : `<div class="nb-acts"><button type="button" class="btn pri" data-act="go" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Go now</button><button type="button" class="btn" data-act="add" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Add to walk</button></div>`;
@@ -797,7 +798,7 @@ window.AurumVersion = '174';
       h += `<div class="nb-chips">${MEAL_CHIPS.map(([id, n]) => `<button type="button" class="nb-chip${meal === id ? ' on' : ''}" data-meal="${id}">${n}</button>`).join('')}</div>`;
       h += `<div class="nb-chips">${FOOD_CHIPS.map(([id, n]) => `<button type="button" class="nb-chip${nearbyState.filters[id] ? ' on' : ''}" data-filter="${id}">${n}</button>`).join('')}</div>`;
       const f = { ...nearbyState.filters, ...needsFilters() };
-      if (f.band) f.band = '?';
+      if (f.band) f.band = '\u00A3';
       const res = await A.findFood(meal, f, M.me, M.nowDate ? M.nowDate() : new Date());
       if (res.exact) {
         h += res.results.slice(0, 8).map((r) => nearbyResultRow(r, 'food')).join('');

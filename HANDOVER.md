@@ -2,6 +2,14 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 polish ? Nearby sheet mojibake + place labels (v175)
+
+Found while testing v174 in a headless browser on prod:
+- **`js/app.js` Nearby sheet:** the tile icons and the price-band chip were mojibake `?` (Coffee, Cash machine, Pharmacy, Out of the rain, band chip, the "?" on need chips, and `f.band = '?'`). Replaced with `\u2615`, `\u00A3`, `+`, `\u2602`, `\u00D7`, `\u00A3`.
+- **`js/app.js` venue card:** "Customer toilets (caf?)" ? "Customer toilets (caf?)".
+- **`js/amenities.js` `placeRows`:** rows now carry `subkind` (taxi / bus_station / station / police / hospital / cash / pharmacy / water); the Nearby sheet shows friendly labels ("Taxi rank", "Bus station", "Police station", "Hospital (A&E)") instead of raw tags.
+- Bumped to v175. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
+
 ## Session 14 hotfix ? detour crash + Hannah's picture in a call (v174)
 
 Found in Mac's prod test (20 Dec, 17:31): "I want you to take me to Roman Baths" ? `guide_to_place` returned `ok:false, error:"detPaused is not defined"`.
