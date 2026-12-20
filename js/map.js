@@ -890,6 +890,24 @@
     }
     return best;
   }
+  function checkArrival() {
+    if (!trail || walk.leg >= trail.stops.length) return false;
+    if (detour) { checkDetourProximity(); if (!walk.run) return false; }
+    if (!walk.run) return false;
+    const radius = arrivalRadius();
+    // Arrival at ANY later stop (item 7): stops passed without stopping
+    // are marked skipped; arriving at an already-visited stop never rings.
+    let hit = -1;
+    for (let i = walk.leg; i < trail.stops.length; i++) {
+      if (dist(me, byId[trail.stops[i]]) < radius) { hit = i; break; }
+    }
+    if (hit < 0) return false;
+    for (let i = walk.leg; i < hit; i++) skipped.add(i);
+    walk.leg = hit + 1;
+    if (skipped.size) { drawPins(); }
+    arriveAt(hit, 'gps');
+    return true;
+  }
   function onGpsFix(pos) {
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     gpsAccuracy = pos.coords.accuracy;
@@ -902,24 +920,38 @@
     syncMapBtn();
     window.AurumUI?.updateLocLabel?.();
     if (!trail || walk.leg >= trail.stops.length) return;
-    if (detour) { checkDetourProximity(); if (!walk.run) return; }
-    if (!walk.run) return;
-    const radius = arrivalRadius();
-    // Arrival at ANY later stop (item 7): stops passed without stopping
-    // are marked skipped; arriving at an already-visited stop never rings.
-    let hit = -1;
-    for (let i = walk.leg; i < trail.stops.length; i++) {
-      if (dist(me, byId[trail.stops[i]]) < radius) { hit = i; break; }
-    }
-    if (hit >= 0) {
-      for (let i = walk.leg; i < hit; i++) skipped.add(i);
-      walk.leg = hit + 1;
-      if (skipped.size) { drawPins(); }
-      arriveAt(hit, 'gps');
+    // B1: a walk picked before location was granted was planned from Bath
+    // Spa station. Once GPS fixes near Bath, re-plan it from the visitor.
+    if (walk.leg === 0 && !trail.preview && trail.origin
+      && dist(trail.origin, START) < 5 && dist(me, START) > 50 && dist(me, BATH_ABBEY) <= 5000) {
+      replanFromHere();
       return;
     }
+    if (detour) { checkDetourProximity(); if (!walk.run) return; }
+    if (!walk.run) return;
+    if (checkArrival()) return;
     // Turn-by-turn directions + off-route re-route (nav.js, session 10).
     window.AurumNav?.onFix({ accuracy: gpsAccuracy });
+  }
+  let replanning = false;
+  async function replanFromHere() {
+    if (!trail || replanning) return false;
+    const prev = trail;
+    const wasRun = walk.run, wasStarted = walk.startedAt || 0;
+    replanning = true;
+    try {
+      const ok = await applyTrail({
+        title: prev.title, stops: prev.stops.slice(), fixed: prev.fixed ? 1 : 0, preset: prev.preset ? 1 : 0, edited: !!prev.edited,
+        venueId: prev.venue?.id || null, brAfter: prev.brAfter, brMinutes: prev.brMinutes
+      }, true);
+      if (!ok || !trail) return false;
+      walk.run = wasRun; walk.startedAt = wasStarted;
+      window.AurumUI?.renderTrail?.();
+      window.AurumUI?.status?.();
+      saveWalk();
+      if (walk.run) checkArrival();
+      return true;
+    } finally { replanning = false; }
   }
   function startGps() {
     if (!navigator.geolocation) { gpsPerm = 'unavailable'; return false; }
@@ -975,6 +1007,7 @@
       if (!useGps) { if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps(); }
       if (!useGps && DEMO) requestAnimationFrame(step);
       map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16));
+      if (gpsFixed) checkArrival();
     }
     drawPins();
     saveWalk();
@@ -989,6 +1022,7 @@
     walk.run = true; walk.last = 0; follow = true;
     if (!useGps) { if (window.AurumUIEnsureGpsExplained) window.AurumUIEnsureGpsExplained(); else startGps(); }
     if (!useGps && DEMO) requestAnimationFrame(step);
+    if (gpsFixed) checkArrival();
     drawPins();
     saveWalk();
     syncMapBtn();

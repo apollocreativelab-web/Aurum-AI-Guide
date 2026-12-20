@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '178';
+window.AurumVersion = '179';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -126,7 +126,7 @@ window.AurumVersion = '178';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'settings', 'walkEnd', 'pocketIntro', 'permCard'];
+  const MODALS = ['chat', 'menu', 'settings', 'walkEnd', 'pocketIntro', 'permCard', 'langSheet'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -872,8 +872,8 @@ window.AurumVersion = '178';
     const res = await M.startDetour(kind, r);
     if (res.ok) banner(`${r.name} added`, 'Temporary stop on your walk');
   }
-  function openNearby() {
-    nearbyState = { tile: null, filters: {}, meal: 'coffee' };
+  function openNearby(tile) {
+    nearbyState = { tile: tile || null, filters: {}, meal: tile === 'food' ? 'lunch' : 'coffee' };
     sheetMode = 'nearby'; sheetItem = null;
     M.setSelected?.(null);
     sheetOpen('nearby', '<div class="sl-hint">Loading nearby places?</div>', 'half');
@@ -927,6 +927,12 @@ window.AurumVersion = '178';
     if (body) body.onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'det-skip') { window.AurumSheet?.close('skip'); skipDetourFromUi(); } };
   }
 
+  function hm12(d) {
+    const x = M.londonDate ? M.londonDate(d) : d;
+    const h = x.getHours(), m = String(x.getMinutes()).padStart(2, '0');
+    return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
+  }
+
   function status() {
     updateWalkPill();
     const t = M.trail;
@@ -946,7 +952,7 @@ window.AurumVersion = '178';
     const isDetourStop = !!(nx && nx.detour);
     const nt = window.AurumNav?.nextTurn?.() || null;
     const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));
-    const arriveAt = M.hm ? M.hm(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000)) : '';
+    const arriveAt = hm12(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000));
     const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
     const locOff = !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
     const locLine = locOff
@@ -963,9 +969,12 @@ window.AurumVersion = '178';
     const icon = atStop ? 'arrive' : (nt?.icon || 'straight');
     const main = atStop ? `At ${nx.n}` : (nt?.text || `Head towards ${nx.n}`);
     const dist = !atStop && nt?.distM != null ? fmtTurnDist(nt.distM) : '';
+    const stopLine = `${esc(nx.n)} · stop ${M.walk.leg + 1} of ${t.stops.length}`;
     const sub = atStop
-      ? `${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
-      : `Next stop: ${esc(nx.n)} · ${M.walk.leg + 1} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}${!started ? ' · Not started' : paused ? ' · Paused' : ''}`;
+      ? `stop ${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
+      : started
+        ? `${stopLine}${arriveAt ? ` · arrive ${arriveAt}` : ''}${paused ? ' · Paused' : ''}`
+        : `${stopLine}<br>About ${eta} min walk`;
     const playBtn = detPaused
       ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Continue walk'
       : !started
@@ -974,7 +983,8 @@ window.AurumVersion = '178';
           ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
           : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
     const skipDetBtn = (isDetourStop || detPaused) ? `<button class="turn-btn det-skip" id="turnSkipDet">Skip ${det && det.kind === 'toilet' ? 'toilet stop' : 'stop'}</button>` : '';
-    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnPause">${playBtn}</button><button class="turn-btn" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    const playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn';
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
     $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); if (detPaused) { M.resumeDetour('tap'); } else M.toggleWalk(); });
     $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
@@ -1131,6 +1141,7 @@ window.AurumVersion = '178';
   // ---- Hamburger menu + walk pill + walk details ----
   $('menuBtn')?.addEventListener('click', () => openModal('menu'));
   $('openNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
+  $('menuNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
   $('menuX')?.addEventListener('click', () => closeModal('menu'));
   $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
@@ -1689,6 +1700,7 @@ window.AurumVersion = '178';
     $('traceOpt')?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.id === 'on') === (store.trace !== false)));
     window.AurumVoice?.setLang(store.lang || 'en');
     const sl = $('startLang')?.querySelector('span'); if (sl) sl.textContent = (store.lang || 'en').toUpperCase();
+    renderLangSheet();
   }
   $('sizes').innerHTML = [['s', 'Standard'], ['m', 'Large'], ['l', 'Extra large']].map(([id, n]) => `<button data-id="${id}">${n}</button>`).join('');
   $('sizes')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.size = b.dataset.id; save(); applyPrefs(); });
@@ -1975,12 +1987,28 @@ window.AurumVersion = '178';
     window.AurumExploreRequested = true;
     window.AurumUIEnsureGpsExplained?.();
   });
+  function renderLangSheet() {
+    const list = $('langList');
+    if (!list) return;
+    const cur = store.lang || 'en';
+    list.innerHTML = LANGS.map(([id, n]) => `<button type="button" class="lang-row" role="option" data-lang="${id}" aria-selected="${id === cur}"><span>${esc(n)}</span>${id === cur ? '<span class="lang-tick" aria-hidden="true">✓</span>' : ''}</button>`).join('');
+  }
   $('startLang')?.addEventListener('click', () => {
     welcomeLog('language');
-    $('settings')?.classList.add('overStart');
-    openModal('settings');
-    setTimeout(() => { try { $('lang')?.scrollIntoView({ block: 'center' }); $('lang')?.focus({ preventScroll: true }); } catch (e) {} }, 350);
+    renderLangSheet();
+    openModal('langSheet');
   });
+  $('langX')?.addEventListener('click', () => closeModal('langSheet'));
+  $('langSheet')?.addEventListener('click', (e) => { if (e.target.id === 'langSheet') closeModal('langSheet'); });
+  $('langList')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lang]');
+    if (!b) return;
+    store.lang = b.dataset.lang; save(); applyPrefs();
+    closeModal('langSheet');
+  });
+  $('chipWalk')?.addEventListener('click', () => { welcomeLog('walks'); hideWelcome(); openModal('menu'); });
+  $('chipAsk')?.addEventListener('click', () => { welcomeLog('chat'); hideWelcome(); openChat(); });
+  $('chipFood')?.addEventListener('click', () => { welcomeLog('food'); hideWelcome(); openNearby('food'); });
 
   // ---- Permission explainers (session 11, Part B) ----
   const PERM_CFG = {

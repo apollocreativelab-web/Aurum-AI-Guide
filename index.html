@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=178">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=178">
-<link rel="modulepreload" href="/vendor/retry.js?v=178">
+<link rel="modulepreload" href="/vendor/genai.js?v=179">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=179">
+<link rel="modulepreload" href="/vendor/retry.js?v=179">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=178">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=178">
-<link rel="stylesheet" href="/styles.css?v=178">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=179">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=179">
+<link rel="stylesheet" href="/styles.css?v=179">
 </head>
 <body>
 
@@ -39,9 +39,9 @@
     <h1 id="startH">Hi, I'm Hannah</h1>
     <p class="start-sub">Your local guide to Bath. Just talk to me.</p>
     <div class="start-chips" aria-label="What Hannah can do">
-      <span class="start-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6-3-3 1-5 4 3 3 1M9 12l-3 2"/></svg>Plan a walk</span>
-      <span class="start-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Ask me anything</span>
-      <span class="start-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2"/></svg>Find food &amp; coffee</span>
+      <button type="button" class="start-chip" id="chipWalk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6-3-3 1-5 4 3 3 1M9 12l-3 2"/></svg>Plan a walk</button>
+      <button type="button" class="start-chip" id="chipAsk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Ask me anything</button>
+      <button type="button" class="start-chip" id="chipFood"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2"/></svg>Find food &amp; coffee</button>
     </div>
     <div class="start-actions">
       <button type="button" class="btn start-primary" id="startPrimary"></button>
@@ -111,7 +111,7 @@
 <div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem">Walks</h2><button class="btn" id="menuX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem">Walks</h2><button class="btn" id="menuNearby" aria-label="Nearby: toilets, food, cash, pharmacy, help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Nearby</button><button class="btn" id="menuX">Done</button></div>
       <div class="lede"><h3>Popular walks</h3></div>
       <div class="rail" id="preMenu"></div>
       <div class="card">
@@ -126,7 +126,7 @@
         <p class="note" id="bmsgMenu" role="status"></p>
       </div>
       <p class="note">Cafés and bars marked in gold are sample venues, standing in for clearly labelled sponsored listings.</p>
-      <button class="btn" id="openNearby" style="width:100%">Nearby ? toilets, food, cash, pharmacy, help</button>
+      <button class="btn" id="openNearby" style="width:100%">Nearby — toilets, food, cash, pharmacy, help</button>
       <button class="btn" id="openSetMenu" style="width:100%">Settings — language, text size, theme, places</button>
     </div>
   </div>
@@ -205,6 +205,15 @@
   </div>
 </div>
 
+<div class="modal" id="langSheet" role="dialog" aria-modal="true" aria-labelledby="langH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="langH" class="grow" style="font-size:1.25rem">Language</h2><button class="btn" id="langX">Done</button></div>
+      <div class="lang-list" id="langList" role="listbox" aria-label="Guide language"></div>
+    </div>
+  </div>
+</div>
+
   <div id="pocket" hidden aria-hidden="true">
   <div id="pocketNext"></div>
   <button id="pocketUnlock" aria-label="Hold to unlock"><span class="ring"></span><span class="lbl">Hold to unlock</span></button>
@@ -251,23 +260,23 @@
   </div>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=178"></script>
-<script src="/vendor/maplibre-gl.js?v=178"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=178"></script>
-<script src="/js/data.js?v=178"></script>
-<script src="/js/telemetry.js?v=178"></script>
-<script src="/js/facts.js?v=178"></script>
-<script src="/js/venues.js?v=178"></script>
-<script src="/js/amenities.js?v=178"></script>
-<script src="/js/map.js?v=178"></script>
-<script src="/js/nav.js?v=178"></script>
-<script src="/js/pocket.js?v=178"></script>
-<script src="/js/voice.js?v=178"></script>
-<script src="/js/live.js?v=178"></script>
-<script src="/js/call.js?v=178"></script>
-<script src="/vendor/cupertino-pane.min.js?v=178"></script>
-<script src="/js/dialogs.js?v=178"></script>
-<script src="/js/sheet.js?v=178"></script>
-<script src="/js/app.js?v=178"></script>
+<script src="/vendor/leaflet/leaflet.js?v=179"></script>
+<script src="/vendor/maplibre-gl.js?v=179"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=179"></script>
+<script src="/js/data.js?v=179"></script>
+<script src="/js/telemetry.js?v=179"></script>
+<script src="/js/facts.js?v=179"></script>
+<script src="/js/venues.js?v=179"></script>
+<script src="/js/amenities.js?v=179"></script>
+<script src="/js/map.js?v=179"></script>
+<script src="/js/nav.js?v=179"></script>
+<script src="/js/pocket.js?v=179"></script>
+<script src="/js/voice.js?v=179"></script>
+<script src="/js/live.js?v=179"></script>
+<script src="/js/call.js?v=179"></script>
+<script src="/vendor/cupertino-pane.min.js?v=179"></script>
+<script src="/js/dialogs.js?v=179"></script>
+<script src="/js/sheet.js?v=179"></script>
+<script src="/js/app.js?v=179"></script>
 </body>
 </html>

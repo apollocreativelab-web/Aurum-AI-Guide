@@ -2,6 +2,26 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 16 ? welcome screen and first walk (v179)
+
+Brief: `docs/test-reports/2026-12-20-welcome-and-first-walk.md` (Tester report, 5 UI change requests + bugs B1, B2, B3, B5). Bumped to v179. `node --check` clean; `npm run check-text` clean; `npm test` 72/72 (new `scripts/test-session16.mjs`, 8 tests).
+
+### UI change requests
+1. **Welcome chips tappable** — `index.html` chips are now `<button type="button" class="start-chip" id="chipWalk|chipAsk|chipFood">`; `js/app.js` handlers: Plan a walk → `hideWelcome(); openModal('menu')`; Ask me anything → `hideWelcome(); openChat()`; Find food & coffee → `hideWelcome(); openNearby('food')`. `styles.css` `.start-chip` min-height 44 px + `:active` press state.
+2. **Start green, End quiet** — `status()` `playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn'` (Start/Resume/Continue walk filled `#22a55a` white text; Pause stays outline); End walk `turn-btn end` (red `#e5484d` outline). CSS `#status .turn-btn.go` / `.end`.
+3. **Walk card wording** — dropped "Not started"; `hm12()` formats 12-hour times (`9:08 pm`) via `M.londonDate`; before start the sub is two lines: `Roman Baths · stop 1 of 5` / `About 9 min walk`; running: `stop N of M · arrive 9:08 pm` (+ ` · Paused`). Main turn line kept.
+4. **EN opens a language sheet** — new `#langSheet` modal (z-index 1300, solid white box) with `#langList` (role listbox) of the 10 `LANGS`, 48 px rows, current one bold navy with gold `✓`; `renderLangSheet()`; choosing sets `store.lang`, `save()`, `applyPrefs()`, closes. Full Settings sheet still has the `#lang` select.
+5. **Nearby findable** — `#menuNearby` button (navy outline, pin icon, 44 px) in the Walks sheet header row; bottom `#openNearby` kept; its text fixed to `Nearby — toilets, food, cash, pharmacy, help` (B4).
+
+### Bugs
+- **B1** (walk planned from Bath Spa stays there): `js/map.js` `onGpsFix` now calls `replanFromHere()` when `walk.leg === 0 && !trail.preview && trail.origin` is within 5 m of `START`, the visitor is >50 m from `START` and ≤5 km from `BATH_ABBEY`. `replanFromHere()` re-runs `applyTrail` with the same stops/params, restores `walk.run`/`walk.startedAt`, refreshes UI, saves, and checks arrival if running. Guarded by `replanning` flag.
+- **B2** (iPhone "Location is off" banner covers the walk card): `#banner` is `pointer-events:none` when hidden; `#status:not([hidden]) ~ #banner{top:calc(100% + 8px)}` puts the banner just below the card. Verified in browser: card bottom 193 px, banner top 201 px.
+- **B3** (iPhone Settings sheet see-through): `#settings.overStart .box, #langSheet .box { background:#fff; backdrop-filter:none }`.
+- **B5** (walk card stale after arrival): `checkArrival()` extracted from `onGpsFix`; `toggleWalk()` (Start), `continueWalk()` and `replanFromHere()` call it immediately when `gpsFixed`. Verified in browser: starting at Bath Abbey moves the card to stop 3 of 5 (The Pump Room) at once. Note: the navy banner in the Tester's screenshot was the chatty-aside fact banner (`banner(g.title, g.fact)` in `chattyTick`), not a story banner — it now sits below the card.
+
+### Not done / for Mac
+- Nothing in the report was refused. Assumptions: Resume/Continue walk also use the green fill (primary action); the walk card keeps the turn instruction as its main line above the two short lines; `#menuNearby` uses a pin icon.
+
 ## Session 15 ? same Hannah in typed chat and voice (v178)
 
 Brief: `15 Session - same Hannah in typed chat and voice.txt`. Bumped to v178. `node --check` clean; `npm run check-text` clean; `npm test` 64/64 (live 16, nav 7, pocket 8, session12 8, session14 18, session15 7).
