@@ -2,6 +2,27 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 17 ? no self-introductions, short practical answers (v180)
+
+Brief: `Hannah - no introductions and short practical answers 19 Dec.txt`. Bumped to v180. `node --check` clean; `npm run check-text` clean; `npm test` 79/79 (7 new tests in `scripts/test-live.mjs`).
+
+### Part A ? no self-introduction
+- **`js/call.js`:** `INTRO_KEY = 'hannah.introduced'`; `introduced()`/`markIntroduced()`; `migrateIntroduced()` marks existing users (chat history >1 message or `aurum.onboarded`) on load, before app.js sets onboarded. `GREETS` per language now has `intro` (first call only), `again` (no walk) and `walk` (with `{stop}`), rotated at random. `pickGreet()`/`openerPrompt()`/`intakePrompt()`; `INTAKE_AGAIN` name-free opener for later visits. `startCall`, `startIntake`, `answerCall` (no-stop) use `openerPrompt()`/`intakePrompt()`; stop-story calls (`talkAbout`, `answerCall` with a stop, `preconnectRing`, `arrivalInCall`) start straight with the place. `introPending` is marked introduced when the greeting actually plays (`onLiveState('speak')` or `aurum-live-connected`). `openingSent` + `sendOpener()`: the opener is sent once per call; a reconnect mid-call sends `RECONNECT_TEXT` ("Carry on the conversation where it left off. Don't greet or introduce yourself.") instead. `liveSay` reconnect uses `RECONNECT_EXTRA`. `closeTalk` resets `openingSent`/`introPending`.
+- **`data/hannah-rules.json` rule 1:** "Don't say your name or introduce yourself unless the visitor asks who you are, or the opening instruction tells you to (first call only). Don't start answers with a greeting."
+- **`js/app.js`:** `GREETING_FULL` (first time) / `GREETING_AGAIN` (name-free opener); `greetingMsg()` picks by `hannah.introduced`; `openChat()` marks introduced once the full bubble has been seen; `clearMemory()` resets to `greetingMsg()`.
+- **Mac's feedback (19 Dec):** the brief's example "Hi. Next stop's Pulteney Bridge. What do you need?" sounded canned. `GREETS.walk` rewritten to natural guide lines ("Hi! {stop} is your next stop — what can I do for you?", "Hello again. You're heading for {stop} — anything you need?", "Hi. Next up is {stop}. What can I help with?") in all 10 languages; `openerPrompt()` tells the model to sound like a guide walking with them.
+
+### Part B ? two ways of talking
+- **`data/hannah-rules.json` new rule 3 "HOW TO TALK":** practical requests (toilet, café, coffee, restaurant, pub, food, shop, cash machine, pharmacy, station, taxi, "take me to…", "where's the nearest…", "I need…") — call the tool first, no filler, then 1–2 short sentences ≤25 words (name, walking minutes, one note), no adjectives/history/"Anything else?"; choosing food: at most 3 options, a few words each, then ask which one; opening-hours caveat only when closing within 30 minutes, "last time I checked"; when a tool result has `style:"brief"`, answer in that style. Attractions/stories stay rich; directions unchanged. FOOD RULES "it's worth checking before you go" line removed.
+- **`js/live.js` `runTool`:** `guide_to_place`, `find_food` (both paths), `find_nearby` (all paths), `open_in_maps`, `go_to_nearby` return `style:'brief'` + a ready `brief` line (e.g. `"Bath Abbey, 4 min walk"`, `"Three close by: A, 2 min; B, 3 min; C, 4 min. Which one?"`); `open_place` returns `style:'story'`.
+
+### Part C ? logging
+- **`js/live.js`:** `turnStyle`/`turnTool` track the last tool that set the style; at `turnComplete` logs `reply_len {callId, style, tool, words}` from the output transcript, with `long_brief: true` when a brief reply is over 30 words. Reset on each new turn. `js/telemetry.js` `exportLastCall()` keeps `reply_len`.
+- **`scripts/fixtures/si-baseline.txt`** regenerated; hash in `test-live.mjs` now `541aec6c`.
+
+### Not done / for Mac
+- Nothing refused. Assumption: the chat bubble's full intro counts as "seen" when the chat is opened (not when the app loads), so a visitor who never opens chat still hears the intro on their first call.
+
 ## Session 16 ? welcome screen and first walk (v179)
 
 Brief: `docs/test-reports/2026-12-20-welcome-and-first-walk.md` (Tester report, 5 UI change requests + bugs B1, B2, B3, B5). Bumped to v179. `node --check` clean; `npm run check-text` clean; `npm test` 72/72 (new `scripts/test-session16.mjs`, 8 tests).

@@ -319,7 +319,7 @@
       if (all[i].type === 'call' && all[i].callId) { lastCallId = all[i].callId; break; }
     }
     if (!lastCallId) return '';
-    const keep = new Set(['trace', 'srv', 'mark', 'turn', 'call', 'send', 'mic']);
+    const keep = new Set(['trace', 'srv', 'mark', 'turn', 'call', 'send', 'mic', 'reply_len']);
     return all.filter((e) => e.callId === lastCallId && keep.has(e.type)).map((e) => JSON.stringify(e)).join('\n');
   }
 

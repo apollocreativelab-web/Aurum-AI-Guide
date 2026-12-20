@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=179')
+      sdkPromise = import('/vendor/genai.js?v=180')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -367,6 +367,8 @@
   let turnStartAt = 0;        // when the visitor's speech ended (turn diagnostics)
   let turnFirstAudioAt = 0;   // first reply audio after turnStartAt
   let turnToolMs = 0;         // tool execution time in this turn
+  let turnStyle = 'story';    // 'brief' | 'story' for reply_len logging (19 Dec brief, Part C)
+  let turnTool = null;        // last tool that set the reply style this turn
   let turnDroppedSec = 0;     // reply audio dropped locally (only after a server interrupt)
   let usedResumeHandle = false;
   // Weak-signal rate watch (item 1B): audio seconds received vs seconds passed
@@ -808,14 +810,14 @@
         if (now - pttLastSpeechAt < 1500) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false; pttCancel = false;
         sendAudioStreamEnd('ptt-cancel');
-        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false;
+        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false; turnStyle = 'story'; turnTool = null;
         return;
       }
       if (vadStreamOpen) {
         if (now < pttReleaseUntil) { sendMicPacket(bytes); vadLastSendAt = now; return; }
         vadStreamOpen = false; vadActive = false;
         sendAudioStreamEnd('ptt-release');
-        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false;
+        turnStartAt = now; turnSpeechEndAt = speechEndAt || now; turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false; turnStyle = 'story'; turnTool = null;
         return;
       }
       vadPreRoll.push(bytes);
@@ -867,7 +869,7 @@
         // (17 Dec night item 4e): keep the gate close that started this turn.
         if (!turnReplied && !playing) {
           turnStartAt = now; turnSpeechEndAt = speechEndAt || now;
-          turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false;
+          turnFirstAudioAt = 0; turnToolMs = 0; turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnReplied = false; turnStyle = 'story'; turnTool = null;
         }
       }
       return;
@@ -1235,18 +1237,20 @@
         // triggers never fired on guide_to_place walks).
         if (!M.walk.run) M.continueWalk();
         try { UI?.status?.(); } catch (e) {}
-        return { ok: true, destination: s.n, route: (M.trail?.stops || []).map((id) => M.byId[id]?.n || id) };
+        // 19 Dec brief, Part B: practical requests get a ready short line.
+        const mins = M.dist && M.walkMin && M.me ? Math.max(1, Math.round(M.walkMin(M.dist(M.me, s)) * (s.steep ? 1.25 : 1))) : null;
+        return { ok: true, style: 'brief', brief: mins ? `${s.n}, ${mins} min walk` : s.n, destination: s.n, walkMin: mins, route: (M.trail?.stops || []).map((id) => M.byId[id]?.n || id) };
       }
       if (name === 'open_place') {
         const m = findPlaceMatch(args.place);
         const s = m.place;
-        if (s) { UI?.openStop?.(s, false); return { ok: true, opened: s.n }; }
+        if (s) { UI?.openStop?.(s, false); return { ok: true, style: 'story', opened: s.n }; }
         // Also open VENUE cards (cafés, restaurants) — links to reviews online.
         const Vv = window.AurumVenues;
         const low = String(args.place || '').toLowerCase().trim();
         const v = Vv?.ready?.() ? Vv.all().find((x) => x.n.toLowerCase() === low)
           || Vv.all().find((x) => x.n.toLowerCase().includes(low) || low.includes(x.n.toLowerCase())) : null;
-        if (v) { UI?.openVenue?.(v, false); return { ok: true, opened: v.n, venue: true }; }
+        if (v) { UI?.openVenue?.(v, false); return { ok: true, style: 'story', opened: v.n, venue: true }; }
         logPlaceMiss('open_place', args.place, m.closest);
         return { ok: false, error: `Place not recognised. Closest names in the guide: ${m.closest.join(', ')}. Offer these to the visitor.`, closest: m.closest };
       }
@@ -1255,7 +1259,7 @@
         if (!q) return { ok: false, error: 'No place given.' };
         const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q + ' Bath');
         try { window.open(url, '_blank', 'noopener'); } catch (e) {}
-        return { ok: true, openedInMaps: q, url };
+        return { ok: true, style: 'brief', brief: `Opened Maps for ${q}`, openedInMaps: q, url };
       }
       if (name === 'clear_walk') {
         M.stopWalk();
@@ -1306,10 +1310,15 @@
           if (band) f.band = band;
           Object.assign(f, UI?.needsFilters?.() || {});
           const res = await A.findFood(kind, f, M.me, now);
+          const briefOf = (rows) => rows.length === 1
+            ? `${rows[0].name}, ${rows[0].walkMin} min walk`
+            : `${rows.length === 2 ? 'Two' : 'Three'} close by: ${rows.map((r) => `${r.name}, ${r.walkMin} min`).join('; ')}. Which one?`;
           if (res.exact) {
-            return { ok: true, kind, exact: true, venues: res.results.slice(0, 3).map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, about ${r.walkMin} min walk): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
+            const top = res.results.slice(0, 3);
+            return { ok: true, style: 'brief', brief: briefOf(top), kind, exact: true, venues: top.map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, about ${r.walkMin} min walk): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
           }
-          return { ok: true, kind, exact: false, venues: res.near.slice(0, 3).map((r) => `${r.name} (${r.band || '££'}, about ${r.walkMin} min walk): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
+          const nearTop = res.near.slice(0, 3);
+          return { ok: true, style: 'brief', brief: briefOf(nearTop), kind, exact: false, venues: nearTop.map((r) => `${r.name} (${r.band || '££'}, about ${r.walkMin} min walk): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
         }
         try { M.revealVenues?.(); } catch (e) {}
         const onWalk = args.near === 'on_walk' && M.trail;
@@ -1358,8 +1367,13 @@
         const farNote = far
           ? ` IMPORTANT: the nearest place in Hannah's list is about ${nearestMin} minutes away — too far to walk for food. Do NOT list or recommend these venues as if they were nearby. Say plainly that Hannah's list only covers central Bath and there is nothing close to the visitor's current position in it, then offer to open a maps search for food nearby (call open_in_maps with "restaurants near me" or the kind asked for).`
           : '';
+        const briefFood = ranked.length === 1
+          ? `${ranked[0].v.n}, ${mins(ranked[0].d)} min walk`
+          : ranked.length ? `${ranked.length === 2 ? 'Two' : 'Three'} close by: ${ranked.map(({ v, d }) => `${v.n}, ${mins(d)} min`).join('; ')}. Which one?` : '';
         return {
           ok: true,
+          style: 'brief',
+          brief: briefFood,
           far,
           nearestMin,
           arrival: M.hm ? M.hm(arrival) : null,
@@ -1394,22 +1408,23 @@
           const res = await A.findFood(kind, filters, M.me, now);
           rows = res.exact ? res.results : res.near;
           if (!res.exact && rows.length) {
-            return { ok: true, kind, exact: false, results: rows.slice(0, max).map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, hours: r.hoursText, missing: r.missing, tags: r.tags })), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
+            const top = rows.slice(0, max);
+            return { ok: true, style: 'brief', brief: top.length === 1 ? `${top[0].name}, ${top[0].walkMin} min walk` : `${top.length === 2 ? 'Two' : 'Three'} close by: ${top.map((r) => `${r.name}, ${r.walkMin} min`).join('; ')}. Which one?`, kind, exact: false, results: top.map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, hours: r.hoursText, missing: r.missing, tags: r.tags })), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
           }
         } else {
           rows = await A.find(kind, filters, M.me, now);
         }
         if (kind === 'help') {
-          return { ok: true, kind, results: rows.slice(0, max).map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, note: r.note })), note: 'Emergency: say to call 999 first — never delay that. Urgent but not an emergency: NHS 111. Give the nearest police station or A&E (Royal United Hospital) only if asked. If it is far, say so and suggest a taxi.' };
+          return { ok: true, style: 'brief', kind, results: rows.slice(0, max).map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, note: r.note })), note: 'Emergency: say to call 999 first — never delay that. Urgent but not an emergency: NHS 111. Give the nearest police station or A&E (Royal United Hospital) only if asked. If it is far, say so and suggest a taxi.' };
         }
         if (!rows.length) {
           try { window.AurumTelemetry?.log('nearby_gap', { kind, filters }); } catch (e) {}
           try { window.AurumTelemetry?.log('nearby', { kind, filters, via, results: 0, chosenRank: null, walkMin: null, mode: null, addedMin: 0, noneOpen: true }); } catch (e) {}
           if (kind === 'toilets') {
             const pubs = (window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []).filter((v) => (v.kinds || []).includes('dinner') && /pub/i.test(v.cuisine || '')).map((v) => ({ v, d: M.dist(M.me, v) })).sort((a, b) => a.d - b.d)[0];
-            return { ok: true, kind, results: [], noneOpen: true, note: 'Nothing I know of is open near here right now. Say so plainly. As advice only, you may suggest the nearest pub: ' + (pubs ? pubs.v.n + ' — pubs will usually let you use theirs if you ask.' : 'pubs will usually let you use theirs if you ask.') + ' No route unless the visitor asks.' };
+            return { ok: true, style: 'brief', kind, results: [], noneOpen: true, note: 'Nothing I know of is open near here right now. Say so plainly. As advice only, you may suggest the nearest pub: ' + (pubs ? pubs.v.n + ' — pubs will usually let you use theirs if you ask.' : 'pubs will usually let you use theirs if you ask.') + ' No route unless the visitor asks.' };
           }
-          return { ok: true, kind, results: [], noneOpen: true, note: 'Nothing found nearby. Say so honestly and offer open_in_maps.' };
+          return { ok: true, style: 'brief', kind, results: [], noneOpen: true, note: 'Nothing found nearby. Say so honestly and offer open_in_maps.' };
         }
         const top = rows.slice(0, max);
         for (const r of rows) nearbyCache.set(r.id, { ...r, kind });
@@ -1424,8 +1439,13 @@
             try { window.AurumTelemetry?.log('detour', { action: 'start', kind: kind === 'toilets' ? 'toilet' : kind, pauseSec: 0 }); } catch (e) {}
           }
         }
+        const briefNearby = top.length === 1
+          ? `${top[0].name}, ${top[0].walkMin} min walk`
+          : `${top.length === 2 ? 'Two' : 'Three'} close by: ${top.map((r) => `${r.name}, ${r.walkMin} min`).join('; ')}. Which one?`;
         return {
           ok: true,
+          style: 'brief',
+          brief: briefNearby,
           kind,
           autoGo,
           results: top.map((r) => ({ id: r.id, name: r.name, walkMin: r.walkMin, openNow: r.openNow, closesAt: r.closesAt, hours: r.hoursText, fee: r.fee, access: r.access, tags: r.tags, note: r.note, status: r.status, checkedDate: r.checkedDate })),
@@ -1478,7 +1498,7 @@
         const res = await M.startDetour(foundKind, found);
         if (!res.ok) return { ok: false, error: res.error || 'Could not start the detour.' };
         try { window.AurumTelemetry?.log('detour', { action: 'start', kind: foundKind, pauseSec: 0 }); } catch (e) {}
-        return { ok: true, mode: 'detour', name: found.name, walkMin: found.walkMin, addedMin: res.addedMin || 0, next: res.next?.n || null, warnings: res.warnings || [] };
+        return { ok: true, style: 'brief', brief: `${found.name}, ${found.walkMin} min walk`, mode: 'detour', name: found.name, walkMin: found.walkMin, addedMin: res.addedMin || 0, next: res.next?.n || null, warnings: res.warnings || [] };
       }
       if (name === 'set_needs') {
         const UI = window.AurumUI;
@@ -1633,6 +1653,7 @@
       try { result = await runTool(fc.name, fc.args || {}, { via: 'voice' }); }
       finally { toolRunning = Math.max(0, toolRunning - 1); }
       turnToolMs += Date.now() - tt0;
+      if (result && (result.style === 'brief' || result.style === 'story')) { turnStyle = result.style; turnTool = fc.name; }
       functionResponses.push({ name: fc.name, id: fc.id, response: { result, scheduling: 'INTERRUPT' } });
     }
     try {
@@ -1846,8 +1867,23 @@
                     totalTokens: lastUsage?.totalTokens ?? null
                   }, userTurnText ? { userText: userTurnText } : null);
                 } catch (e) {}
+                // Reply length (19 Dec brief, Part C): words from the output
+                // transcript, style from the last tool that set it.
+                const replyWords = guideWords.trim().split(/\s+/).filter(Boolean).length;
+                if (replyWords) {
+                  try {
+                    window.AurumTelemetry?.log('reply_len', {
+                      callId,
+                      style: turnStyle,
+                      tool: turnTool,
+                      words: replyWords,
+                      ...(turnStyle === 'brief' && replyWords > 30 ? { long_brief: true } : {})
+                    });
+                  } catch (e) {}
+                }
                 turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0; turnDroppedSec = 0;
                 turnInterrupted = false; turnFirstHeardAt = 0; turnHeardAt = 0; turnSpeechEndAt = 0; turnReplied = false;
+                turnStyle = 'story'; turnTool = null;
                 lastAudioStreamEnd = null; userTurnText = '';
               }
               answerStartAt = 0; answerAudioSec = 0;
@@ -2246,7 +2282,7 @@
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     reconnectTries = 0; reconnectDelay = 2000;
     resumeHandle = null; usedResumeHandle = false;
-    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0; turnDroppedSec = 0; turnReplied = false;
+    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0; turnDroppedSec = 0; turnReplied = false; turnStyle = 'story'; turnTool = null;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = false; playing = false; pendingChunks = []; pendingSec = 0;
     turnDone = false; discardReply = false; fadedOut = false;
@@ -2290,7 +2326,7 @@
     underruns = 0; rebuffers = 0; bytesDown = 0; bytesUp = 0;
     firstAudioAt = 0; firstPlayedAt = 0; reconnects = 0; dropTimes = [];
     resumeHandle = null; usedResumeHandle = false;
-    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0; turnDroppedSec = 0; turnReplied = false;
+    turnStartAt = 0; turnFirstAudioAt = 0; turnToolMs = 0; turnDroppedSec = 0; turnReplied = false; turnStyle = 'story'; turnTool = null;
     guideWords = ''; expectAnswer = false; answerStartAt = 0;
     prebuffered = true; playing = false; pendingChunks = []; pendingSec = 0;
     turnDone = false; discardReply = false; fadedOut = false;

@@ -9,28 +9,112 @@
   const D = window.AURUM_DATA;
   const byId = window.AurumMap.byId;
 
-  // Greeting variants: picked at random so Hannah doesn't open every call
-  // with the same sentence. The first one is the plain fallback.
+  // Openers (19 Dec brief, Part A): Hannah introduces herself only on the very
+  // first call on this phone ('hannah.introduced'). Every later call opens
+  // with a short name-free line, rotated so it doesn't sound canned.
+  const INTRO_KEY = 'hannah.introduced';
+  function introduced() { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch (e) { return false; } }
+  function markIntroduced() { try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {} }
+  // Existing users (chat history or a past visit stored) never hear an intro again.
+  // Runs before app.js sets store.onboarded, so a fresh install is not marked.
+  (function migrateIntroduced() {
+    try {
+      if (introduced()) return;
+      const mem = JSON.parse(localStorage.getItem('aurum-memory') || 'null');
+      const used = Array.isArray(mem) && mem.length > 1;
+      const st = JSON.parse(localStorage.getItem('aurum') || '{}');
+      if (used || st.onboarded) markIntroduced();
+    } catch (e) {}
+  })();
+  let introPending = false;
   const GREETS = {
-    en: [
-      "Hello, I'm Hannah, your guide to Bath. What would you like to know?",
-      "Hi, Hannah here — your guide to Bath. Ask me anything.",
-      "Hello! Hannah, your Bath guide. What can I tell you?",
-      "Hi there, I'm Hannah. What would you like to know about Bath?"
-    ],
-    de: ["Hallo, ich bin Hannah, Ihre Reiseführerin in Bath. Was möchten Sie wissen?", "Hallo, hier Hannah — Ihre Guide für Bath. Fragen Sie mich einfach."],
-    fr: ["Bonjour, je suis Hannah, votre guide à Bath. Que souhaitez-vous savoir ?", "Bonjour, ici Hannah — votre guide pour Bath. Posez-moi vos questions."],
-    es: ["Hola, soy Hannah, tu guía en Bath. ¿Qué te gustaría saber?", "Hola, aquí Hannah — tu guía de Bath. Pregúntame lo que quieras."],
-    it: ["Buongiorno, sono Hannah, la tua guida a Bath. Cosa desideri sapere?", "Ciao, qui Hannah — la tua guida per Bath. Chiedimi pure."],
-    nl: ["Hallo, ik ben Hannah, je gids in Bath. Wat wil je weten?", "Hoi, hier Hannah — je gids voor Bath. Vraag maar raak."],
-    pl: ["Dzień dobry, jestem Hannah, twój przewodnik po Bath. Co chcesz wiedzieć?", "Cześć, tu Hannah — twój przewodnik po Bath. Pytaj śmiało."],
-    zh: ["你好，我是汉娜，你的巴斯导游。你想了解什么？"],
-    ja: ["こんにちは、バスのガイドのハンナです。何を知りたいですか？"],
-    ko: ["안녕하세요, 배스 가이드 한나입니다. 무엇을 알고 싶으세요?"]
+    en: {
+      intro: ["Hello, I'm Hannah, your guide to Bath. What would you like to know?", "Hi, I'm Hannah — your guide to Bath. Ask me anything."],
+      again: ["Hi! What can I do for you?", "Hello again. Where to?", "Hi — what are you after?", "Hello! What can I help with?"],
+      walk: ["Hi! {stop} is your next stop — what can I do for you?", "Hello again. You're heading for {stop} — anything you need?", "Hi. Next up is {stop}. What can I help with?"]
+    },
+    de: {
+      intro: ["Hallo, ich bin Hannah, Ihre Reiseführerin in Bath. Was möchten Sie wissen?"],
+      again: ["Hallo! Was kann ich für Sie tun?", "Hallo wieder. Wohin soll es gehen?", "Hallo — was brauchen Sie?"],
+      walk: ["Hallo! {stop} ist Ihr nächster Halt — was kann ich für Sie tun?", "Hallo wieder. Sie gehen zu {stop} — brauchen Sie etwas?", "Hallo. Als Nächstes kommt {stop}. Womit kann ich helfen?"]
+    },
+    fr: {
+      intro: ["Bonjour, je suis Hannah, votre guide à Bath. Que souhaitez-vous savoir ?"],
+      again: ["Bonjour ! Que puis-je faire pour vous ?", "Rebonjour. Où allez-vous ?", "Bonjour — qu'est-ce qu'il vous faut ?"],
+      walk: ["Bonjour ! {stop} est votre prochain arrêt — que puis-je faire pour vous ?", "Rebonjour. Vous allez vers {stop} — besoin de quelque chose ?", "Bonjour. Ensuite, c'est {stop}. Comment puis-je aider ?"]
+    },
+    es: {
+      intro: ["Hola, soy Hannah, tu guía en Bath. ¿Qué te gustaría saber?"],
+      again: ["¡Hola! ¿Qué puedo hacer por ti?", "Hola de nuevo. ¿Adónde vamos?", "Hola — ¿qué necesitas?"],
+      walk: ["¡Hola! {stop} es tu próxima parada — ¿qué puedo hacer por ti?", "Hola de nuevo. Vas hacia {stop} — ¿necesitas algo?", "Hola. Lo siguiente es {stop}. ¿En qué puedo ayudar?"]
+    },
+    it: {
+      intro: ["Buongiorno, sono Hannah, la tua guida a Bath. Cosa desideri sapere?"],
+      again: ["Ciao! Cosa posso fare per te?", "Ciao di nuovo. Dove andiamo?", "Ciao — di cosa hai bisogno?"],
+      walk: ["Ciao! {stop} è la tua prossima tappa — cosa posso fare per te?", "Ciao di nuovo. Stai andando verso {stop} — ti serve qualcosa?", "Ciao. La prossima è {stop}. Come posso aiutare?"]
+    },
+    nl: {
+      intro: ["Hallo, ik ben Hannah, je gids in Bath. Wat wil je weten?"],
+      again: ["Hoi! Wat kan ik voor je doen?", "Hallo weer. Waar wil je heen?", "Hoi — wat heb je nodig?"],
+      walk: ["Hoi! {stop} is je volgende stop — wat kan ik voor je doen?", "Hallo weer. Je gaat naar {stop} — heb je iets nodig?", "Hoi. Hierna is {stop}. Waarmee kan ik helpen?"]
+    },
+    pl: {
+      intro: ["Dzień dobry, jestem Hannah, twój przewodnik po Bath. Co chcesz wiedzieć?"],
+      again: ["Cześć! W czym mogę pomóc?", "Dzień dobry ponownie. Dokąd idziemy?", "Cześć — czego potrzebujesz?"],
+      walk: ["Cześć! {stop} to twój następny przystanek — w czym mogę pomóc?", "Dzień dobry ponownie. Idziesz do {stop} — czego potrzebujesz?", "Cześć. Następny jest {stop}. W czym mogę pomóc?"]
+    },
+    zh: {
+      intro: ["你好，我是汉娜，你的巴斯导游。你想了解什么？"],
+      again: ["你好！有什么可以帮你的？", "又见面了。想去哪里？", "你好——需要什么？"],
+      walk: ["你好！下一站是{stop}——有什么可以帮你的？", "又见面了。你正要去{stop}——需要什么吗？", "你好。接下来是{stop}。有什么可以帮你的？"]
+    },
+    ja: {
+      intro: ["こんにちは、バスのガイドのハンナです。何を知りたいですか？"],
+      again: ["こんにちは！何をお手伝いしましょうか？", "またお会いしましたね。どちらへ？", "こんにちは——何が必要ですか？"],
+      walk: ["こんにちは！次の停留所は{stop}です——何をお手伝いしましょうか？", "またお会いしましたね。{stop}へ向かわれているんですね——何か必要ですか？", "こんにちは。次は{stop}です。何をお手伝いしましょうか？"]
+    },
+    ko: {
+      intro: ["안녕하세요, 배스 가이드 한나입니다. 무엇을 알고 싶으세요?"],
+      again: ["안녕하세요! 무엇을 도와드릴까요?", "다시 만났네요. 어디로 가시나요?", "안녕하세요 — 무엇이 필요하세요?"],
+      walk: ["안녕하세요! 다음 정류장은 {stop}입니다 — 무엇을 도와드릴까요?", "다시 만났네요. {stop}으로 가시는 중이군요 — 필요한 게 있으세요?", "안녕하세요. 다음은 {stop}입니다. 무엇을 도와드릴까요?"]
+    }
   };
+  function nextStopName() {
+    const M = window.AurumMap;
+    if (!M?.trail || M.walk.leg >= M.trail.stops.length) return '';
+    return M.byId?.[M.trail.stops[M.walk.leg]]?.n || '';
+  }
   function pickGreet() {
-    const list = GREETS[lang()] || GREETS.en;
-    return list[Math.floor(Math.random() * list.length)] || GREETS.en[0];
+    const g = GREETS[lang()] || GREETS.en;
+    const pick = (list) => list[Math.floor(Math.random() * list.length)] || list[0];
+    if (!introduced()) return pick(g.intro);
+    const stop = nextStopName();
+    if (stop) return pick(g.walk).replace('{stop}', stop);
+    return pick(g.again);
+  }
+  // The opening instruction for a call: first call ever = one short intro;
+  // every later call = the short name-free opener (with the next stop if a
+  // walk is running). The model is told to say it as given.
+  function openerPrompt() {
+    const line = pickGreet();
+    if (!introduced()) {
+      introPending = true;
+      return `Open the call with one short introduction, in your own words, like: "${line}" Then wait for the visitor.`;
+    }
+    const stop = nextStopName();
+    if (stop) {
+      return `Open the call with a short, natural line like: "${line}" You're mid-walk and ${stop} is the next stop — sound like a guide who's walking with them. No name, no "welcome to Bath". Then wait for the visitor.`;
+    }
+    return `Open the call with a short, natural line like: "${line}" No name, no "welcome to Bath". Then wait for the visitor.`;
+  }
+  const RECONNECT_TEXT = "Carry on the conversation where it left off. Don't greet or introduce yourself.";
+  const RECONNECT_EXTRA = "Carry on the conversation where it left off. Don't greet or introduce yourself.";
+  let openingSent = false;
+  // The opener is sent once per call. A reconnect mid-call must never re-greet.
+  function sendOpener(text) {
+    if (openingSent) { sendIntoSession(RECONNECT_TEXT); return; }
+    openingSent = true;
+    sendIntoSession(text);
   }
 
   // Idle check (Mac, 15 Dec): after 45 s with nobody speaking Hannah asks
@@ -157,6 +241,8 @@
   window.addEventListener('aurum-live-connected', () => {
     clearTimeout(liveRetryTimer); liveRetryTimer = null;
     liveRetryTries = 0;
+    // The first greeting has now played (19 Dec brief, Part A): never introduce again.
+    if (introPending) { introPending = false; markIntroduced(); }
   });
   // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
   function setPillMode(mode) {
@@ -313,7 +399,7 @@
       await new Promise((r) => setTimeout(r, 700));
       if (window.AurumLive?.connected) { window.AurumLive.sendClientContent(text); return true; }
     }
-    if (callActive && (await startLive('Continue the conversation naturally.')).ok) {
+    if (callActive && (await startLive(RECONNECT_EXTRA)).ok) {
       window.AurumLive.sendClientContent(text);
       return true;
     }
@@ -390,7 +476,7 @@
     liveRetryTries = 0;
     const first = await startLive(extra);
     if (first.ok) {
-      sendIntoSession(text);
+      sendOpener(text);
       return;
     }
     if (first.reason === 'mic-denied' || first.reason === 'mic-missing' || first.reason === 'quota') {
@@ -399,7 +485,7 @@
     }
     // A session that is connected or connecting is not a failure: send once.
     if (sessionOpen()) {
-      sendIntoSession(text);
+      sendOpener(text);
       return;
     }
     chime();
@@ -421,7 +507,7 @@
         liveRetryTries++;
         const r = await startLive(extra);
         if (r.ok) {
-          sendIntoSession(text);
+          sendOpener(text);
           return;
         }
         if (r.reason === 'mic-denied' || r.reason === 'mic-missing' || r.reason === 'quota') {
@@ -429,7 +515,7 @@
           return;
         }
         if (sessionOpen()) {
-          sendIntoSession(text);
+          sendOpener(text);
           return;
         }
         window.AurumUI?.banner('Weak signal — still trying…', `Try ${liveRetryTries} of ${RETRY_MAX}`, { ms: 6000, id: 'call-retrying', trigger: 'liveOnlySay', values: { try: liveRetryTries, max: RETRY_MAX } });
@@ -442,7 +528,10 @@
   function onLiveState(st) {
     if (!callActive) return;
     if (st === 'user-speaking') return;
-    if (st === 'speak' && callStop) lastStopSpeakAt = Date.now();
+    if (st === 'speak') {
+      if (callStop) lastStopSpeakAt = Date.now();
+      if (introPending) { introPending = false; markIntroduced(); }
+    }
     tState(st);
   }
   // After a stop call ends, make sure the walk is running and Hannah says
@@ -545,13 +634,15 @@
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
     switchedToText = false;
+    openingSent = false; introPending = false;
     window.AurumLive?.setAnswerTap?.();
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
     setTimeout(async () => {
       if (!callActive) return;
       startTimer();
-      await liveOnlySay('Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide to Bath, and ask what they would like to know. Do not use a stock phrase. Remember: Hannah is your name, not the visitor\'s.', 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.');
+      const open = openerPrompt();
+      await liveOnlySay(open, open);
     }, 1500);
   }
 
@@ -602,6 +693,31 @@
     ko: "안녕하세요, 배스에 오신 것을 환영합니다 — 가이드 한나입니다. 산책 코스를 계획하고, 지나가는 장소의 이야기를 들려드리며, 길에서 질문에 답해 드릴 수 있어요. 그냥 말씀하세요. 언제든지 저를 끊으셔도 괜찮습니다. 그럼 — 어떤 투어를 원하시나요? 조지아 건축, 로마 역사, 제인 오스틴, 아니면 좀 더 조용한 곳일까요?"
   };
 
+  // Later visits (19 Dec brief, Part A): no name, no "welcome to Bath" — just
+  // a short natural opener and the one question that starts the planning.
+  const INTAKE_AGAIN = {
+    en: "Hi! What sort of tour are you after?",
+    de: "Hallo! Was für eine Tour wünschen Sie sich?",
+    fr: "Bonjour ! Quel genre de visite vous ferait plaisir ?",
+    es: "¡Hola! ¿Qué tipo de tour te apetece?",
+    it: "Ciao! Che tipo di tour ti piacerebbe?",
+    nl: "Hoi! Wat voor tour wil je?",
+    pl: "Cześć! Na jaką wycieczkę masz ochotę?",
+    zh: "你好！你想来什么样的游览？",
+    ja: "こんにちは！どんなツアーがご希望ですか？",
+    ko: "안녕하세요! 어떤 투어를 원하시나요?"
+  };
+  function intakePrompt() {
+    const lg = lang();
+    if (!introduced()) {
+      introPending = true;
+      const intro = INTAKE_INTRO[lg] || INTAKE_INTRO.en;
+      return `Introduce yourself in the first person as Hannah, their guide, and ask what sort of tour they would like. Say something like: ${intro} Remember: Hannah is your name, not the visitor's.`;
+    }
+    const line = INTAKE_AGAIN[lg] || INTAKE_AGAIN.en;
+    return `Open the call with a short, natural line like: "${line}" No name, no "welcome to Bath". Then ask what sort of tour they would like.`;
+  }
+
   async function startIntake() {
     if (callActive) { showCall(false); return; }
     if (!navigator.onLine) {
@@ -620,6 +736,7 @@
     window.AurumUI?.beginConversation?.(); // capture position once, at call start
     callActive = true; callStop = null; resetCall();
     switchedToText = false;
+    openingSent = false; introPending = false;
     window.AurumLive?.setAnswerTap?.();
     intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
     showCall(false); tState('think');
@@ -627,8 +744,7 @@
     setTimeout(async () => {
       if (!callActive) return;
       startTimer();
-      const intro = INTAKE_INTRO[lang()] || INTAKE_INTRO.en;
-      await liveOnlySay(`Introduce yourself in the first person as Hannah, their guide, and ask what sort of tour they would like. Say something like: ${intro} Remember: Hannah is your name, not the visitor's.`, 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
+      await liveOnlySay(intakePrompt(), 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
     }, 1200);
   }
 
@@ -718,7 +834,8 @@
     try { window.AurumLive?.resetCall?.(); } catch (e) {}
     const story = s ? await storyFor(s) : '';
     const en = lang() === 'en';
-    const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : pickGreet();
+    const spoken = s ? (en ? `${s.n}. ${story} Ask me anything about it.` : story) : '';
+    const open = s ? '' : openerPrompt();
     // Slow first audio: show the story card text at once (item 6). No other
     // voice — Hannah picks up from the story when she joins. Offline (or
     // still nothing after 5s) the card carries the "will join" note.
@@ -735,9 +852,10 @@
       }, navigator.onLine ? 3000 : 5000);
     }
     const endNote = s && isLastStop(s) ? endOfWalkNote() : '';
+    openingSent = false; introPending = false;
     await liveOnlySay(
-      s ? `Tell the visitor about ${s.n}: ${spoken}${endNote}` : 'Greet the visitor warmly in your own words. Introduce yourself once as Hannah, their guide, and ask what they would like to know. Hannah is your name, not the visitor\'s.',
-      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.${endNote}` : 'Greet the visitor warmly. Introduce yourself once as Hannah, their guide. Hannah is your name, not the visitor\'s.'
+      s ? `Tell the visitor about ${s.n}: ${spoken}${endNote}` : open,
+      s ? `The visitor answered your call at ${s.n}. Tell its story, then invite questions.${endNote}` : open
     );
     logCallDiag('answer');
   }
@@ -848,6 +966,7 @@
     // call can start.
     try {
       callActive = false; callStop = null; intake = null;
+      openingSent = false; introPending = false;
       ringPreconnect = null;
       fragmentCount = 0; pttSuggested = false;
       clearTimeout(liveRetryTimer); liveRetryTimer = null;
@@ -931,6 +1050,7 @@
   window.AurumCall = {
     startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
     onSignalDrop, refreshCallIcon, signalBack, presetNote, liveSystemInstruction, loadRules,
+    pickGreet, openerPrompt, intakePrompt, introduced, markIntroduced, RECONNECT_TEXT,
     isActive: () => callActive,
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }

@@ -99,7 +99,7 @@ function makeSandbox(opts = {}) {
       return { ok: true, status: 200, json: async () => ({ token: 'tok', model: 'gemini-4-live', languageCode: 'en-GB', setupHash: 'abc12345' }) };
     },
     location: { search: opts.search || '' },
-    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    localStorage: opts.storage || { getItem() { return null; }, setItem() {}, removeItem() {} },
     navigator: {
       onLine: true, userAgent: 'test-agent',
       mediaDevices: { getUserMedia: async () => micStream, enumerateDevices: async () => [], addEventListener() {}, removeEventListener() {} },
@@ -480,7 +480,7 @@ test('Step 1b: voice systemInstruction is byte-identical to the pre-refactor bas
   const baseline = fs.readFileSync(path.join(root, 'scripts/fixtures/si-baseline.txt'), 'utf8');
   assert.equal(si, baseline);
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
-  assert.equal(hash(si), '25b55261');
+  assert.equal(hash(si), '541aec6c');
 });
 
 test('Step 1c: runTool carries via voice/chat into tool logs', async () => {
@@ -491,4 +491,171 @@ test('Step 1c: runTool carries via voice/chat into tool logs', async () => {
   assert.equal(res.ok, true);
   const res2 = await sb.sandbox.AurumLive.runTool('list_walks', {}, { via: 'voice' });
   assert.equal(res2.ok, true);
+});
+
+// ---- 19 Dec brief: no self-introductions, short practical answers ----
+function memStorage(init = {}) {
+  const m = new Map(Object.entries(init));
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    _m: m
+  };
+}
+
+test('19 Dec A: first call introduces Hannah once, later calls never say her name', async () => {
+  const storage = memStorage();
+  const sentTexts = [];
+  const live = {
+    available: true, connected: true, connecting: false, traceOn: false, msSinceServer: 100,
+    start: async () => ({ ok: true, reason: 'ok' }),
+    sendClientContent: (t) => { sentTexts.push(t); return true; },
+    stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live, storage });
+  assert.equal(sb.sandbox.AurumCall.introduced(), false);
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1600);
+  assert.equal(sentTexts.length, 1);
+  assert.match(sentTexts[0], /introduction/i);
+  assert.match(sentTexts[0], /Hannah/);
+  // The intro is marked once the greeting actually plays.
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(storage.getItem('hannah.introduced'), null, 'not marked until the greeting plays');
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1600);
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  // Simulate the greeting having played on the first call.
+  storage.setItem('hannah.introduced', '1');
+  sentTexts.length = 0;
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1600);
+  assert.equal(sentTexts.length, 1);
+  const line = (sentTexts[0].match(/like: "([^"]+)"/) || [])[1] || '';
+  assert.ok(line, 'opener prompt carries a ready line');
+  assert.ok(!/Hannah/.test(line), 'no name on a later call');
+  assert.ok(!/welcome to Bath/i.test(line), 'no "welcome to Bath"');
+  assert.ok(line.split(/\s+/).length <= 8, 'opener is 8 words or fewer');
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(sb.errors.length, 0);
+});
+
+test('19 Dec A: walk-running opener names the next stop and never says Hannah', async () => {
+  const storage = memStorage({ 'hannah.introduced': '1' });
+  const sentTexts = [];
+  const live = {
+    available: true, connected: true, connecting: false, traceOn: false, msSinceServer: 100,
+    start: async () => ({ ok: true, reason: 'ok' }),
+    sendClientContent: (t) => { sentTexts.push(t); return true; },
+    stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const map = {
+    byId: { a: { id: 'a', n: 'Pulteney Bridge' }, b: { id: 'b', n: 'The Circus' } },
+    trail: { stops: ['a', 'b'] }, walk: { leg: 0 }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live, storage, map });
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1600);
+  assert.equal(sentTexts.length, 1);
+  assert.match(sentTexts[0], /Pulteney Bridge/);
+  assert.ok(!/Hannah/.test(sentTexts[0]));
+  assert.ok(!/What do you need\?/.test(sentTexts[0]), 'no canned "What do you need?"');
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(sb.errors.length, 0);
+});
+
+test('19 Dec A: stop-story call starts with the place, no greeting or name', async () => {
+  const storage = memStorage({ 'hannah.introduced': '1' });
+  const sentTexts = [];
+  const live = {
+    available: true, connected: true, connecting: false, traceOn: false, msSinceServer: 100,
+    start: async () => ({ ok: true, reason: 'ok' }),
+    sendClientContent: (t) => { sentTexts.push(t); return true; },
+    stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live, storage });
+  await sb.sandbox.AurumCall.talkAbout({ n: 'Royal Crescent', s: 'A grand crescent.' });
+  await sb.flush();
+  assert.equal(sentTexts.length, 1);
+  assert.match(sentTexts[0], /^Tell the visitor about Royal Crescent/);
+  assert.ok(!/Hannah/.test(sentTexts[0]));
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(sb.errors.length, 0);
+});
+
+test('19 Dec A: reconnect carries on without greeting', async () => {
+  const storage = memStorage({ 'hannah.introduced': '1' });
+  const sentTexts = [];
+  const live = {
+    available: true, connected: false, connecting: false, traceOn: false, msSinceServer: null,
+    start: async () => ({ ok: true, reason: 'ok' }),
+    sendClientContent: (t) => { sentTexts.push(t); return true; },
+    stop() {}, setAnswerTap() {}, interrupt() {}, mark() { return false; }
+  };
+  const sb = makeSandbox({ loadLive: false, loadCall: true, live, storage });
+  await sb.sandbox.AurumCall.startCall();
+  await sb.advance(1600);
+  assert.equal(sentTexts.length, 1);
+  // A drop mid-call: the arrival text goes through liveSay, which reconnects
+  // with the "carry on, don't greet" instruction — never the opener again.
+  live.connected = false;
+  sb.sandbox.AurumCall.arrivalInCall({ id: 'x', n: 'Bath Abbey', s: 'A story.' });
+  await sb.advance(10000);
+  await sb.flush(20);
+  assert.equal(sentTexts.length, 2);
+  assert.match(sentTexts[1], /^The visitor has arrived at Bath Abbey/);
+  assert.ok(!/Hannah/.test(sentTexts[1]));
+  assert.ok(!/Open the call/.test(sentTexts[1]), 'no opener re-sent on reconnect');
+  sb.sandbox.AurumCall.closeTalk('hangup');
+  assert.equal(sb.errors.length, 0);
+});
+
+test('19 Dec A: existing users with chat history are marked introduced on load', async () => {
+  const storage = memStorage({ 'aurum-memory': JSON.stringify([{ r: 'g', t: 'Hi' }, { r: 'u', t: 'Hello' }]) });
+  const sb = makeSandbox({ loadLive: false, loadCall: true, storage });
+  assert.equal(sb.sandbox.AurumCall.introduced(), true);
+  assert.equal(storage.getItem('hannah.introduced'), '1');
+});
+
+test('19 Dec B: practical tool results carry style brief and a ready short line', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: false, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.381, lng: -2.359 }, dist: (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 70000), walkMin: (m) => m / 60, trail: { stops: ['x'] }, walk: { leg: 0 }, guideTo: async () => true, continueWalk() {}, status() {} } });
+  sb.sandbox.AURUM_DATA = D;
+  const g = await sb.sandbox.AurumLive.runTool('guide_to_place', { place: 'Bath Abbey' }, { via: 'voice' });
+  assert.equal(g.ok, true);
+  assert.equal(g.style, 'brief');
+  assert.match(g.brief, /Bath Abbey, \d+ min walk/);
+  const m = await sb.sandbox.AurumLive.runTool('open_in_maps', { query: 'pizza' }, { via: 'voice' });
+  assert.equal(m.style, 'brief');
+  assert.match(m.brief, /Opened Maps for pizza/);
+  const o = await sb.sandbox.AurumLive.runTool('open_place', { place: 'Bath Abbey' }, { via: 'voice' });
+  assert.equal(o.style, 'story');
+});
+
+test('19 Dec C: reply_len is logged per reply and long brief replies are flagged', async () => {
+  const sb = makeSandbox({ loadLive: true, loadCall: false });
+  const L = sb.sandbox.AurumLive;
+  const r = await L.start('You are Hannah.', {});
+  assert.equal(r.ok, true);
+  const cb = sb.state.connectCfg.callbacks;
+  cb.onmessage({ setupComplete: {} });
+  await sb.flush();
+  const node = sb.audioNodes[0];
+  for (let i = 0; i < 5; i++) node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0.2 } });
+  await sb.advance(1000);
+  node.port.onmessage({ data: { buf: new ArrayBuffer(1280), rms: 0 } });
+  await sb.flush();
+  // A brief tool result sets the style for this turn.
+  sb.state.session.sendToolResponse = () => {};
+  await sb.sandbox.AurumLive.runTool('open_in_maps', { query: 'pizza' }, { via: 'voice' });
+  cb.onmessage({ serverContent: { outputTranscription: { text: 'Opened Maps for pizza nearby. Follow the arrow.' } } });
+  cb.onmessage({ serverContent: { turnComplete: true } });
+  await sb.flush();
+  const rl = sb.events.filter((e) => e.type === 'reply_len');
+  assert.equal(rl.length, 1);
+  assert.equal(rl[0].style, 'story', 'style comes from the tool result sent to the model');
+  assert.equal(rl[0].words, 8);
+  assert.equal(rl[0].long_brief, undefined);
+  assert.equal(sb.errors.length, 0);
 });

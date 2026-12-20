@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '179';
+window.AurumVersion = '180';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -167,6 +167,8 @@ window.AurumVersion = '179';
   // top-right chat icon; walks are chosen from the hamburger menu.
   function openChat() {
     beginConversation(); // capture position once when chat opens
+    // The full intro bubble has now been seen: later visits get the short opener.
+    if (msgs[0] && isGreeting(msgs[0]) && msgs[0].t === GREETING_FULL.t) markChatIntroduced();
     openModal('chat');
     const sc = $('chatBody');
     if (sc) sc.scrollTop = sc.scrollHeight;
@@ -1253,12 +1255,21 @@ window.AurumVersion = '179';
   });
 
   // ---- Single persistent guide memory (calls + chat + photos share one context) ----
-  const GREETING = { r: 'g', t: "Good day, and welcome to Bath. I'm Hannah, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." };
+  // 19 Dec brief, Part A: the full introduction shows only the first time on
+  // this phone ('hannah.introduced', shared with call.js). Later visits get a
+  // short name-free opener.
+  const GREETING_FULL = { r: 'g', t: "Good day, and welcome to Bath. I'm Hannah, your guide. Ask me about anything you see, or tell me what kind of walk you'd like and I'll plan it for you." };
+  const GREETING_AGAIN = { r: 'g', t: "Hi! What can I do for you? Ask me about anything you see, or tell me what kind of walk you'd like." };
+  function chatIntroduced() { try { return localStorage.getItem('hannah.introduced') === '1'; } catch (e) { return false; } }
+  function markChatIntroduced() { try { localStorage.setItem('hannah.introduced', '1'); } catch (e) {} }
+  function greetingMsg() { return chatIntroduced() ? { ...GREETING_AGAIN } : { ...GREETING_FULL }; }
+  function isGreeting(m) { return !!m && m.r === 'g' && (m.t === GREETING_FULL.t || m.t === GREETING_AGAIN.t); }
   let msgs = [];
   try {
     const saved = JSON.parse(localStorage.getItem('aurum-memory') || 'null');
-    msgs = Array.isArray(saved) && saved.length ? saved : [{ ...GREETING }];
-  } catch (e) { msgs = [{ ...GREETING }]; }
+    msgs = Array.isArray(saved) && saved.length ? saved : [greetingMsg()];
+    if (isGreeting(msgs[0])) msgs[0] = greetingMsg();
+  } catch (e) { msgs = [greetingMsg()]; }
   function saveMemory() {
     try {
       const trimmed = msgs.slice(-60).map((m) => ({ r: m.r, t: m.t })); // photos not stored (size)
@@ -1294,7 +1305,7 @@ window.AurumVersion = '179';
   }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
   function clearMemory() {
-    msgs = [{ ...GREETING }];
+    msgs = [greetingMsg()];
     convoContext = null;
     try { localStorage.removeItem('aurum-memory'); } catch (e) {}
     saveMemory(); renderMsgs();
