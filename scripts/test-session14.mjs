@@ -168,15 +168,14 @@ test('needs: setNeeds/clearNeeds keep needs on the phone and log them only as se
   assert.ok(src.includes('GDPR-SENSITIVE: visitor needs'));
 });
 
-test('live tools: find_nearby extended + go_to_nearby/set_needs/clear_needs mirrored', () => {
+test('live tools: find_nearby extended + go_to_nearby/set_needs/clear_needs in the shared list', () => {
+  const tools = JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-tools.json'), 'utf8'));
+  const names = tools[0].functionDeclarations.map((d) => d.name);
+  for (const name of ['find_nearby', 'go_to_nearby', 'set_needs', 'clear_needs']) assert.ok(names.includes(name), `shared tools have ${name}`);
   const live = fs.readFileSync(path.join(root, 'js/live.js'), 'utf8');
   const token = fs.readFileSync(path.join(root, 'api/live-token.js'), 'utf8');
-  for (const name of ['find_nearby', 'go_to_nearby', 'set_needs', 'clear_needs']) {
-    assert.ok(live.includes(`name: '${name}'`), `js/live.js has ${name}`);
-    assert.ok(token.includes(`name: '${name}'`), `api/live-token.js has ${name}`);
-  }
-  const names = (src) => [...src.matchAll(/name: '([a-z_]+)',\s*\n\s*behavior: 'BLOCKING'/g)].map((m) => m[1]);
-  assert.deepEqual(names(live), names(token), 'tool declarations mirror exactly');
+  assert.ok(live.includes("fetch('/data/hannah-tools.json')"), 'client loads shared tools');
+  assert.ok(token.includes('loadTools()'), 'server loads shared tools');
 });
 
 test('detour: map.js has temporary stop, pause/resume, skip and navy dotted leg', () => {

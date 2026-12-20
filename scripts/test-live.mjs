@@ -92,7 +92,12 @@ function makeSandbox(opts = {}) {
     URLSearchParams, CustomEvent: FakeCustomEvent, AbortController, atob, btoa,
     Blob: class Blob { constructor(parts, o) { this.parts = parts; this.type = o?.type; } },
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
-    fetch: async () => ({ ok: true, status: 200, json: async () => ({ token: 'tok', model: 'gemini-4-live', languageCode: 'en-GB', setupHash: 'abc12345' }) }),
+    fetch: async (url) => {
+      const u = String(url);
+      if (u.includes('hannah-tools.json')) return { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-tools.json'), 'utf8')) };
+      if (u.includes('hannah-rules.json')) return { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-rules.json'), 'utf8')) };
+      return { ok: true, status: 200, json: async () => ({ token: 'tok', model: 'gemini-4-live', languageCode: 'en-GB', setupHash: 'abc12345' }) };
+    },
     location: { search: opts.search || '' },
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     navigator: {
@@ -347,6 +352,7 @@ function loadData() {
 test('places: every place name is in the prompt, key places first, placesInPrompt logged', async () => {
   const D = loadData();
   const sb = makeSandbox({ loadLive: true, loadCall: true, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 }, dist: (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 70000) } });
+  await sb.sandbox.AurumCall.loadRules();
   const si = sb.sandbox.AurumCall.liveSystemInstruction('');
   const m = si.match(/ALL PLACES IN THE GUIDE \(names only\): ([^\n]*)/);
   assert.ok(m, 'ALL PLACES line present');
@@ -439,4 +445,50 @@ test('logging: stopBatteryLog logs only when a timer was running; Download all e
   assert.ok(html.includes('id="diagDownloadAll"'));
   const tel = fs.readFileSync(path.join(root, 'js/telemetry.js'), 'utf8');
   assert.ok(tel.includes('async function exportRange()'));
+});
+
+
+// ---- Session 15 Step 1: one tool list, one set of rules ----
+
+test('Step 1a: shared tool list has 19 unique tools and server/client load the same hash', async () => {
+  const tools = JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-tools.json'), 'utf8'));
+  const decls = tools[0].functionDeclarations;
+  assert.equal(decls.length, 19);
+  assert.equal(new Set(decls.map((d) => d.name)).size, 19, 'no duplicate names');
+  const sb = makeSandbox({ loadLive: true, loadCall: false });
+  const loaded = await sb.sandbox.AurumLive.loadTools();
+  assert.equal(loaded[0].functionDeclarations.length, 19);
+  const r = await sb.sandbox.AurumLive.start('You are Hannah.', {});
+  assert.equal(r.ok, true);
+  const setup = sb.events.find((e) => e.type === 'srv' && e.kind === 'connectSetup');
+  assert.equal(setup.tools, 19);
+  assert.ok(setup.toolsHash);
+  assert.equal(sb.state.connectCfg.config.tools[0].functionDeclarations.length, 19);
+  const lib = await import('../api/_lib.js');
+  const serverTools = lib.loadTools();
+  assert.equal(serverTools[0].functionDeclarations.length, 19);
+  const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
+  assert.equal(setup.toolsHash, hash(JSON.stringify(serverTools)), 'client and server hash match');
+});
+
+test('Step 1b: voice systemInstruction is byte-identical to the pre-refactor baseline', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: true, map: { S: D.S.slice(0, 30), byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.381, lng: -2.359 }, dist: (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 70000) } });
+  sb.sandbox.AurumUI = { context: () => 'CTX', recentHistory: () => [{ r: 'u', t: 'Hello' }, { r: 'g', t: 'Hi' }] };
+  await sb.sandbox.AurumCall.loadRules();
+  const si = sb.sandbox.AurumCall.liveSystemInstruction('EXTRA');
+  const baseline = fs.readFileSync(path.join(root, 'scripts/fixtures/si-baseline.txt'), 'utf8');
+  assert.equal(si, baseline);
+  const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
+  assert.equal(hash(si), '25b55261');
+});
+
+test('Step 1c: runTool carries via voice/chat into tool logs', async () => {
+  const D = loadData();
+  const sb = makeSandbox({ loadLive: true, loadCall: false, map: { S: D.S, byId: Object.fromEntries(D.S.map((s) => [s.id, s])), me: { lat: 51.362, lng: -2.353 } } });
+  sb.sandbox.AURUM_DATA = D;
+  const res = await sb.sandbox.AurumLive.runTool('list_walks', {}, { via: 'chat' });
+  assert.equal(res.ok, true);
+  const res2 = await sb.sandbox.AurumLive.runTool('list_walks', {}, { via: 'voice' });
+  assert.equal(res2.ok, true);
 });

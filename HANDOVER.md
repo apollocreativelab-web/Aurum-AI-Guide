@@ -2,6 +2,29 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 15 ? same Hannah in typed chat and voice (v178)
+
+Brief: `15 Session - same Hannah in typed chat and voice.txt`. Bumped to v178. `node --check` clean; `npm run check-text` clean; `npm test` 64/64 (live 16, nav 7, pocket 8, session12 8, session14 18, session15 7).
+
+### Step 1 ? one tool list, one set of rules
+- **`data/hannah-tools.json`** (new): the 19 function declarations, extracted from the two identical copies (diffed first: identical). `api/live-token.js` loads it via `loadTools()` in `api/_lib.js`; `js/live.js` fetches it (`loadTools()`, cached) and sends it at session setup. Old copies deleted. `toolsHash`/`toolsCount` logged at connect (`connectSetup` + call summary) and returned by `/api/live-token`.
+- **`data/hannah-rules.json`** (new): the 18 fixed rule lines (persona + FACTS, FOOD, WALK, LANGUAGE, STRANGERS, PLACES NOT IN YOUR GUIDE, READY-MADE WALKS, ONE QUESTION OR THE WALK, WALK CONTROL, EDITING THE WALK, DIRECTIONS, PRACTICAL HELP, ENDING A CALL, REVIEWS AND RATINGS). `{{lang}}` placeholder for the guide language. `js/call.js` `liveSystemInstruction()` builds the voice prompt from it; dynamic parts (context, history, 25 nearest stories, ALL PLACES, extra) stay in `call.js`. Verified byte-identical to the pre-refactor baseline (`siHash 25b55261`, fixture `scripts/fixtures/si-baseline.txt`).
+- **`runTool(name, args, {via})`** in `js/live.js` (was `executeTool`): `via` is `'voice'` or `'chat'`, added to every tool log event (`tool`, `nearby`, `walk_edit`, `walk_built` source). `handleToolCall()` loops and sends responses as before. `AurumLive.executeTool` kept as an alias for tests.
+- Both JSON files precached in `sw.js`.
+
+### Step 2 ? typed chat uses the same rules and tools
+- **`api/chat.js` (mode `chat`):** prompt = shared rules + TYPED CHAT line + server-side context/time of day + nearest-25 stories + ALL PLACES from `catalog()`/`allPlaceNames()`; ignores any client system prompt. Calls Gemini (`gemini-3.8-flash` first, Lite fallback) with the shared tools via `geminiChatStream()` in `api/_lib.js`. Streams text deltas and `event: tool` calls; accepts `contents` back (stateless). Old JSON walk path removed (`extractWalk`, `stripWalkBlock`, ask-once-more). `mode: 'build'` unchanged.
+- **`js/app.js` `ask()`:** tool loop (max 5 rounds, 20 s total, 8 s idle; on limit "Sorry, that took too long. Could you ask again?"), runs `AurumLive.runTool(name, args, {via:'chat'})`, posts `functionCall`/`functionResponse` parts back. During a call, typed messages go into the Live session (`sendClientContent`), shown in chat once (echo dedupe `consumeTypedEcho`). Offline fallbacks (`offlinePractical`, `local`, `offline`) untouched.
+- **`?debug=1` overlay:** lists the last 10 tool calls (time, via, name, short args, ok/error) from `window.AurumToolTrace`.
+- **Logging:** `chat_turn {toolRounds, tools, ms, ok}`; every tool event carries `via`; GDPR-SENSITIVE message text/positions as before.
+- **Tests:** `scripts/test-session15.mjs` (7 tests) added to `npm test`; mirror tests in session12/session14 now check the shared list.
+
+### Mac's test (pending)
+1. Typed chat (no call): "take me to the Roman Baths", "I need the loo", "somewhere vegan for lunch" ? each should DO it in the app.
+2. Start a voice call and type "what walks do you have?" ? she answers in the call.
+3. One normal voice call: connects, greets, "take me to the Roman Baths", "I need the loo", "what walks do you have?".
+4. Settings ? Download all, send it.
+
 ## Session 14 polish 3 ? taxi rank names as the row title (v177)
 
 - **`js/amenities.js` `placeRows`:** for `getting_back` taxi rows the row name is the rank's own name (e.g. "Abbey Taxi's") instead of "the way back"; the sublabel still says "Taxi rank".

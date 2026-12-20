@@ -5,6 +5,30 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+let cachedTools = null;
+export function loadTools() {
+  if (cachedTools) return cachedTools;
+  try {
+    cachedTools = JSON.parse(readFileSync(join(process.cwd(), 'data', 'hannah-tools.json'), 'utf8'));
+    if (!Array.isArray(cachedTools)) cachedTools = [];
+  } catch (e) {
+    cachedTools = [];
+  }
+  return cachedTools;
+}
+
+let cachedRules = null;
+export function loadRules() {
+  if (cachedRules) return cachedRules;
+  try {
+    const j = JSON.parse(readFileSync(join(process.cwd(), 'data', 'hannah-rules.json'), 'utf8'));
+    cachedRules = Array.isArray(j) ? j : (Array.isArray(j.rules) ? j.rules : []);
+  } catch (e) {
+    cachedRules = [];
+  }
+  return cachedRules;
+}
+
 let cachedData = null;
 export function loadData() {
   if (cachedData) return cachedData;
@@ -103,6 +127,42 @@ export function storiesNear(lat, lng, limit = 20) {
   if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return stories();
   const hav = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
   return S.map((s) => ({ s, d: hav({ lat, lng }, s) })).sort((a, b) => a.d - b.d).slice(0, limit).map((x) => `${x.s.n}: ${x.s.s}`).join('\n');
+}
+
+// Nearest landmarks with stories for the typed-chat prompt (same shape as the voice prompt).
+export function nearestStories(lat, lng, limit = 25) {
+  const { S } = loadData();
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return '';
+  const r = Math.PI / 180;
+  const hav = (a, b) => { const dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
+  const brg = (a, b) => { const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r); const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r); return (Math.atan2(y, x) / r + 360) % 360; };
+  const dir = (d) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(d / 45) % 8];
+  const me = { lat, lng };
+  return S.map((s) => ({ s, d: hav(me, s) })).sort((a, b) => a.d - b.d).slice(0, limit)
+    .map(({ s, d }) => `${s.n} (${Math.round(d)} m ${dir(brg(me, s))}): ${s.s}${s.changeable ? ' [check before you go]' : ''}`).join('\n');
+}
+
+const KEY_PLACES = ['Roman Baths', 'Bath Abbey', 'The Pump Room', 'Thermae Bath Spa', 'Pulteney Bridge', 'Royal Crescent', 'The Circus', 'Jane Austen Centre', 'Holburne Museum', 'Royal Victoria Park', 'Sydney Gardens', 'Parade Gardens'];
+export function allPlaceNames() {
+  const { S } = loadData();
+  const byName = new Map(S.map((s) => [s.n, s]));
+  const out = [];
+  for (const n of KEY_PLACES) if (byName.has(n)) out.push(n);
+  for (const s of S) if (!out.includes(s.n)) out.push(s.n);
+  return out;
+}
+
+export function bathTimeOfDay(d = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
+    const hh = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+    const mm = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+    const h = hh + mm / 60;
+    if (h < 11) return 'morning (coffee or breakfast time)';
+    if (h < 14.5) return 'lunchtime';
+    if (h < 17) return 'afternoon (coffee or afternoon tea time)';
+    return 'evening (dinner time)';
+  } catch (e) { return ''; }
 }
 
 export const LANG_NAMES = {
@@ -243,6 +303,64 @@ export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000
   throw lastErr || new Error('Gemini stream failed');
 }
 
+// Streaming chat with function calling (session 15): yields text deltas and
+// functionCall parts. The caller sends tool events to the client and continues
+// the turn with the client's functionResponse parts.
+export async function* geminiChatStream({ system, contents, tools, models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], maxTokens = 900, timeoutMs = 15000 }) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY not set');
+  const body = {
+    contents,
+    systemInstruction: { parts: [{ text: system }] },
+    tools,
+    generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
+  };
+  let lastErr = null;
+  for (const m of models) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!r.ok || !r.body) throw new Error('Gemini ' + r.status);
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let yielded = false;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            const parts = j?.candidates?.[0]?.content?.parts || [];
+            for (const p of parts) {
+              if (p.text) { yielded = true; yield { type: 'text', text: p.text }; }
+              else if (p.functionCall) { yielded = true; yield { type: 'tool', call: p.functionCall, part: p }; }
+            }
+          } catch (e) { /* partial line; keep buffering */ }
+        }
+      }
+      if (yielded) return;
+      lastErr = new Error('Gemini empty stream');
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = e;
+      console.log(`[gemini-chat] ${m} -> error: ${e.message}`);
+    }
+  }
+  throw lastErr || new Error('Gemini stream failed');
+}
+
 // Map AI-invented stop ids (e.g. bath_abbey) back to real catalog ids (abbey).
 const ID_ALIASES = {
   parade_gardens: 'parade', bath_abbey: 'abbey', pulteney_bridge: 'pulteney',
@@ -260,37 +378,3 @@ const ID_ALIASES = {
   limpley3: 'limpley', limpleyview2: 'limpley', lambridge2: 'lambridge', bathwickmill2: 'bathwickmill',
   bathuni2: 'bathuni', clavel3: 'american', quietst: 'bargates'
 };
-
-// Parse a set_walk tool call out of a chat reply if the model emitted JSON.
-// We instruct the model to append a fenced JSON block; this extracts it.
-export function extractWalk(text) {
-  if (!text) return null;
-  // Fenced block first, then any bare JSON object containing a "stops" array
-  // (key order varies — the model often emits {"stops":...} before "title").
-  const m = text.match(/```json\s*(\{[\s\S]*?\})\s*```/) || text.match(/(\{[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\})/);
-  if (!m) return null;
-  try {
-    const j = JSON.parse(m[1]);
-    j.stops = normalizeStops(j.stops);
-    if (Array.isArray(j.stops) && j.stops.length) return j;
-  } catch (e) {
-    // Salvage: pull the stops array out of malformed JSON
-    const sm = m[1].match(/"stops"\s*:\s*\[([^\]]*)\]/);
-    if (sm) {
-      const stops = normalizeStops([...sm[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
-      if (stops.length) {
-        const tm = m[1].match(/"title"\s*:\s*"([^"]+)"/);
-        const bm = m[1].match(/"br"\s*:\s*"(wine|coffee|food)"/);
-        return { title: tm ? tm[1] : 'Your walk', stops, br: bm ? bm[1] : 'none' };
-      }
-    }
-  }
-  return null;
-}
-export function stripWalkBlock(text) {
-  return (text || '')
-    .replace(/```json\s*\{[\s\S]*?\}\s*```/g, '')
-    .replace(/\{[\s\S]*?"stops"\s*:\s*\[[\s\S]*?\][\s\S]*?\}/g, '')
-    .replace(/\{[\s\S]*?"guide_to"\s*:\s*"[^"]*"[\s\S]*?\}/g, '')
-    .trim();
-}

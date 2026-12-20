@@ -164,15 +164,14 @@ test('sheet: three heights (peek 150, half 50%, full screen-90) and back steps d
   assert.deepEqual(events.filter((e) => e.type === 'sheet').map((e) => e.height), ['peek', 'full', 'half', 'peek', 'closed']);
 });
 
-test('live tools: remove_stop and skip_stop are mirrored in api/live-token.js', () => {
+test('live tools: remove_stop and skip_stop are in the shared tool list', () => {
+  const tools = JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-tools.json'), 'utf8'));
+  const names = tools[0].functionDeclarations.map((d) => d.name);
+  for (const name of ['remove_stop', 'skip_stop']) assert.ok(names.includes(name), `shared tools have ${name}`);
   const live = fs.readFileSync(path.join(root, 'js/live.js'), 'utf8');
   const token = fs.readFileSync(path.join(root, 'api/live-token.js'), 'utf8');
-  for (const name of ['remove_stop', 'skip_stop']) {
-    assert.ok(live.includes(`name: '${name}'`), `js/live.js has ${name}`);
-    assert.ok(token.includes(`name: '${name}'`), `api/live-token.js has ${name}`);
-  }
-  const names = (src) => [...src.matchAll(/name: '([a-z_]+)',\s*\n\s*behavior: 'BLOCKING'/g)].map((m) => m[1]);
-  assert.deepEqual(names(live), names(token), 'tool declarations mirror exactly');
+  assert.ok(live.includes("fetch('/data/hannah-tools.json')"), 'client loads shared tools');
+  assert.ok(token.includes('loadTools()'), 'server loads shared tools');
 });
 
 test('live executeTool: remove_stop resolves a partial name and returns the new stop list', async () => {
@@ -201,7 +200,7 @@ test('live executeTool: remove_stop resolves a partial name and returns the new 
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
-  vm.runInContext(code + '\nwindow.__exec = executeTool;', ctx, { filename: 'js/live.js#tools' });
+  vm.runInContext('function shortHash(s){return "x";}\n' + code + '\nwindow.__exec = runTool;', ctx, { filename: 'js/live.js#tools' });
   const r = await sandbox.__exec('remove_stop', { name: 'the Circus' });
   assert.equal(r.ok, true);
   assert.equal(r.removed, 'The Circus');

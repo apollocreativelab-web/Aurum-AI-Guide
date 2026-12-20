@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '177';
+window.AurumVersion = '178';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -1266,6 +1266,13 @@ window.AurumVersion = '177';
     if (el.offsetHeight > sc.clientHeight - 24) sc.scrollTop = Math.max(0, top - 8);
     else sc.scrollTop = sc.scrollHeight;
   }
+  let typedEcho = null;
+  function consumeTypedEcho(t) {
+    if (!typedEcho) return false;
+    const a = String(t || '').trim().toLowerCase(), b = String(typedEcho).trim().toLowerCase();
+    if (a && (a === b || a.includes(b) || b.includes(a))) { typedEcho = null; return true; }
+    return false;
+  }
   function pushMsg(r, t, img) { msgs.push({ r, t, img }); saveMemory(); renderMsgs(); scrollMsgsTo(msgs.length - 1); return msgs.length - 1; }
   function setMsg(i, t, off) {
     if (!msgs[i]) return;
@@ -1463,76 +1470,123 @@ window.AurumVersion = '177';
   }
 
   let busy = false;
+  const CHAT_MAX_ROUNDS = 5;
+  const CHAT_TIMEOUT_MS = 20000;
+  function parseSseChunk(buf, onEvent) {
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      if (line.startsWith('event:')) { onEvent.event = line.slice(6).trim(); continue; }
+      if (!line.startsWith('data:')) continue;
+      try {
+        const j = JSON.parse(line.slice(5).trim());
+        onEvent(j, onEvent.event || null);
+      } catch (e) {}
+      onEvent.event = null;
+    }
+    return buf;
+  }
   async function ask(q, opts) {
     q = q.trim(); if (!q || busy) return; busy = true;
     if (!opts?.noPush) pushMsg('u', q);
     // GDPR-SENSITIVE: typed chat message (full mode only)
     try { window.AurumTelemetry?.log('chat', { phase: 'sent' }, { message: q }); } catch (e) {}
-    const idx = pushMsg('g', '…');
+    // During a voice call: the typed line goes into the same Live session.
+    if (window.AurumCall?.isActive?.() && window.AurumLive?.available !== false) {
+      typedEcho = q;
+      try { window.AurumLive.sendClientContent(q); } catch (e) {}
+      busy = false;
+      return;
+    }
+    const idx = pushMsg('g', '\u2026');
     let text = '';
     let streamed = '';
     let dropped = false;
+    const t0 = Date.now();
+    const toolNames = [];
+    let toolRounds = 0;
+    let ok = true;
     try {
       if (!navigator.onLine) throw new Error('offline');
       const ctx = await freshContext();
-      // Streamed chat (session 08 item 9): first words in ~1s on slow 4G.
-      // Falls back to the plain JSON reply if streaming is unavailable.
-      // 10s cap for headers, then an 8s idle timeout between chunks.
-      const ctrl = new AbortController();
-      let idleTimer = null;
-      const armIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { dropped = true; ctrl.abort(); }, 8000); };
-      const timer = setTimeout(() => ctrl.abort(), 10000);
-      armIdle();
-      const r = await fetch('/api/chat?stream=1', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history: recentHistory(20) }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-      if (r.ok && r.body && (r.headers.get('content-type') || '').includes('text/event-stream')) {
+      const history = recentHistory(20).filter((m) => m.t !== '\u2026');
+      const contents = [];
+      for (const m of history) contents.push({ role: m.r === 'u' ? 'user' : 'model', parts: [{ text: String(m.t || '') }] });
+      if (!contents.length || contents[contents.length - 1].parts[0].text !== q) contents.push({ role: 'user', parts: [{ text: q }] });
+      let finalText = '';
+      for (let round = 0; round < CHAT_MAX_ROUNDS; round++) {
+        const left = CHAT_TIMEOUT_MS - (Date.now() - t0);
+        if (left <= 0) { dropped = true; break; }
+        const ctrl = new AbortController();
+        let idleTimer = null;
+        const armIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { dropped = true; ctrl.abort(); }, 8000); };
+        const timer = setTimeout(() => { dropped = true; ctrl.abort(); }, Math.min(10000, left));
+        armIdle();
+        const r = await fetch('/api/chat?stream=1', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'chat', message: q, lang: store.lang || 'en', context: ctx, history, contents }),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!r.ok || !r.body || !(r.headers.get('content-type') || '').includes('text/event-stream')) {
+          clearTimeout(idleTimer);
+          throw new Error('chat ' + r.status);
+        }
         const reader = r.body.getReader();
         const dec = new TextDecoder();
         let buf = '', final = null;
+        const calls = [];
+        const onEvent = (j, evName) => {
+          if (evName === 'tool' || j.name) { calls.push(j); return; }
+          if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
+          if (j.done) final = j;
+          if (j.error) throw new Error(j.error);
+        };
         try {
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
             armIdle();
             buf += dec.decode(value, { stream: true });
-            let nl;
-            while ((nl = buf.indexOf('\n')) >= 0) {
-              const line = buf.slice(0, nl).trim();
-              buf = buf.slice(nl + 1);
-              if (!line.startsWith('data:')) continue;
-              try {
-                const j = JSON.parse(line.slice(5).trim());
-                if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
-                if (j.done) final = j;
-                if (j.error) throw new Error(j.error);
-              } catch (e) { if (j?.error) throw e; }
-            }
+            buf = parseSseChunk(buf, onEvent);
           }
         } catch (e) { if (!dropped) throw e; }
         clearTimeout(idleTimer);
-        if (final) {
-          text = final.text || streamed;
-          if (final.guide_to && noWalkRunning()) {
-            const g = await guideRequest('take me to ' + final.guide_to);
-            if (g) text = g;
-          } else if (final.set_walk) await M.applyTrail({ title: final.set_walk.title || 'Your walk', stops: final.set_walk.stops.map(normId), br: final.set_walk.br === 'none' ? null : final.set_walk.br, brKind: final.set_walk.br_kind || null, brBand: final.set_walk.br_band || '££', venueId: final.set_walk.venue || null }, true);
-        } else if (streamed) text = streamed;
-      } else if (r.ok) {
-        const j = await r.json();
-        text = j.text || '';
-        if (j.guide_to && noWalkRunning()) {
-          const g = await guideRequest('take me to ' + j.guide_to);
-          if (g) text = g;
-        } else if (j.set_walk) await M.applyTrail({ title: j.set_walk.title || 'Your walk', stops: j.set_walk.stops.map(normId), br: j.set_walk.br === 'none' ? null : j.set_walk.br, brKind: j.set_walk.br_kind || null, brBand: j.set_walk.br_band || '££', venueId: j.set_walk.venue || null }, true);
+        if (dropped) break;
+        if (calls.length) {
+          toolRounds++;
+          const modelParts = [];
+          const respParts = [];
+          for (const c of calls) {
+            toolNames.push(c.name);
+            const res = await window.AurumLive.runTool(c.name, c.args || {}, { via: 'chat' });
+            const fc = { name: c.name, args: c.args || {} };
+            if (c.id) fc.id = c.id;
+            const fr = { name: c.name, response: { result: res } };
+            if (c.id) fr.id = c.id;
+            modelParts.push({ functionCall: fc });
+            respParts.push({ functionResponse: fr });
+          }
+          contents.push({ role: 'model', parts: modelParts });
+          contents.push({ role: 'user', parts: respParts });
+          streamed = '';
+          setMsg(idx, '\u2026');
+          continue;
+        }
+        finalText = final?.text || streamed;
+        break;
       }
-      clearTimeout(idleTimer);
-    } catch (e) {}
-    if (dropped && streamed) {
-      text = streamed + ' (connection dropped — ask again when you have signal)';
+      if ((toolRounds >= CHAT_MAX_ROUNDS && !finalText) || (dropped && !finalText)) {
+        text = 'Sorry, that took too long. Could you ask again?';
+        ok = false;
+      } else {
+        text = finalText || streamed;
+      }
+    } catch (e) { ok = false; }
+    if (dropped && streamed && !text) {
+      text = streamed + ' (connection dropped \u2014 ask again when you have signal)';
     } else if (!text) {
       const g = await guideRequest(q);
       text = g || offline(q);
@@ -1541,6 +1595,7 @@ window.AurumVersion = '177';
     }
     // GDPR-SENSITIVE: Hannah typed reply (full mode only)
     try { window.AurumTelemetry?.log('chat', { phase: 'answered' }, { reply: text }); } catch (e) {}
+    try { window.AurumTelemetry?.log('chat_turn', { toolRounds, tools: toolNames, ms: Date.now() - t0, ok }); } catch (e) {}
     setMsg(idx, text);
     busy = false;
   }
@@ -1723,7 +1778,12 @@ window.AurumVersion = '177';
     const insetB = Math.round(probe.getBoundingClientRect().height);
     probe.remove();
     const edge = `insetB ${insetB}px · innerH ${window.innerHeight} · screenH ${window.screen?.height ?? '?'} · ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] || 'Chrome ?'}`;
-    debugEl.textContent = (lines.length ? 'Pending:\n' + lines.join('\n') : 'No pending requests') + '\n' + edge;
+    const tr = (window.AurumToolTrace || []).slice(-10).map((x) => {
+      const tm = new Date(x.t).toTimeString().slice(0, 8);
+      const a = JSON.stringify(x.args || {}).slice(0, 48);
+      return `${tm} ${x.via} ${x.name} ${a} ${x.ok ? 'ok' : 'error: ' + String(x.error || '').slice(0, 40)}`;
+    });
+    debugEl.textContent = (lines.length ? 'Pending:\n' + lines.join('\n') : 'No pending requests') + '\n' + edge + (tr.length ? '\nTools:\n' + tr.join('\n') : '');
   }
   if (DEBUG) setInterval(renderDebug, 1000);
 
@@ -1860,7 +1920,7 @@ window.AurumVersion = '177';
     openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
     refreshStopList, walkStopsLine, tellHannahWalk, detourArrive, skipDetourFromUi, openDetourCard, openToiletCard, openNearby, cacheDetourClip,
     setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
-    openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation,
+    openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
     getTheme() { return store.theme || 'surprise'; },
