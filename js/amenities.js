@@ -422,6 +422,7 @@
       for (const p of places || []) if (p.kind === 'water') add(p, { tags: p.refill ? ['refill'] : [] });
     } else if (kind === 'getting_back') {
       for (const p of places || []) if (['station', 'bus_station', 'taxi'].includes(p.kind)) add(p, { tags: [p.kind], sublabel: p.kind === 'taxi' ? (p.name || 'Taxi rank') : p.kind === 'bus_station' ? 'Bus station' : 'Station' });
+      for (const r of out) if (r.kind === 'getting_back' && r.subkind === 'taxi' && r.sublabel) r.name = r.sublabel;
     } else if (kind === 'shelter') {
       const M = window.AurumMap;
       const Vv = window.AurumVenues;

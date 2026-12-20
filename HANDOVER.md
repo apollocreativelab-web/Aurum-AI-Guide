@@ -2,6 +2,11 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 polish 3 ? taxi rank names as the row title (v177)
+
+- **`js/amenities.js` `placeRows`:** for `getting_back` taxi rows the row name is the rank's own name (e.g. "Abbey Taxi's") instead of "the way back"; the sublabel still says "Taxi rank".
+- Bumped to v177. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
+
 ## Session 14 polish 2 ? taxi names in the Nearby sheet (v176)
 
 - **`js/amenities.js` `placeRows`:** rows carry `sublabel`; `getting_back` rows show the taxi rank's own name (e.g. "Abbey Taxi's") or "Bus station" / "Station" instead of the generic "the way back".
