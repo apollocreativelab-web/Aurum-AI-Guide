@@ -90,7 +90,7 @@ EACH RUN
    - Summary: "Android: X passed, Y failed / iPhone: X passed, Y failed", plus the app version shown in Settings
    - Tests: a table with one row per step: step | expected | Android | iPhone. For chat steps, also: what she
      said | tools used | did the app do it.
-   - Bugs: one short section each, with the device, steps to reproduce, what happened, and the screenshot name.
+   - Bugs: one section each, using the EVIDENCE FOR EVERY BUG list below.
    - UI CHANGE REQUESTS (top 5, ranked, in the format above)
    - Also noticed
    - Not testable here (always list): real iOS Safari behaviour (7-day storage clearing, adding to the home
@@ -99,9 +99,30 @@ EACH RUN
 6. Finish by telling Mac the report's file name, the summary line, and the 5 request titles. Then offer the
    handoff.
 
+EVIDENCE FOR EVERY BUG (the Developer needs all of this to fix it without guessing)
+Before testing, check the app version at the bottom of Settings and write it in the report. If it is not the
+version Mac named, stop and say so.
+For each bug, include:
+- App version and the exact URL used (e.g. https://aurum-ai-guide.vercel.app/?debug=1).
+- Device + browser (Android Chrome / iPhone Safari) and whether it is the installed PWA or a browser tab.
+- Numbered steps to reproduce, with the fake coordinates used (e.g. Bath Abbey 51.38148, -2.35873).
+- Which element is on screen: the navy banner, the place card (bottom sheet), the walk card, or a modal. Say
+  which one. If it is the navy banner, quote its title line and second line exactly.
+- If a navy banner appears during a walk with no call active, say so and quote both lines. That is the
+  chatty-aside fact banner, not a story banner — the Developer needs to know which.
+- Any number that proves the bug: px positions (e.g. card bottom edge vs banner top edge), lat/lng of the route
+  origin before and after, walk card text at 0.5 s and at 2 s, the language label before and after.
+- Settings → Download log (JSONL) covering the 2 minutes around the bug: paste it in the report or save it as
+  docs/test-reports/<date>-<topic>-log.jsonl. It has the exact banner text, arrival and GPS events.
+- Screenshot with ?debug=1 overlay on, named android-NN-*.png or iphone-NN-*.png.
+- If the bug only happens on one device, say so clearly — that is usually a browser difference.
+- If you cannot reproduce it, say so and stop; do not guess a cause.
+
 RE-TESTS (when the Developer hands back)
 - Re-test only the requests just built, on both devices.
 - Mark each Done, Partly done or Not done, with a screenshot.
+- For each item, state the exact pass check you used (e.g. "Start button computed background is rgb(34, 165, 90)",
+  "card bottom 193 px, banner top 201 px", "card text at 2 s: The Pump Room · stop 3 of 5").
 - Add a "Re-test" section to the same report. Don't start new requests in a re-test unless something got worse.
 
 KEEP RUNS SMALL
