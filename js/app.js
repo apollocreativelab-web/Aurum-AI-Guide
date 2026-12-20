@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '175';
+window.AurumVersion = '176';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -767,10 +767,11 @@ window.AurumVersion = '175';
     const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : (r.hoursText && r.hoursText !== 'hours not known' ? r.hoursText : 'Hours not known');
     const SUBKIND_LABEL = { taxi: 'Taxi rank', bus_station: 'Bus station', station: 'Station', police: 'Police station', hospital: 'Hospital (A&E)', cash: 'Cash machine', pharmacy: 'Pharmacy', water: 'Water refill' };
     const tags = (r.tags || []).filter((t) => !['public', 'customers', 'free', '20p', 'unknown'].includes(t)).map((t) => SUBKIND_LABEL[t] || t).slice(0, 4).join(' · ');
+    const sub = r.sublabel ? `<div class="nb-tags">${esc(r.sublabel)}</div>` : '';
     const miss = (r.missing || []).length ? `<div class="nb-miss">${esc(r.missing.join(' · '))}</div>` : '';
     const note = r.note ? `<div class="nb-note">${esc(r.note)}</div>` : '';
     const actions = kind === 'help' ? '' : `<div class="nb-acts"><button type="button" class="btn pri" data-act="go" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Go now</button><button type="button" class="btn" data-act="add" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Add to walk</button></div>`;
-    return `<div class="nb-row" data-id="${esc(r.id)}" data-kind="${esc(kind)}" data-row="1"><div class="nb-row-t"><b>${esc(r.name)}</b><span>${esc(mins)}${r.cuisine ? ' · ' + esc(r.cuisine) : ''}</span></div><div class="nb-hours">${esc(hours)}</div>${tags ? `<div class="nb-tags">${esc(tags)}</div>` : ''}${miss}${note}${actions}</div>`;
+    return `<div class="nb-row" data-id="${esc(r.id)}" data-kind="${esc(kind)}" data-row="1"><div class="nb-row-t"><b>${esc(r.name)}</b><span>${esc(mins)}${r.cuisine ? ' · ' + esc(r.cuisine) : ''}</span></div><div class="nb-hours">${esc(hours)}</div>${sub}${tags ? `<div class="nb-tags">${esc(tags)}</div>` : ''}${miss}${note}${actions}</div>`;
   }
   async function renderNearby() {
     const body = $('sheetBody');

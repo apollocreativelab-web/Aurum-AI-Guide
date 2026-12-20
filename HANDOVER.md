@@ -2,6 +2,12 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 14 polish 2 ? taxi names in the Nearby sheet (v176)
+
+- **`js/amenities.js` `placeRows`:** rows carry `sublabel`; `getting_back` rows show the taxi rank's own name (e.g. "Abbey Taxi's") or "Bus station" / "Station" instead of the generic "the way back".
+- **`js/app.js` `nearbyResultRow`:** renders `sublabel` under the hours line.
+- Bumped to v176. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
+
 ## Session 14 polish ? Nearby sheet mojibake + place labels (v175)
 
 Found while testing v174 in a headless browser on prod:

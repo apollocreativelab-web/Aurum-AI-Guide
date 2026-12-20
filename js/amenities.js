@@ -409,7 +409,7 @@
       const arrival = new Date(now.getTime() + w * 60000);
       const h = p.opening_hours ? hoursAt(p.opening_hours, arrival) : { open: null, close: null, text: 'hours not known' };
       out.push({
-        id: p.id, name: p.name || label(kind), kind, lat: p.lat, lng: p.lng, walkMin: w, subkind: p.kind || null,
+        id: p.id, name: p.name || label(kind), kind, lat: p.lat, lng: p.lng, walkMin: w, subkind: p.kind || null, sublabel: p.sublabel || null,
         openNow: h.open, closesAt: h.close, hoursText: h.text, fee: p.fee || 'unknown', access: 'public',
         tags: [], note: p.note || p.address || '', checkedDate: null, status: 'verified', ...extra
       });
@@ -421,7 +421,7 @@
     } else if (kind === 'water') {
       for (const p of places || []) if (p.kind === 'water') add(p, { tags: p.refill ? ['refill'] : [] });
     } else if (kind === 'getting_back') {
-      for (const p of places || []) if (['station', 'bus_station', 'taxi'].includes(p.kind)) add(p, { tags: [p.kind] });
+      for (const p of places || []) if (['station', 'bus_station', 'taxi'].includes(p.kind)) add(p, { tags: [p.kind], sublabel: p.kind === 'taxi' ? (p.name || 'Taxi rank') : p.kind === 'bus_station' ? 'Bus station' : 'Station' });
     } else if (kind === 'shelter') {
       const M = window.AurumMap;
       const Vv = window.AurumVenues;
