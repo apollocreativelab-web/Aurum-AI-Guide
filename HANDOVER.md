@@ -2,6 +2,15 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 17 follow-up ? typed chat tool round-trip fix (v181)
+
+- **Bug found live (v180):** typed chat fell back to "Offline answer" for every tool request ("Take me to the nearest coffee shop", "Where is the nearest toilet?"). First round returned the tool call; the second round (functionResponse back to Gemini) returned `{"error":"failed"}` (502). Text-only follow-ups worked.
+- **Cause:** Gemini 3.x attaches a `thoughtSignature` to the `functionCall` part and requires it echoed back on the model part of the next request; `api/_lib.js` `geminiChatStream` dropped it.
+- **Fix:** `geminiChatStream` yields `thoughtSignature` with the tool event (also picks up a signature that arrives on a preceding part); `api/chat.js` sends it in the `event: tool` payload and the non-stream `toolCalls`; `js/app.js` `ask()` echoes it on the model `functionCall` part (`{ functionCall, thoughtSignature }`). Verified live: second round now answers "M&S Bath, one minute. Customer toilets, free."
+- **Live checks (v181, typed chat):** "Take me to the nearest coffee shop" → "Three close by: Jane's Espresso Bar, eleven minutes; Swoon, twelve minutes; The Wild Café, thirteen. Which one?"; "Somewhere for lunch" → "Three close by: Oak, 7 min; Noya's Kitchen, 7 min; Thai Balcony, 12 min. Which one?"; "Tell me about the Royal Crescent" → full rich story; "Who are you?" → "I am Hannah, your walking guide for Bath…". Chat bubble on a returning visit shows "Hi! What can I do for you?…".
+- **Note:** "Where is the nearest toilet?" in the browser returned "I couldn't find a public toilet right near here…" because the simulated GPS position had no toilets within range (`find_nearby` returned `noneOpen`); not a bug in the fix.
+- Bumped to v181. `npm test` 80/80 (new test in `scripts/test-session15.mjs`), `npm run check-text` clean.
+
 ## Session 17 ? no self-introductions, short practical answers (v180)
 
 Brief: `Hannah - no introductions and short practical answers 19 Dec.txt`. Bumped to v180. `node --check` clean; `npm run check-text` clean; `npm test` 79/79 (7 new tests in `scripts/test-live.mjs`).
