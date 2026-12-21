@@ -2,6 +2,20 @@
 
 > **Before commercial launch: see [LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** — free/community services and licences to review (OSRM, CARTO tiles, OSM attribution, Gemini tier, Vercel plan, photos, GDPR-SENSITIVE logging, fonts). Standing rule: any new free/community/trial service goes on the checklist in the same commit.
 
+## Session 18 ? place card fixes (v182)
+
+Tester report: `docs/test-reports/2026-12-21-poi-place-card.md` (4 UI change requests; B2 withdrawn by Mac). Bumped to v182. `node --check` clean; `npm run check-text` clean; `npm test` 80/80.
+
+### UI change requests
+1. **B1 peek tap → half card** — `js/sheet.js` `onTransitionEnd` now calls `syncHeight()` and defers it again with `setTimeout(syncHeight, 60)`, because Cupertino Pane emits `onTransitionEnd` before it updates `currentBreakpoint`. `open()` also applies the initial height before `present()` so the present event cannot log a duplicate. Verified in browser (iPhone 393×659): tapping the peek body sets `data-h="half"`, pane top 329, `.pc-hero` and `.pc-actions` visible.
+2. **B3 close (×) button** — `index.html` adds `#sheetX` inside `#sheet` (outside `#sheetScroll`); `styles.css` `.sheet-x` is a 44×44 px navy `#172d50` circle with white ×, top-right, `#sheet{position:relative}`. `js/sheet.js` `syncCloseButton(kind)` shows it only for `kind === 'place'` (place cards, toilet/detour cards, cluster list) and wires click to `window.AurumSheet.close('x')`. `.pc-peek` gets 52 px right padding at peek and `.sl-head` gets 52 px right padding at half so the × never covers text. Verified visible at peek/half/full and closes the sheet.
+3. **B4 half-height action row on iPhone** — `styles.css` `#sheet[data-h="half"]` sets `.pc-hero{height:104px;margin-bottom:8px}`, `.pc-sub{margin-bottom:6px}`, `.pc-actions{margin:6px 0}`. Verified in browser at 393×659: half pane top 329, hero 344–448, "Hear the story" 533–581, Directions/Website/Break row 587–635 (≤650).
+4. **B5 bigger pin tap targets / declutter** — `js/map.js` `drawPins()` wraps every pin (POIs, venues, trail stops, break venue, detour, clusters) in `.pin-hit` 44×44 px with `iconSize:[44,44]` and adjusted anchors; visual dot sizes unchanged. Visible POIs and venues are greedily clustered at 46 px (priority layer 1 → 2 → 3 → venues); cluster pins show a count and tap zooms in (+2, max 18), then at zoom ≥18 opens `AurumUI.openCluster(items)` — a "Places here" list sheet in `js/app.js` (new `openCluster`, `sheetOpen` optional `forceHeight`). Selected pins, trail stops, break venue and detour stay separate. `styles.css` adds `.pin-hit`, `.pin-cluster`, `.pin-dot.sel::after{inset:-7px}`. Verified in browser at default zoom: 64 pins, all 44×44, 0 pairs within 44 px (min 45.8 px), 16 clusters; cluster tap zooms to 17, then 18, then lists places; picking a place opens its card.
+
+### Not done / for Mac
+- **B2 withdrawn** — did not touch `#hannahPill` z-index or `#sheetScroll` padding.
+- Assumptions: × shows only on place cards (not stop list/nearby); cluster click zooms in below zoom 18 and lists places at zoom 18+; hero is 104 px at half height; cluster radius 46 px.
+
 ## Session 17 follow-up ? typed chat tool round-trip fix (v181)
 
 - **Bug found live (v180):** typed chat fell back to "Offline answer" for every tool request ("Take me to the nearest coffee shop", "Where is the nearest toilet?"). First round returned the tool call; the second round (functionResponse back to Gemini) returned `{"error":"failed"}` (502). Text-only follow-ups worked.

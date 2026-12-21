@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '181';
+window.AurumVersion = '182';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -368,10 +368,10 @@ window.AurumVersion = '181';
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/></svg>'
   };
-  function sheetOpen(kind, html, height, onHeight) {
+  function sheetOpen(kind, html, height, onHeight, forceHeight) {
     const S = window.AurumSheet;
     if (!S) return false;
-    return S.open({ kind, html, height: height || 'peek', onHeight, onClose: () => {
+    return S.open({ kind, html, height: height || 'peek', onHeight, forceHeight: !!forceHeight, onClose: () => {
       M.setSelected?.(null);
       if (kind !== 'place') return;
       // Closing a place card after an arrival resumes the walk (session 06 item 1).
@@ -484,6 +484,26 @@ window.AurumVersion = '181';
     const html = venueCardHtml(v, walking ? 'walk' : '');
     sheetOpen('place', html, 'peek');
     bindPlaceCard(v);
+  }
+  // B5: tapping a cluster at high zoom lists the places inside it.
+  function openCluster(items) {
+    if (!items || !items.length) return;
+    sheetMode = 'cluster'; sheetItem = null;
+    M.setSelected?.(null);
+    const rows = items.map((it) => {
+      const isVenue = it.type === 'venue';
+      const sub = isVenue ? 'Place to eat or drink' : 'Landmark';
+      return `<li class="sl-row"><span class="sl-n">${isVenue ? '🍽' : '★'}</span><span class="sl-t">${esc(it.name)}<span class="sl-s">${sub}</span></span><button type="button" class="sl-btn sl-skip" data-act="pick" data-type="${esc(it.type)}" data-id="${esc(it.id)}">Open</button></li>`;
+    }).join('');
+    const html = `<div class="sl-head"><h2>Places here</h2><div class="sl-meta">${items.length} places close together</div></div><ul class="sl-list">${rows}</ul>`;
+    sheetOpen('place', html, 'half', null, true);
+    const body = $('sheetBody');
+    if (body) body.onclick = (e) => {
+      const b = e.target.closest('[data-act="pick"]'); if (!b) return;
+      const type = b.dataset.type, id = b.dataset.id;
+      if (type === 'venue') { const v = window.AurumVenues?.byId?.(id); if (v) openVenue(v, false); return; }
+      const s = byId[id]; if (s) openStop(s, false);
+    };
   }
   async function toggleStopOnWalk(s) {
     if (!M.trail) {
@@ -1941,7 +1961,7 @@ window.AurumVersion = '181';
 
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
-    openModal, closeModal, openStop, openVenue, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
+    openModal, closeModal, openStop, openVenue, openCluster, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
     refreshStopList, walkStopsLine, tellHannahWalk, detourArrive, skipDetourFromUi, openDetourCard, openToiletCard, openNearby, cacheDetourClip,
     setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,

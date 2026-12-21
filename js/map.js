@@ -133,25 +133,63 @@
   const venueKind = (v) => (v.kinds && v.kinds[0]) || (v.k === 'coffee' ? 'cafe' : v.k === 'wine' ? 'dinner' : 'lunch');
   const venueIcon = (v) => ({ cafe: '☕', lunch: '🍽', dinner: '🍷' }[venueKind(v)] || '•');
 
+  // B5: every pin has a 44×44 transparent hit area (visual dot unchanged).
+  // Visible POIs and venues are greedily clustered at 46px so no two pins sit
+  // within 44px at default zoom; tapping a cluster zooms in, then lists places.
+  const PIN_HIT = 44;
+  const CLUSTER_R = 46;
+  function pinHit(inner) { return `<div class="pin-hit">${inner}</div>`; }
+  function addPoiPin(it) {
+    const cls = `${it.cls}${it.small ? ' sm' : ''}${it.sel ? ' sel' : ''}`;
+    const m = L.marker([it.lat, it.lng], {
+      icon: L.divIcon({ className: '', html: pinHit(`<div class="${cls}"><i></i></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
+      zIndexOffset: it.sel ? 800 : 0
+    });
+    m.on('click', () => window.AurumUI?.openStop(it.s, false));
+    m.addTo(pinsLayer);
+  }
+  function addVenuePin(it) {
+    const band = it.v.band || '';
+    const m = L.marker([it.lat, it.lng], {
+      icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-venue${it.sel ? ' sel' : ''}">${venueIcon(it.v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
+      zIndexOffset: it.sel ? 800 : 0
+    });
+    m.on('click', () => window.AurumUI?.openVenue(it.v, false));
+    m.addTo(pinsLayer);
+  }
+  function addClusterPin(cl) {
+    const count = cl.items.length;
+    const m = L.marker([cl.lat, cl.lng], {
+      icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-cluster"><span>${count}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
+      zIndexOffset: 100
+    });
+    m.on('click', () => {
+      const z = map.getZoom();
+      if (z < 18) { map.setView([cl.lat, cl.lng], Math.min(z + 2, 18)); return; }
+      const list = cl.items.map((it) => ({ type: it.type, id: it.id, name: it.name }));
+      if (window.AurumUI?.openCluster) { window.AurumUI.openCluster(list); return; }
+      const it = cl.items[0];
+      if (it.type === 'poi') window.AurumUI?.openStop(it.s, false);
+      else window.AurumUI?.openVenue(it.v, false);
+    });
+    m.addTo(pinsLayer);
+  }
   function drawPins() {
     pinsLayer.clearLayers();
     const inTrail = trail ? new Set(trail.stops) : new Set();
     const layers = window.AurumStore?.layers || [1, 2, 3];
     const zoom = map.getZoom();
     const activeWalk = !!(trail && walk.run && walk.leg < trail.stops.length);
+    const items = [];
     for (const s of S) {
       if (inTrail.has(s.id)) continue;
       if (!layers.includes(s.layer || 2)) continue; // layer toggled off in Settings
+      const sel = selected && selected.kind === 'poi' && selected.id === s.id;
       // During a walk: other layer-1 POIs small, layers 2/3 hidden until zoom 17.
-      if (activeWalk && (s.layer || 2) !== 1 && zoom < 17) continue;
+      if (!sel && activeWalk && (s.layer || 2) !== 1 && zoom < 17) continue;
       const cls = s.layer === 1 ? 'pin-dot icon' : s.layer === 3 ? 'pin-dot hidden-gem' : 'pin-dot';
       const small = activeWalk && s.layer === 1;
-      const sel = selected && selected.kind === 'poi' && selected.id === s.id;
-      const m = L.marker([s.lat, s.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="${cls}${small ? ' sm' : ''}${sel ? ' sel' : ''}"><i></i></div>`, iconSize: sel ? [30, 30] : small ? [16, 16] : [22, 22], iconAnchor: sel ? [15, 15] : small ? [8, 8] : [11, 11] })
-      });
-      m.on('click', () => window.AurumUI?.openStop(s, false));
-      m.addTo(pinsLayer);
+      items.push({ type: 'poi', id: s.id, name: s.n, lat: s.lat, lng: s.lng, prio: s.layer || 2, sel, small, cls, s });
     }
     const venueZoom = activeWalk && !venueReveal ? 17 : 16;
     const venues = window.AurumVenues?.ready?.() ? window.AurumVenues.all() : [];
@@ -161,28 +199,45 @@
       if (big) {
         // Break venue: same pin style as the numbered stops, with its kind icon.
         const m = L.marker([v.lat, v.lng], {
-          icon: L.divIcon({ className: '', html: `<div class="pin-num brk${vsel ? ' sel' : ''}"><span>${venueIcon(v)}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-num brk${vsel ? ' sel' : ''}"><span>${venueIcon(v)}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, 35] }),
           zIndexOffset: 650
         });
         m.on('click', () => window.AurumUI?.openVenue(v, false));
         m.addTo(pinsLayer);
         continue;
       }
-      if (zoom < venueZoom) continue; // venue pins from zoom 16 (17 during an active walk)
-      const band = v.band || '';
-      const m = L.marker([v.lat, v.lng], {
-        icon: L.divIcon({ className: '', html: `<div class="pin-venue${vsel ? ' sel' : ''}">${venueIcon(v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
-        zIndexOffset: 0
-      });
-      m.on('click', () => window.AurumUI?.openVenue(v, false));
-      m.addTo(pinsLayer);
+      if (!vsel && zoom < venueZoom) continue; // venue pins from zoom 16 (17 during an active walk)
+      items.push({ type: 'venue', id: v.id, name: v.n, lat: v.lat, lng: v.lng, prio: 4, sel: vsel, v });
+    }
+    // Selected pins stay visible on their own; everything else is clustered.
+    const singles = items.filter((it) => it.sel);
+    const rest = items.filter((it) => !it.sel);
+    const projected = rest.map((it) => ({ it, p: map.project(L.latLng(it.lat, it.lng), zoom) }));
+    projected.sort((a, b) => a.it.prio - b.it.prio);
+    const clusters = [];
+    for (const x of projected) {
+      let hit = null;
+      for (const cl of clusters) {
+        if (Math.hypot(cl.p.x - x.p.x, cl.p.y - x.p.y) <= CLUSTER_R) { hit = cl; break; }
+      }
+      if (hit) hit.items.push(x.it);
+      else clusters.push({ p: x.p, lat: x.it.lat, lng: x.it.lng, items: [x.it] });
+    }
+    for (const cl of clusters) {
+      if (cl.items.length === 1) {
+        const it = cl.items[0];
+        if (it.type === 'poi') addPoiPin(it); else addVenuePin(it);
+      } else addClusterPin(cl);
+    }
+    for (const it of singles) {
+      if (it.type === 'poi') addPoiPin(it); else addVenuePin(it);
     }
     if (trail) {
       trail.stops.forEach((id, i) => {
         const s = byId[id];
         if (s.detour) {
           const m = L.marker([s.lat, s.lng], {
-            icon: L.divIcon({ className: '', html: '<div class="pin-detour"><span>WC</span></div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+            icon: L.divIcon({ className: '', html: pinHit('<div class="pin-detour"><span>WC</span></div>'), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
             zIndexOffset: 700
           });
           m.on('click', () => window.AurumUI?.openDetourCard?.(detour));
@@ -193,7 +248,7 @@
         const cls = skipped.has(i) ? 'pin-num skipped' : done ? 'pin-num done' : 'pin-num';
         const ssel = selected && selected.kind === 'stop' && selected.id === s.id;
         const m = L.marker([s.lat, s.lng], {
-          icon: L.divIcon({ className: '', html: `<div class="${cls}${ssel ? ' sel' : ''}"><span>${i + 1}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 30] }),
+          icon: L.divIcon({ className: '', html: pinHit(`<div class="${cls}${ssel ? ' sel' : ''}"><span>${i + 1}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, 35] }),
           zIndexOffset: 600
         });
         m.on('click', () => window.AurumUI?.openStop(s, false));

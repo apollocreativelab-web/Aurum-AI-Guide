@@ -201,6 +201,9 @@ button{cursor:pointer;border:0;background:none}
 .prog i.skipped{background:var(--line)}
 ol.stops li.skipped .n{background:var(--line);color:var(--mute)}
 ol.stops li.skipped .t{opacity:.6}
+/* 44px transparent hit area around every pin (B5); visual dot size unchanged */
+.pin-hit{width:44px;height:44px;display:grid;place-items:center;background:transparent}
+.pin-cluster{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px #0006;font-weight:700;font-size:13px;line-height:1}
 .pin-dot{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);border:2.5px solid var(--brand);box-shadow:0 1px 6px #0005;position:relative}
 .pin-dot::after{content:'';position:absolute;inset:-11px;border-radius:50%}
 .pin-dot.sm{width:16px;height:16px;border-width:2px}
@@ -373,8 +376,12 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 #toast #toastA{min-height:44px;min-width:44px;padding:0 6px;color:var(--gold);font-weight:700;font-size:.95rem;background:none;border:0}
 
 /* ---- Session 12: shared bottom sheet (Cupertino Pane) ---- */
-#sheet{display:none;background:#fff;color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px #0000002e;outline:none}
+#sheet{display:none;position:relative;background:#fff;color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px #0000002e;outline:none}
 #sheetScroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 18px calc(env(safe-area-inset-bottom) + 18px)}
+/* Close button on place cards (B3): 44px navy circle, white ×, top-right at every height */
+.sheet-x{position:absolute;top:8px;right:10px;width:44px;height:44px;border-radius:50%;background:#172d50;color:#fff;border:2px solid #fff;box-shadow:0 2px 10px #0006;display:grid;place-items:center;z-index:5;padding:0}
+.sheet-x[hidden]{display:none!important}
+.sheet-x svg{width:20px;height:20px}
 .cupertino-pane-wrapper.aurum-sheet{position:fixed!important;inset:0;z-index:900;pointer-events:none}
 .cupertino-pane-wrapper.aurum-sheet .pane{pointer-events:auto;max-width:600px;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px #0000002e;padding-top:15px;--cupertino-pane-move-background:#c9c6bf}
 .cupertino-pane-wrapper.aurum-sheet .move{width:40px;height:5px;border-radius:4px;background:#c9c6bf}
@@ -383,6 +390,7 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 
 /* Place card */
 .pc-peek{display:flex;gap:12px;align-items:center;padding:4px 0 10px}
+#sheet[data-h="peek"] .pc-peek{padding-right:52px}
 .pc-thumb{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--tint);display:grid;place-items:center}
 .pc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pc-thumb svg{width:100%;height:100%}
@@ -441,6 +449,7 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 
 /* Selected pin (bigger, navy-filled while its card is open) */
 .pin-dot.sel{width:30px;height:30px;background:var(--brand);border-color:#fff;box-shadow:0 2px 10px #0007}
+.pin-dot.sel::after{inset:-7px}
 .pin-dot.sel i{background:#fff;width:10px;height:10px}
 .pin-dot.icon.sel{background:var(--brand);border-color:#fff}
 .pin-dot.icon.sel i{background:var(--gold)}
@@ -450,6 +459,11 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 /* Place card: peek shows only the compact row; half/full show the full card */
 #sheet[data-h="peek"] .pc-hero,#sheet[data-h="peek"] .pc-kick,#sheet[data-h="peek"] .pc-name,#sheet[data-h="peek"] .pc-sub,#sheet[data-h="peek"] .pc-actions,#sheet[data-h="peek"] .pc-row,#sheet[data-h="peek"] .pc-info,#sheet[data-h="peek"] .pc-story,#sheet[data-h="peek"] .pc-facts,#sheet[data-h="peek"] .pc-more{display:none}
 #sheet:not([data-h="peek"]) .pc-peek{display:none}
+/* Half height on small phones (B4): keep the action row above the fold (iPhone 393×659) */
+#sheet[data-h="half"] .pc-hero{height:104px;margin-bottom:8px}
+#sheet[data-h="half"] .pc-sub{margin-bottom:6px}
+#sheet[data-h="half"] .pc-actions{margin:6px 0}
+#sheet[data-h="half"] .sl-head{padding-right:52px}
 .cf-card:focus{outline:none}
 
 /* ---- Session 14: detour pin, Nearby sheet, needs chips ---- */

@@ -46,6 +46,12 @@
     const b = $('sheetBody') || $('sheetScroll');
     if (b) b.innerHTML = html || '';
   }
+  function syncCloseButton(kind) {
+    const xb = $('sheetX');
+    if (!xb) return;
+    xb.hidden = kind !== 'place';
+    xb.onclick = () => window.AurumSheet.close('x');
+  }
   async function moveTo(h) {
     if (!pane || !state.open) return;
     const br = h === 'full' ? 'top' : h === 'half' ? 'middle' : 'bottom';
@@ -73,6 +79,7 @@
     const start = opts.height || 'peek';
     if (state.open) {
       state.kind = kind;
+      syncCloseButton(kind);
       if (opts.onClose) state.onClose = opts.onClose;
       if (opts.onHeight) state.onHeight = opts.onHeight;
       if (opts.html != null) setHtml(opts.html);
@@ -86,6 +93,7 @@
     if (opts.html != null) setHtml(opts.html);
     el.hidden = false;
     el.setAttribute('aria-hidden', 'false');
+    syncCloseButton(kind);
     const brs = heights();
     pane = new window.CupertinoPane(el, {
       parentElement: document.body,
@@ -107,15 +115,22 @@
       handleKeyboard: false,
       cssClass: 'aurum-sheet',
       events: {
-        onTransitionEnd: (e) => { if (e && (e.type === 'breakpoint' || e.type === 'present' || e.type === 'end')) syncHeight(); },
+        // Cupertino Pane emits onTransitionEnd before it updates currentBreakpoint,
+        // so read the break again once the transition has settled (B1).
+        onTransitionEnd: (e) => {
+          if (e && (e.type === 'breakpoint' || e.type === 'present' || e.type === 'end')) {
+            syncHeight();
+            setTimeout(syncHeight, 60);
+          }
+        },
         onDragEnd: () => { setTimeout(syncHeight, 40); }
       }
     });
     state.open = true;
     state.token = window.AurumBack?.push(onBack) || null;
-    await pane.present({ animate: false });
     applyHeightClass(start);
     logHeight(start);
+    await pane.present({ animate: false });
     setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) {} }, 60);
     return true;
   }
@@ -132,6 +147,8 @@
     if (state.token) { window.AurumBack?.release(state.token); state.token = null; }
     const el = $('sheet');
     if (el) { el.setAttribute('aria-hidden', 'true'); el.dataset.h = ''; }
+    const xb = $('sheetX');
+    if (xb) xb.hidden = true;
     try { window.AurumTelemetry?.log('sheet', { kind, height: 'closed' }); } catch (e) {}
     const p = pane;
     pane = null;
