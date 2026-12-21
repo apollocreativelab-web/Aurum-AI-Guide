@@ -9,6 +9,7 @@
 - **Fix:** `geminiChatStream` yields `thoughtSignature` with the tool event (also picks up a signature that arrives on a preceding part); `api/chat.js` sends it in the `event: tool` payload and the non-stream `toolCalls`; `js/app.js` `ask()` echoes it on the model `functionCall` part (`{ functionCall, thoughtSignature }`). Verified live: second round now answers "M&S Bath, one minute. Customer toilets, free."
 - **Live checks (v181, typed chat):** "Take me to the nearest coffee shop" → "Three close by: Jane's Espresso Bar, eleven minutes; Swoon, twelve minutes; The Wild Café, thirteen. Which one?"; "Somewhere for lunch" → "Three close by: Oak, 7 min; Noya's Kitchen, 7 min; Thai Balcony, 12 min. Which one?"; "Tell me about the Royal Crescent" → full rich story; "Who are you?" → "I am Hannah, your walking guide for Bath…". Chat bubble on a returning visit shows "Hi! What can I do for you?…".
 - **Note:** "Where is the nearest toilet?" in the browser returned "I couldn't find a public toilet right near here…" because the simulated GPS position had no toilets within range (`find_nearby` returned `noneOpen`); not a bug in the fix.
+- **Gotcha:** Gemini 3.x `generateContent` tool round-trips need the `thoughtSignature` echoed on the `functionCall` part. Any future change to the typed-chat contents must keep it.
 - Bumped to v181. `npm test` 80/80 (new test in `scripts/test-session15.mjs`), `npm run check-text` clean.
 
 ## Session 17 ? no self-introductions, short practical answers (v180)
