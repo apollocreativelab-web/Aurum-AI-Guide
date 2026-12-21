@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '180';
+window.AurumVersion = '181';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -1588,7 +1588,8 @@ window.AurumVersion = '180';
             if (c.id) fc.id = c.id;
             const fr = { name: c.name, response: { result: res } };
             if (c.id) fr.id = c.id;
-            modelParts.push({ functionCall: fc });
+            // Gemini 3.x: echo the thoughtSignature back on the functionCall part.
+            modelParts.push(c.thoughtSignature ? { functionCall: fc, thoughtSignature: c.thoughtSignature } : { functionCall: fc });
             respParts.push({ functionResponse: fr });
           }
           contents.push({ role: 'model', parts: modelParts });

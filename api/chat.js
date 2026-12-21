@@ -112,7 +112,7 @@ export default async function handler(req, res) {
       const calls = [];
       for await (const ev of geminiChatStream({ system, contents: turns, tools, maxTokens: 900 })) {
         if (ev.type === 'text') text += ev.text;
-        else if (ev.type === 'tool') calls.push({ name: ev.call.name, args: ev.call.args || {}, id: ev.call.id || null });
+        else if (ev.type === 'tool') calls.push({ name: ev.call.name, args: ev.call.args || {}, id: ev.call.id || null, thoughtSignature: ev.thoughtSignature || null });
       }
       return sendJson(res, 200, { text, toolCalls: calls });
     }
@@ -130,6 +130,7 @@ export default async function handler(req, res) {
           sse(res, null, { delta: ev.text });
         } else if (ev.type === 'tool') {
           const call = { name: ev.call.name, args: ev.call.args || {}, id: ev.call.id || null };
+          if (ev.thoughtSignature) call.thoughtSignature = ev.thoughtSignature;
           calls.push(call);
           sse(res, 'tool', call);
         }

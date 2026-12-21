@@ -329,6 +329,7 @@ export async function* geminiChatStream({ system, contents, tools, models = ['ge
       const dec = new TextDecoder();
       let buf = '';
       let yielded = false;
+      let pendingSig = null;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -344,8 +345,15 @@ export async function* geminiChatStream({ system, contents, tools, models = ['ge
             const j = JSON.parse(payload);
             const parts = j?.candidates?.[0]?.content?.parts || [];
             for (const p of parts) {
+              if (p.thoughtSignature) pendingSig = p.thoughtSignature;
               if (p.text) { yielded = true; yield { type: 'text', text: p.text }; }
-              else if (p.functionCall) { yielded = true; yield { type: 'tool', call: p.functionCall, part: p }; }
+              else if (p.functionCall) {
+                yielded = true;
+                // Gemini 3.x: the thoughtSignature on the functionCall part must
+                // be echoed back with the functionResponse or the next round fails.
+                yield { type: 'tool', call: p.functionCall, part: p, thoughtSignature: p.thoughtSignature || pendingSig || null };
+                pendingSig = null;
+              }
             }
           } catch (e) { /* partial line; keep buffering */ }
         }

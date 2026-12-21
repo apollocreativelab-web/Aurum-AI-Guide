@@ -135,3 +135,19 @@ test('Step 2: client tool loop runs runTool with via chat and posts functionResp
   assert.ok(app.includes('CHAT_TIMEOUT_MS = 20000'));
   assert.ok(app.includes("Sorry, that took too long. Could you ask again?"));
 });
+
+test('Step 2g: thoughtSignature from the functionCall part is echoed back (Gemini 3.x tool round-trip)', async () => {
+  const { default: handler } = await import('../api/chat.js');
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => sseResponse([{ candidates: [{ content: { parts: [{ functionCall: { name: 'find_nearby', args: { kind: 'toilet' }, id: 'c1' }, thoughtSignature: 'sig-abc' }] } }] }]);
+  try {
+    const res = fakeRes();
+    await handler(fakeReq({ mode: 'chat', message: 'Where is the nearest toilet?', lang: 'en', context: '', history: [] }), res);
+    const raw = res.out.chunks.join('');
+    assert.ok(raw.includes('"thoughtSignature":"sig-abc"'), 'signature sent to the client with the tool event');
+  } finally { globalThis.fetch = origFetch; }
+  const app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+  assert.ok(app.includes('c.thoughtSignature ? { functionCall: fc, thoughtSignature: c.thoughtSignature }'), 'client echoes the signature on the model part');
+  const lib = fs.readFileSync(path.join(root, 'api/_lib.js'), 'utf8');
+  assert.ok(lib.includes('thoughtSignature: p.thoughtSignature || pendingSig || null'), 'stream yields the signature');
+});
