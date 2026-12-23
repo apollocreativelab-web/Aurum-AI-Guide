@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '182';
+window.AurumVersion = '184';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -368,12 +368,16 @@ window.AurumVersion = '182';
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/></svg>'
   };
-  function sheetOpen(kind, html, height, onHeight, forceHeight) {
+  let placeOpenedAt = 0;
+  function sheetOpen(kind, html, height, onHeight, forceHeight, via, cardKind) {
     const S = window.AurumSheet;
     if (!S) return false;
-    return S.open({ kind, html, height: height || 'peek', onHeight, forceHeight: !!forceHeight, onClose: () => {
+    if (kind === 'place' && !S.isOpen) placeOpenedAt = Date.now();
+    return S.open({ kind, html, height: height || (kind === 'place' ? 'half' : 'peek'), onHeight, forceHeight: !!forceHeight, via, cardKind, onClose: (reason) => {
       M.setSelected?.(null);
       if (kind !== 'place') return;
+      const how = reason === 'x' ? 'x' : reason === 'drag' ? 'drag' : reason === 'map_tap' ? 'map_tap' : null;
+      if (how) try { window.AurumTelemetry?.log('place_card', { action: 'close', how, secondsOpen: Math.round((Date.now() - placeOpenedAt) / 1000) }); } catch (e) {}
       // Closing a place card after an arrival resumes the walk (session 06 item 1).
       if (sheetMode === 'stop' && M.pendingBreak && M.trail?.venue) { M.pendingBreak = false; openVenue(M.trail.venue, true); return; }
       if (M.trail && M.walk.leg > 0 && M.walk.leg < M.trail.stops.length && !M.walk.run && !M.demo) M.continueWalk();
@@ -409,6 +413,7 @@ window.AurumVersion = '182';
     };
   }
   function distLine(o) {
+    if (M.distLabel) return M.distLabel(o);
     const d = Math.round(M.dist(M.me, o));
     const mins = Math.max(1, Math.round(walkMin(d * 1.3)));
     return `${mins} min walk · ${km(d)}`;
@@ -429,8 +434,6 @@ window.AurumVersion = '182';
     const i = M.trail ? M.trail.stops.indexOf(s.id) : -1;
     const onWalk = i >= 0;
     const kick = i >= 0 ? `Stop ${i + 1} of ${M.trail.stops.length}${mode === 'walk' ? ' · You are here' : ''}` : 'Landmark nearby';
-    const thumb = s.img ? `<img src="${esc(s.img)}" alt="${esc(s.n)}" loading="lazy">` : art(s.a);
-    const peek = `<div class="pc-peek"><div class="pc-thumb">${thumb}</div><div class="pc-peek-tx"><h2>${esc(s.n)}</h2><div class="pc-dist">${esc(distLine(s))}</div><div class="pc-hook">${esc(hookOf(s))}</div></div></div>`;
     const hero = `<div class="pc-hero">${s.img ? `<img src="${esc(s.img)}" alt="${esc(s.n)}" loading="lazy">` : art(s.a)}${s.imgCredit ? `<div class="img-credit">Photo: ${esc(s.imgCredit)} · Wikimedia Commons</div>` : ''}</div>`;
     const addLabel = onWalk ? 'Remove from walk' : 'Add to walk';
     const addIcon = onWalk ? SHEET_IC.minus : SHEET_IC.plus;
@@ -441,14 +444,12 @@ window.AurumVersion = '182';
     const facts = placeFacts(s);
     const factsHtml = facts.length ? `<ul class="pc-facts">${facts.map((g) => `<li><b>${esc(g.title)}</b>${esc(g.fact)}</li>`).join('')}</ul>` : '';
     const more = `<div class="pc-more"><b>Good to know</b><br>${esc((s.t || []).filter((x) => x !== 'indoor').map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}${s.m ? ` · about ${s.m} min to look around` : ''}${s.steep ? ' · includes a steep climb' : ''}${s.sf === false ? ' · not step-free' : ''}</div>`;
-    return peek + hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(s.n)}</h2><div class="pc-sub">${esc(distLine(s))}</div>${actions}${info}${story}${factsHtml}${more}`;
+    return hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(s.n)}</h2><div class="pc-sub">${esc(distLine(s))}</div>${actions}${info}${story}${factsHtml}${more}`;
   }
   function venueCardHtml(v, mode) {
     const Vv = window.AurumVenues;
     const kindLabel = { cafe: 'Café', lunch: 'Lunch', dinner: 'Dinner' }[(v.kinds && v.kinds[0]) || (v.k === 'coffee' ? 'cafe' : v.k === 'wine' ? 'dinner' : 'lunch')] || 'Place';
     const kick = `${v.partner ? 'Partner · ' : ''}${kindLabel}${v.band ? ' · ' + v.band : ''}${v.area ? ' · ' + v.area : ''}`;
-    const thumb = art('venue');
-    const peek = `<div class="pc-peek"><div class="pc-thumb">${thumb}</div><div class="pc-peek-tx"><h2>${esc(v.n)}</h2><div class="pc-dist">${esc(distLine(v))}</div><div class="pc-hook">${esc(v.d || '')}</div></div></div>`;
     const hero = `<div class="pc-hero">${art('venue')}</div>`;
     const h = Vv?.hoursAt ? Vv.hoursAt(v, M.nowDate ? M.nowDate() : new Date()) : { text: 'hours not known' };
     const hoursLine = h.text === 'hours not known' ? 'Hours not in our guide yet' : `${h.text[0].toUpperCase() + h.text.slice(1)} · check before you go`;
@@ -462,13 +463,13 @@ window.AurumVersion = '182';
     const toiletsTxt = v.toilets === 'customers' ? 'Customer toilets' : v.toilets === 'no' ? 'No customer toilets' : (v.kinds || []).includes('cafe') ? 'Customer toilets (caf\u00E9)' : '';
     const more = `<div class="pc-more"><b>Good to know</b><br>${esc(v.d || '')}${v.cuisine ? `<br>Cuisine: ${esc(v.cuisine)}` : ''}${v.addr ? `<br>${esc(v.addr)}` : ''}${v.stepFree && v.stepFree !== 'unknown' ? `<br>Step-free: ${esc(String(v.stepFree))}` : ''}${v.booking ? `<br>Booking: ${esc(String(v.booking).replace(/_/g, ' '))}` : ''}${dietTxt ? `<br>Diet: ${esc(dietTxt)}` : ''}${dogsTxt ? `<br>${esc(dogsTxt)}` : ''}${toiletsTxt ? `<br>${esc(toiletsTxt)}` : ''}${v.sample ? '<br>Sample venue (demo).' : ''}</div>`;
     const ta = v.ta ? `<div class="pc-more"><a href="${esc(v.ta)}" target="_blank" rel="noopener">Reviews on Tripadvisor ↗</a></div>` : '';
-    return peek + hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(v.n)}</h2><div class="pc-sub">${esc(distLine(v))}</div>${actions}${info}${chips}${more}${ta}`;
+    return hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(v.n)}</h2><div class="pc-sub">${esc(distLine(v))}</div>${actions}${info}${chips}${more}${ta}`;
   }
-  function openStop(s, walking) {
+  function openStop(s, walking, via) {
     sheetMode = 'stop'; sheetItem = s;
     M.setSelected?.({ kind: 'poi', id: s.id });
     const html = placeCardHtml(s, walking ? 'walk' : '');
-    sheetOpen('place', html, 'peek');
+    sheetOpen('place', html, 'half', null, false, via, 'poi');
     if ((store.lang || 'en') !== 'en') {
       storyTranslation(s).then((txt) => {
         if (sheetItem !== s) return;
@@ -478,11 +479,11 @@ window.AurumVersion = '182';
     }
     bindPlaceCard(s);
   }
-  function openVenue(v, walking) {
+  function openVenue(v, walking, via) {
     sheetMode = 'venue'; sheetItem = v;
     M.setSelected?.({ kind: 'venue', id: v.id });
     const html = venueCardHtml(v, walking ? 'walk' : '');
-    sheetOpen('place', html, 'peek');
+    sheetOpen('place', html, 'half', null, false, via, 'venue');
     bindPlaceCard(v);
   }
   // B5: tapping a cluster at high zoom lists the places inside it.
@@ -496,13 +497,13 @@ window.AurumVersion = '182';
       return `<li class="sl-row"><span class="sl-n">${isVenue ? '🍽' : '★'}</span><span class="sl-t">${esc(it.name)}<span class="sl-s">${sub}</span></span><button type="button" class="sl-btn sl-skip" data-act="pick" data-type="${esc(it.type)}" data-id="${esc(it.id)}">Open</button></li>`;
     }).join('');
     const html = `<div class="sl-head"><h2>Places here</h2><div class="sl-meta">${items.length} places close together</div></div><ul class="sl-list">${rows}</ul>`;
-    sheetOpen('place', html, 'half', null, true);
+    sheetOpen('place', html, 'half', null, true, 'list', 'poi');
     const body = $('sheetBody');
     if (body) body.onclick = (e) => {
       const b = e.target.closest('[data-act="pick"]'); if (!b) return;
       const type = b.dataset.type, id = b.dataset.id;
-      if (type === 'venue') { const v = window.AurumVenues?.byId?.(id); if (v) openVenue(v, false); return; }
-      const s = byId[id]; if (s) openStop(s, false);
+      if (type === 'venue') { const v = window.AurumVenues?.byId?.(id); if (v) openVenue(v, false, 'list'); return; }
+      const s = byId[id]; if (s) openStop(s, false, 'list');
     };
   }
   async function toggleStopOnWalk(s) {
@@ -785,7 +786,7 @@ window.AurumVersion = '182';
     return `<div class="nb-grid">${NEARBY_TILES.map((t) => `<button type="button" class="nb-tile${nearbyState.tile === t.id ? ' on' : ''}" data-tile="${t.id}"><span class="nb-ic">${t.ic}</span><span>${esc(t.label)}</span></button>`).join('')}</div>`;
   }
   function nearbyResultRow(r, kind) {
-    const mins = r.walkMin != null ? `${r.walkMin} min` : '';
+    const mins = r.walkMin != null ? (M.distLabel ? M.distLabel(r, { short: true }) : `${r.walkMin} min`) : '';
     const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : (r.hoursText && r.hoursText !== 'hours not known' ? r.hoursText : 'Hours not known');
     const SUBKIND_LABEL = { taxi: 'Taxi rank', bus_station: 'Bus station', station: 'Station', police: 'Police station', hospital: 'Hospital (A&E)', cash: 'Cash machine', pharmacy: 'Pharmacy', water: 'Water refill' };
     const tags = (r.tags || []).filter((t) => !['public', 'customers', 'free', '20p', 'unknown'].includes(t)).map((t) => SUBKIND_LABEL[t] || t).slice(0, 4).join(' · ');
@@ -850,9 +851,9 @@ window.AurumVersion = '182';
         const rows = await A.find(kind, kind === 'toilets' ? toiletNeedsFilters() : {}, M.me, M.nowDate ? M.nowDate() : new Date());
         const r = rows.find((x) => x.id === id);
         if (!r) return;
-        if (kind === 'toilets') { openToiletCard(r); return; }
-        if (kind === 'food' || kind === 'coffee') { const v = window.AurumVenues?.byId?.(r.venueId || r.id); if (v) openVenue(v, false); return; }
-        openToiletCard(r);
+        if (kind === 'toilets') { openToiletCard(r, 'list'); return; }
+        if (kind === 'food' || kind === 'coffee') { const v = window.AurumVenues?.byId?.(r.venueId || r.id); if (v) openVenue(v, false, 'list'); return; }
+        openToiletCard(r, 'list');
       }
     };
   }
@@ -930,21 +931,22 @@ window.AurumVersion = '182';
       tellHannahWalk('skipped', 'the detour stop');
     }
   }
-  function openToiletCard(r) {
+  function openToiletCard(r, via) {
     if (!r) return;
     const status = r.status === 'to_check' ? 'Not checked yet' : '';
     const hours = r.openNow === true && r.closesAt ? `Open till ${r.closesAt}` : r.openNow === false ? 'Closed' : 'Hours not known';
-    const html = `<div class="pc-peek"><div class="pc-thumb">${art('venue')}</div><div class="pc-peek-tx"><h2>${esc(r.name)}</h2><div class="pc-dist">${r.walkMin} min walk · ${esc(hours)}</div><div class="pc-hook">${esc(r.note || '')}</div></div></div><div class="pc-actions"><button type="button" class="btn pri" data-act="toilet-go">Go now</button></div>${status ? `<div class="pc-more">${esc(status)}</div>` : ''}`;
+    const dist = M.distLabel ? M.distLabel(r) : `${r.walkMin} min walk`;
+    const html = `<div class="pc-hero">${art('venue')}</div><div class="pc-kick">Nearby</div><h2 class="pc-name">${esc(r.name)}</h2><div class="pc-sub">${esc(dist)} · ${esc(hours)}</div><div class="pc-actions"><button type="button" class="btn pri" data-act="toilet-go">Go now</button></div>${r.note ? `<div class="pc-more">${esc(r.note)}</div>` : ''}${status ? `<div class="pc-more">${esc(status)}</div>` : ''}`;
     sheetMode = 'toilet'; sheetItem = r;
-    sheetOpen('place', html, 'peek');
+    sheetOpen('place', html, 'half', null, false, via, 'amenity');
     const body = $('sheetBody');
     if (body) body.onclick = async (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'toilet-go') { window.AurumSheet?.close('go'); const res = await M.startDetour('toilet', r); if (res.ok) banner(`Heading to ${r.name}`, `About ${r.walkMin} min walk`); } };
   }
-  function openDetourCard(det) {
+  function openDetourCard(det, via) {
     if (!det) return;
-    const html = `<div class="pc-peek"><div class="pc-thumb">${art('venue')}</div><div class="pc-peek-tx"><h2>${esc(det.name)}</h2><div class="pc-dist">${det.kind === 'toilet' ? 'Toilet stop' : 'Stop'} · ${det.dwellMin || 0} min</div><div class="pc-hook">Temporary stop on your walk</div></div></div><div class="pc-actions"><button type="button" class="btn pri" data-act="det-skip">Skip this stop</button></div>`;
+    const html = `<div class="pc-hero">${art('venue')}</div><div class="pc-kick">${det.kind === 'toilet' ? 'Toilet stop' : 'Stop'}</div><h2 class="pc-name">${esc(det.name)}</h2><div class="pc-sub">${det.dwellMin || 0} min · Temporary stop on your walk</div><div class="pc-actions"><button type="button" class="btn pri" data-act="det-skip">Skip this stop</button></div>`;
     sheetMode = 'detour'; sheetItem = det;
-    sheetOpen('place', html, 'peek');
+    sheetOpen('place', html, 'half', null, false, via, 'amenity');
     const body = $('sheetBody');
     if (body) body.onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'det-skip') { window.AurumSheet?.close('skip'); skipDetourFromUi(); } };
   }
@@ -996,7 +998,7 @@ window.AurumVersion = '182';
       ? `stop ${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
       : started
         ? `${stopLine}${arriveAt ? ` · arrive ${arriveAt}` : ''}${paused ? ' · Paused' : ''}`
-        : `${stopLine}<br>About ${eta} min walk`;
+        : `${stopLine}<br>${M.distLabel ? M.distLabel(nx, { walkMin: eta }) : `About ${eta} min walk`}`;
     const playBtn = detPaused
       ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Continue walk'
       : !started
@@ -1454,7 +1456,8 @@ window.AurumVersion = '182';
       if (byId.bathspa) {
         const d = Math.round(M.dist(M.me, byId.bathspa));
         const mins = Math.max(1, Math.round(walkMin(d * 1.3)));
-        return `Bath Spa station is about ${km(d)} away — roughly ${mins} min walk. Tap "Take me there" or ask me to guide you when you have signal, and I'll put the route on the map.`;
+        const line = M.distLabel ? M.distLabel(byId.bathspa) : `about ${km(d)} away — roughly ${mins} min walk`;
+        return `Bath Spa station is ${line}. Tap "Take me there" or ask me to guide you when you have signal, and I'll put the route on the map.`;
       }
     }
     return null;

@@ -145,11 +145,12 @@ test('sheet: three heights (peek 150, half 50%, full screen-90) and back steps d
   const ctx = vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, 'js/dialogs.js'), 'utf8'), ctx, { filename: 'js/dialogs.js' });
   vm.runInContext(fs.readFileSync(path.join(root, 'js/sheet.js'), 'utf8'), ctx, { filename: 'js/sheet.js' });
-  await sandbox.AurumSheet.open({ kind: 'place', html: '<p>x</p>', height: 'peek' });
-  assert.equal(lastPane.settings.breaks.bottom.height, 150);
+  // Session 17: place cards have no peek — they open at half and close from half.
+  await sandbox.AurumSheet.open({ kind: 'place', html: '<p>x</p>', height: 'half' });
+  assert.equal(lastPane.settings.breaks.bottom.height, 0);
   assert.equal(lastPane.settings.breaks.middle.height, 400);
   assert.equal(lastPane.settings.breaks.top.height, 710);
-  assert.equal(sandbox.AurumSheet.height, 'peek');
+  assert.equal(sandbox.AurumSheet.height, 'half');
   await sandbox.AurumSheet.moveTo('full');
   assert.equal(sandbox.AurumSheet.height, 'full');
   sandbox.AurumSheet.stepDown();
@@ -157,11 +158,15 @@ test('sheet: three heights (peek 150, half 50%, full screen-90) and back steps d
   assert.equal(sandbox.AurumSheet.height, 'half');
   sandbox.AurumSheet.stepDown();
   await new Promise((r) => setImmediate(r));
+  assert.equal(sandbox.AurumSheet.isOpen, false);
+  assert.deepEqual(events.filter((e) => e.type === 'sheet').map((e) => e.height), ['half', 'full', 'half', 'closed']);
+  // Other sheets keep peek.
+  await sandbox.AurumSheet.open({ kind: 'stops', html: '<p>x</p>', height: 'peek' });
+  assert.equal(lastPane.settings.breaks.bottom.height, 150);
   assert.equal(sandbox.AurumSheet.height, 'peek');
   sandbox.AurumSheet.stepDown();
   await new Promise((r) => setImmediate(r));
   assert.equal(sandbox.AurumSheet.isOpen, false);
-  assert.deepEqual(events.filter((e) => e.type === 'sheet').map((e) => e.height), ['peek', 'full', 'half', 'peek', 'closed']);
 });
 
 test('live tools: remove_stop and skip_stop are in the shared tool list', () => {

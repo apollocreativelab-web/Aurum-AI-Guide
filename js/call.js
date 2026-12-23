@@ -545,7 +545,8 @@
     const L = M.trail.legs?.[M.walk.leg];
     const left = L ? Math.max(0, Math.round(L.len - (M.walk.d || 0))) : Math.round(M.dist(M.me, s));
     const mins = Math.max(1, Math.round(M.walkMin(left) * (s.steep ? 1.25 : 1)));
-    window.AurumUI?.banner?.(`When you're ready, head towards ${s.n}`, `About ${mins} min walk`);
+    const sub = M.distLabel ? M.distLabel(s, { walkMin: mins }) : `About ${mins} min walk`;
+    window.AurumUI?.banner?.(`When you're ready, head towards ${s.n}`, sub);
   }
   async function storyFor(s) {
     if (window.AurumUI?.storyTranslation) return window.AurumUI.storyTranslation(s);

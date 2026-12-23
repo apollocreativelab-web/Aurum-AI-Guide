@@ -490,7 +490,10 @@
     const bits = [];
     if (x.n || x.name) bits.push(x.n || x.name);
     if (x.distM != null) bits.push(`${x.distM} m ${x.dir}`);
-    if (x.walkMin != null) bits.push(`about ${x.walkMin} min walk`);
+    if (x.walkMin != null && x.distM != null && x.distM > 5000) {
+      const M = window.AurumMap;
+      bits.push(M?.distLabel ? M.distLabel(x) : `${Math.round(x.distM / 1000)} km away`);
+    } else if (x.walkMin != null) bits.push(`about ${x.walkMin} min walk`);
     if (x.wheelchair === 'yes' || x.accessible === true) bits.push('wheelchair accessible');
     else if (x.wheelchair === 'no' || x.accessible === false) bits.push('not wheelchair accessible');
     else if (x.wheelchair === 'limited') bits.push('limited wheelchair access');

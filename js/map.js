@@ -122,6 +122,16 @@
     return null;
   }
   const BATH_ABBEY = { lat: 51.38148, lng: -2.35873 };
+  // Session 17 Part B: no walk time beyond 5 km; no distance at all beyond 15 km from Bath.
+  const FAR_WALK_M = 5000, FAR_BATH_M = 15000;
+  function distLabel(o, opts = {}) {
+    const d = Math.round(dist(me, o));
+    if (d > FAR_BATH_M) return o.area ? String(o.area) : 'In Bath city centre';
+    if (d > FAR_WALK_M) return `${Math.round(d / 1000)} km away`;
+    if (opts.walkMin != null) return `About ${opts.walkMin} min walk`;
+    const mins = Math.max(1, Math.round(walkMin(d * 1.3)));
+    return opts.short ? `${mins} min` : `${mins} min walk · ${km(d)}`;
+  }
   let gpsPerm = 'prompt'; // granted | denied | prompt | unavailable
   let skipped = new Set(); // stop indices passed without stopping (item 7)
   let selected = null; // { kind: 'poi'|'venue'|'stop', id } — pin shown bigger/navy while its card is open (session 12)
@@ -145,7 +155,7 @@
       icon: L.divIcon({ className: '', html: pinHit(`<div class="${cls}"><i></i></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
       zIndexOffset: it.sel ? 800 : 0
     });
-    m.on('click', () => window.AurumUI?.openStop(it.s, false));
+    m.on('click', () => window.AurumUI?.openStop(it.s, false, 'pin'));
     m.addTo(pinsLayer);
   }
   function addVenuePin(it) {
@@ -154,7 +164,7 @@
       icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-venue${it.sel ? ' sel' : ''}">${venueIcon(it.v)}${band ? `<span class="pin-band">${band}</span>` : ''}</div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
       zIndexOffset: it.sel ? 800 : 0
     });
-    m.on('click', () => window.AurumUI?.openVenue(it.v, false));
+    m.on('click', () => window.AurumUI?.openVenue(it.v, false, 'pin'));
     m.addTo(pinsLayer);
   }
   function addClusterPin(cl) {
@@ -169,8 +179,8 @@
       const list = cl.items.map((it) => ({ type: it.type, id: it.id, name: it.name }));
       if (window.AurumUI?.openCluster) { window.AurumUI.openCluster(list); return; }
       const it = cl.items[0];
-      if (it.type === 'poi') window.AurumUI?.openStop(it.s, false);
-      else window.AurumUI?.openVenue(it.v, false);
+      if (it.type === 'poi') window.AurumUI?.openStop(it.s, false, 'pin');
+      else window.AurumUI?.openVenue(it.v, false, 'pin');
     });
     m.addTo(pinsLayer);
   }
@@ -202,7 +212,7 @@
           icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-num brk${vsel ? ' sel' : ''}"><span>${venueIcon(v)}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, 35] }),
           zIndexOffset: 650
         });
-        m.on('click', () => window.AurumUI?.openVenue(v, false));
+        m.on('click', () => window.AurumUI?.openVenue(v, false, 'pin'));
         m.addTo(pinsLayer);
         continue;
       }
@@ -240,7 +250,7 @@
             icon: L.divIcon({ className: '', html: pinHit('<div class="pin-detour"><span>WC</span></div>'), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
             zIndexOffset: 700
           });
-          m.on('click', () => window.AurumUI?.openDetourCard?.(detour));
+          m.on('click', () => window.AurumUI?.openDetourCard?.(detour, 'pin'));
           m.addTo(pinsLayer);
           return;
         }
@@ -251,7 +261,7 @@
           icon: L.divIcon({ className: '', html: pinHit(`<div class="${cls}${ssel ? ' sel' : ''}"><span>${i + 1}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, 35] }),
           zIndexOffset: 600
         });
-        m.on('click', () => window.AurumUI?.openStop(s, false));
+        m.on('click', () => window.AurumUI?.openStop(s, false, 'pin'));
         m.addTo(pinsLayer);
       });
     }
@@ -1460,7 +1470,7 @@
 
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime,
+    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
     get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },

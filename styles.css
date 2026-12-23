@@ -389,15 +389,6 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 @media(min-width:900px){.cupertino-pane-wrapper.aurum-sheet .pane{max-width:600px}}
 
 /* Place card */
-.pc-peek{display:flex;gap:12px;align-items:center;padding:4px 0 10px}
-#sheet[data-h="peek"] .pc-peek{padding-right:52px}
-.pc-thumb{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--tint);display:grid;place-items:center}
-.pc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.pc-thumb svg{width:100%;height:100%}
-.pc-peek-tx{min-width:0;flex:1}
-.pc-peek-tx h2{font-size:1.2rem;line-height:1.15;margin:0;color:var(--brand)}
-.pc-peek-tx .pc-dist{font-size:.82rem;color:var(--mute);margin-top:2px}
-.pc-peek-tx .pc-hook{font-size:.9rem;color:var(--ink);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pc-hero{height:150px;border-radius:16px;overflow:hidden;background:var(--tint);position:relative;margin-bottom:12px}
 .pc-hero img{width:100%;height:100%;object-fit:cover;display:block}
 .pc-hero svg{width:100%;height:100%}
@@ -456,9 +447,6 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 .pin-venue.sel{transform:scale(1.25);background:var(--brand);box-shadow:0 2px 12px #0007}
 .pin-num.sel{transform:rotate(-45deg) scale(1.2);box-shadow:0 2px 12px #0007}
 
-/* Place card: peek shows only the compact row; half/full show the full card */
-#sheet[data-h="peek"] .pc-hero,#sheet[data-h="peek"] .pc-kick,#sheet[data-h="peek"] .pc-name,#sheet[data-h="peek"] .pc-sub,#sheet[data-h="peek"] .pc-actions,#sheet[data-h="peek"] .pc-row,#sheet[data-h="peek"] .pc-info,#sheet[data-h="peek"] .pc-story,#sheet[data-h="peek"] .pc-facts,#sheet[data-h="peek"] .pc-more{display:none}
-#sheet:not([data-h="peek"]) .pc-peek{display:none}
 /* Half height on small phones (B4): keep the action row above the fold (iPhone 393×659) */
 #sheet[data-h="half"] .pc-hero{height:104px;margin-bottom:8px}
 #sheet[data-h="half"] .pc-sub{margin-bottom:6px}
