@@ -1,24 +1,24 @@
-﻿## Session 17 ? place card opens straight to the large view (v184)
+﻿## Session 17 — place card opens straight to the large view (v184)
 
 Brief: `17 Session - place card opens straight to the large view.txt`. Bumped to v184. `node --check` clean; `npm run check-text` clean; `npm test` 80/80.
 
-### Part A ? place cards open at half, no peek
+### Part A — place cards open at half, no peek
 - `js/sheet.js`: `heights(noPeek)` sets the bottom break to 0 for `kind === 'place'` (peek stays 150 for other sheets); `bottomClose: noPeek` so dragging down from the middle closes the card; `clickBottomOpen: !noPeek`; `onDidDismiss` closes the sheet with reason `drag`; `onBack`/`onMapTap` close place cards from half (`back`/`map_tap`); `open()` defaults place cards to `half`.
 - `js/app.js`: `openStop`/`openVenue`/`openToiletCard`/`openDetourCard` open at `half`; removed `.pc-peek` markup from `placeCardHtml`/`venueCardHtml` and the toilet/detour cards (one card layout); `styles.css` removed `.pc-peek*` and the `#sheet[data-h="peek"]` hiding rules.
 - Tapping another pin while a card is open swaps content in place at the same height (`AurumSheet.open` already updates in place).
 - `via` passed from pins (`pin`), `open_place` (`voice`/`chat`), lists (`list`).
 
-### Part B ? distance when far from Bath
-- `js/map.js` `distLabel(o, opts)`: >15 km from Bath Abbey ? `o.area` or `In Bath city centre`; >5 km ? `N km away`; under 5 km ? `N min walk · X m` (or `N min` with `{short:true}`). Exported on `AurumMap` with `FAR_WALK_M`/`FAR_BATH_M`.
+### Part B — distance when far from Bath
+- `js/map.js` `distLabel(o, opts)`: >15 km from Bath Abbey — `o.area` or `In Bath city centre`; >5 km — `N km away`; under 5 km — `N min walk · X m` (or `N min` with `{short:true}`). Exported on `AurumMap` with `FAR_WALK_M`/`FAR_BATH_M`.
 - Used in place cards (`distLine`), Nearby rows, toilet/detour cards, walk card before start, `call.js` after-stop banner, `live.js` briefs/results (`guide_to_place`, `find_food`, `find_nearby`, `go_to_nearby`, refresh summary, `next_stop_info`), `amenities.js` `describe`, offline station line.
 
-### Part C ? logging
+### Part C — logging
 - `place_card` open `{action:'open', via, kind, height}` logged in `js/sheet.js` (`logPlaceOpen`); close `{action:'close', how:'x'|'drag'|'map_tap', secondsOpen}` logged in `js/app.js` `sheetOpen` onClose.
 
 ### Not done / for Mac
 - `DESIGN FOR TROUBLESHOOTING` is not in AGENTS.md; followed the existing telemetry pattern.
 - Assumption: toilet/detour cards are place cards (`kind:'place'`) so they also open at half and close on drag down.
-## Session 18 ? place card fixes (v182)
+## Session 18 — place card fixes (v182)
 
 Tester report: `docs/test-reports/2026-12-21-poi-place-card.md` (4 UI change requests; B2 withdrawn by Mac). Bumped to v182. `node --check` clean; `npm run check-text` clean; `npm test` 80/80.
 
@@ -32,7 +32,7 @@ Tester report: `docs/test-reports/2026-12-21-poi-place-card.md` (4 UI change req
 - **B2 withdrawn** â€” did not touch `#hannahPill` z-index or `#sheetScroll` padding.
 - Assumptions: Ã— shows only on place cards (not stop list/nearby); cluster click zooms in below zoom 18 and lists places at zoom 18+; hero is 104 px at half height; cluster radius 46 px.
 
-## Session 17 follow-up ? typed chat tool round-trip fix (v181)
+## Session 17 follow-up — typed chat tool round-trip fix (v181)
 
 - **Bug found live (v180):** typed chat fell back to "Offline answer" for every tool request ("Take me to the nearest coffee shop", "Where is the nearest toilet?"). First round returned the tool call; the second round (functionResponse back to Gemini) returned `{"error":"failed"}` (502). Text-only follow-ups worked.
 - **Cause:** Gemini 3.x attaches a `thoughtSignature` to the `functionCall` part and requires it echoed back on the model part of the next request; `api/_lib.js` `geminiChatStream` dropped it.
@@ -42,34 +42,34 @@ Tester report: `docs/test-reports/2026-12-21-poi-place-card.md` (4 UI change req
 - **Gotcha:** Gemini 3.x `generateContent` tool round-trips need the `thoughtSignature` echoed on the `functionCall` part. Any future change to the typed-chat contents must keep it.
 - Bumped to v181. `npm test` 80/80 (new test in `scripts/test-session15.mjs`), `npm run check-text` clean.
 
-## Session 17 ? no self-introductions, short practical answers (v180)
+## Session 17 — no self-introductions, short practical answers (v180)
 
 Brief: `Hannah - no introductions and short practical answers 19 Dec.txt`. Bumped to v180. `node --check` clean; `npm run check-text` clean; `npm test` 79/79 (7 new tests in `scripts/test-live.mjs`).
 
-### Part A ? no self-introduction
+### Part A — no self-introduction
 - **`js/call.js`:** `INTRO_KEY = 'hannah.introduced'`; `introduced()`/`markIntroduced()`; `migrateIntroduced()` marks existing users (chat history >1 message or `aurum.onboarded`) on load, before app.js sets onboarded. `GREETS` per language now has `intro` (first call only), `again` (no walk) and `walk` (with `{stop}`), rotated at random. `pickGreet()`/`openerPrompt()`/`intakePrompt()`; `INTAKE_AGAIN` name-free opener for later visits. `startCall`, `startIntake`, `answerCall` (no-stop) use `openerPrompt()`/`intakePrompt()`; stop-story calls (`talkAbout`, `answerCall` with a stop, `preconnectRing`, `arrivalInCall`) start straight with the place. `introPending` is marked introduced when the greeting actually plays (`onLiveState('speak')` or `aurum-live-connected`). `openingSent` + `sendOpener()`: the opener is sent once per call; a reconnect mid-call sends `RECONNECT_TEXT` ("Carry on the conversation where it left off. Don't greet or introduce yourself.") instead. `liveSay` reconnect uses `RECONNECT_EXTRA`. `closeTalk` resets `openingSent`/`introPending`.
 - **`data/hannah-rules.json` rule 1:** "Don't say your name or introduce yourself unless the visitor asks who you are, or the opening instruction tells you to (first call only). Don't start answers with a greeting."
 - **`js/app.js`:** `GREETING_FULL` (first time) / `GREETING_AGAIN` (name-free opener); `greetingMsg()` picks by `hannah.introduced`; `openChat()` marks introduced once the full bubble has been seen; `clearMemory()` resets to `greetingMsg()`.
 - **Mac's feedback (19 Dec):** the brief's example "Hi. Next stop's Pulteney Bridge. What do you need?" sounded canned. `GREETS.walk` rewritten to natural guide lines ("Hi! {stop} is your next stop â€” what can I do for you?", "Hello again. You're heading for {stop} â€” anything you need?", "Hi. Next up is {stop}. What can I help with?") in all 10 languages; `openerPrompt()` tells the model to sound like a guide walking with them.
 
-### Part B ? two ways of talking
+### Part B — two ways of talking
 - **`data/hannah-rules.json` new rule 3 "HOW TO TALK":** practical requests (toilet, cafÃ©, coffee, restaurant, pub, food, shop, cash machine, pharmacy, station, taxi, "take me toâ€¦", "where's the nearestâ€¦", "I needâ€¦") â€” call the tool first, no filler, then 1â€“2 short sentences â‰¤25 words (name, walking minutes, one note), no adjectives/history/"Anything else?"; choosing food: at most 3 options, a few words each, then ask which one; opening-hours caveat only when closing within 30 minutes, "last time I checked"; when a tool result has `style:"brief"`, answer in that style. Attractions/stories stay rich; directions unchanged. FOOD RULES "it's worth checking before you go" line removed.
 - **`js/live.js` `runTool`:** `guide_to_place`, `find_food` (both paths), `find_nearby` (all paths), `open_in_maps`, `go_to_nearby` return `style:'brief'` + a ready `brief` line (e.g. `"Bath Abbey, 4 min walk"`, `"Three close by: A, 2 min; B, 3 min; C, 4 min. Which one?"`); `open_place` returns `style:'story'`.
 
-### Part C ? logging
+### Part C — logging
 - **`js/live.js`:** `turnStyle`/`turnTool` track the last tool that set the style; at `turnComplete` logs `reply_len {callId, style, tool, words}` from the output transcript, with `long_brief: true` when a brief reply is over 30 words. Reset on each new turn. `js/telemetry.js` `exportLastCall()` keeps `reply_len`.
 - **`scripts/fixtures/si-baseline.txt`** regenerated; hash in `test-live.mjs` now `541aec6c`.
 
 ### Not done / for Mac
 - Nothing refused. Assumption: the chat bubble's full intro counts as "seen" when the chat is opened (not when the app loads), so a visitor who never opens chat still hears the intro on their first call.
 
-## Session 16 ? welcome screen and first walk (v179)
+## Session 16 — welcome screen and first walk (v179)
 
 Brief: `docs/test-reports/2026-12-20-welcome-and-first-walk.md` (Tester report, 5 UI change requests + bugs B1, B2, B3, B5). Bumped to v179. `node --check` clean; `npm run check-text` clean; `npm test` 72/72 (new `scripts/test-session16.mjs`, 8 tests).
 
 ### UI change requests
 1. **Welcome chips tappable** â€” `index.html` chips are now `<button type="button" class="start-chip" id="chipWalk|chipAsk|chipFood">`; `js/app.js` handlers: Plan a walk â†’ `hideWelcome(); openModal('menu')`; Ask me anything â†’ `hideWelcome(); openChat()`; Find food & coffee â†’ `hideWelcome(); openNearby('food')`. `styles.css` `.start-chip` min-height 44 px + `:active` press state.
-2. **Start green, End quiet** â€” `status()` `playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn'` (Start/Resume/Continue walk filled `#22a55a` white text; Pause stays outline); End walk `turn-btn end` (red `#e5484d` outline). CSS `#status .turn-btn.go` / `.end`.
+2. **Start green, End quiet** â€” `status()` `playCls = (!started || paused || detPaused) — 'turn-btn go' : 'turn-btn'` (Start/Resume/Continue walk filled `#22a55a` white text; Pause stays outline); End walk `turn-btn end` (red `#e5484d` outline). CSS `#status .turn-btn.go` / `.end`.
 3. **Walk card wording** â€” dropped "Not started"; `hm12()` formats 12-hour times (`9:08 pm`) via `M.londonDate`; before start the sub is two lines: `Roman Baths Â· stop 1 of 5` / `About 9 min walk`; running: `stop N of M Â· arrive 9:08 pm` (+ ` Â· Paused`). Main turn line kept.
 4. **EN opens a language sheet** â€” new `#langSheet` modal (z-index 1300, solid white box) with `#langList` (role listbox) of the 10 `LANGS`, 48 px rows, current one bold navy with gold `âœ“`; `renderLangSheet()`; choosing sets `store.lang`, `save()`, `applyPrefs()`, closes. Full Settings sheet still has the `#lang` select.
 5. **Nearby findable** â€” `#menuNearby` button (navy outline, pin icon, 44 px) in the Walks sheet header row; bottom `#openNearby` kept; its text fixed to `Nearby â€” toilets, food, cash, pharmacy, help` (B4).
@@ -83,17 +83,17 @@ Brief: `docs/test-reports/2026-12-20-welcome-and-first-walk.md` (Tester report, 
 ### Not done / for Mac
 - Nothing in the report was refused. Assumptions: Resume/Continue walk also use the green fill (primary action); the walk card keeps the turn instruction as its main line above the two short lines; `#menuNearby` uses a pin icon.
 
-## Session 15 ? same Hannah in typed chat and voice (v178)
+## Session 15 — same Hannah in typed chat and voice (v178)
 
 Brief: `15 Session - same Hannah in typed chat and voice.txt`. Bumped to v178. `node --check` clean; `npm run check-text` clean; `npm test` 64/64 (live 16, nav 7, pocket 8, session12 8, session14 18, session15 7).
 
-### Step 1 ? one tool list, one set of rules
+### Step 1 — one tool list, one set of rules
 - **`data/hannah-tools.json`** (new): the 19 function declarations, extracted from the two identical copies (diffed first: identical). `api/live-token.js` loads it via `loadTools()` in `api/_lib.js`; `js/live.js` fetches it (`loadTools()`, cached) and sends it at session setup. Old copies deleted. `toolsHash`/`toolsCount` logged at connect (`connectSetup` + call summary) and returned by `/api/live-token`.
 - **`data/hannah-rules.json`** (new): the 18 fixed rule lines (persona + FACTS, FOOD, WALK, LANGUAGE, STRANGERS, PLACES NOT IN YOUR GUIDE, READY-MADE WALKS, ONE QUESTION OR THE WALK, WALK CONTROL, EDITING THE WALK, DIRECTIONS, PRACTICAL HELP, ENDING A CALL, REVIEWS AND RATINGS). `{{lang}}` placeholder for the guide language. `js/call.js` `liveSystemInstruction()` builds the voice prompt from it; dynamic parts (context, history, 25 nearest stories, ALL PLACES, extra) stay in `call.js`. Verified byte-identical to the pre-refactor baseline (`siHash 25b55261`, fixture `scripts/fixtures/si-baseline.txt`).
 - **`runTool(name, args, {via})`** in `js/live.js` (was `executeTool`): `via` is `'voice'` or `'chat'`, added to every tool log event (`tool`, `nearby`, `walk_edit`, `walk_built` source). `handleToolCall()` loops and sends responses as before. `AurumLive.executeTool` kept as an alias for tests.
 - Both JSON files precached in `sw.js`.
 
-### Step 2 ? typed chat uses the same rules and tools
+### Step 2 — typed chat uses the same rules and tools
 - **`api/chat.js` (mode `chat`):** prompt = shared rules + TYPED CHAT line + server-side context/time of day + nearest-25 stories + ALL PLACES from `catalog()`/`allPlaceNames()`; ignores any client system prompt. Calls Gemini (`gemini-3.8-flash` first, Lite fallback) with the shared tools via `geminiChatStream()` in `api/_lib.js`. Streams text deltas and `event: tool` calls; accepts `contents` back (stateless). Old JSON walk path removed (`extractWalk`, `stripWalkBlock`, ask-once-more). `mode: 'build'` unchanged.
 - **`js/app.js` `ask()`:** tool loop (max 5 rounds, 20 s total, 8 s idle; on limit "Sorry, that took too long. Could you ask again?"), runs `AurumLive.runTool(name, args, {via:'chat'})`, posts `functionCall`/`functionResponse` parts back. During a call, typed messages go into the Live session (`sendClientContent`), shown in chat once (echo dedupe `consumeTypedEcho`). Offline fallbacks (`offlinePractical`, `local`, `offline`) untouched.
 - **`?debug=1` overlay:** lists the last 10 tool calls (time, via, name, short args, ok/error) from `window.AurumToolTrace`.
@@ -101,116 +101,116 @@ Brief: `15 Session - same Hannah in typed chat and voice.txt`. Bumped to v178. `
 - **Tests:** `scripts/test-session15.mjs` (7 tests) added to `npm test`; mirror tests in session12/session14 now check the shared list.
 
 ### Mac's test (pending)
-1. Typed chat (no call): "take me to the Roman Baths", "I need the loo", "somewhere vegan for lunch" ? each should DO it in the app.
-2. Start a voice call and type "what walks do you have?" ? she answers in the call.
+1. Typed chat (no call): "take me to the Roman Baths", "I need the loo", "somewhere vegan for lunch" — each should DO it in the app.
+2. Start a voice call and type "what walks do you have?" — she answers in the call.
 3. One normal voice call: connects, greets, "take me to the Roman Baths", "I need the loo", "what walks do you have?".
-4. Settings ? Download all, send it.
+4. Settings — Download all, send it.
 
-## Session 14 polish 3 ? taxi rank names as the row title (v177)
+## Session 14 polish 3 — taxi rank names as the row title (v177)
 
 - **`js/amenities.js` `placeRows`:** for `getting_back` taxi rows the row name is the rank's own name (e.g. "Abbey Taxi's") instead of "the way back"; the sublabel still says "Taxi rank".
 - Bumped to v177. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
 
-## Session 14 polish 2 ? taxi names in the Nearby sheet (v176)
+## Session 14 polish 2 — taxi names in the Nearby sheet (v176)
 
 - **`js/amenities.js` `placeRows`:** rows carry `sublabel`; `getting_back` rows show the taxi rank's own name (e.g. "Abbey Taxi's") or "Bus station" / "Station" instead of the generic "the way back".
 - **`js/app.js` `nearbyResultRow`:** renders `sublabel` under the hours line.
 - Bumped to v176. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
 
-## Session 14 polish ? Nearby sheet mojibake + place labels (v175)
+## Session 14 polish — Nearby sheet mojibake + place labels (v175)
 
 Found while testing v174 in a headless browser on prod:
 - **`js/app.js` Nearby sheet:** the tile icons and the price-band chip were mojibake `?` (Coffee, Cash machine, Pharmacy, Out of the rain, band chip, the "?" on need chips, and `f.band = '?'`). Replaced with `\u2615`, `\u00A3`, `+`, `\u2602`, `\u00D7`, `\u00A3`.
-- **`js/app.js` venue card:** "Customer toilets (caf?)" ? "Customer toilets (caf?)".
+- **`js/app.js` venue card:** "Customer toilets (caf?)" — "Customer toilets (caf?)".
 - **`js/amenities.js` `placeRows`:** rows now carry `subkind` (taxi / bus_station / station / police / hospital / cash / pharmacy / water); the Nearby sheet shows friendly labels ("Taxi rank", "Bus station", "Police station", "Hospital (A&E)") instead of raw tags.
 - Bumped to v175. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
 
-## Session 14 hotfix ? detour crash + Hannah's picture in a call (v174)
+## Session 14 hotfix — detour crash + Hannah's picture in a call (v174)
 
-Found in Mac's prod test (20 Dec, 17:31): "I want you to take me to Roman Baths" ? `guide_to_place` returned `ok:false, error:"detPaused is not defined"`.
+Found in Mac's prod test (20 Dec, 17:31): "I want you to take me to Roman Baths" — `guide_to_place` returned `ok:false, error:"detPaused is not defined"`.
 
-- **`js/app.js` `status()`:** `detPaused` was used in the walk card (Continue walk / Skip toilet stop) but never defined ? `const detPaused = !!M.detourPaused;` added next to `const det = M.detour`. This threw on every walk status render, so `guide_to_place` failed and the walk card could not draw.
+- **`js/app.js` `status()`:** `detPaused` was used in the walk card (Continue walk / Skip toilet stop) but never defined — `const detPaused = !!M.detourPaused;` added next to `const det = M.detour`. This threw on every walk status render, so `guide_to_place` failed and the walk card could not draw.
 - **`styles.css`:** removed `#hannahPill[data-mode=call] .cavatar{display:none!important}` (added in v166) so Hannah's picture stays in the pill during a call. Tapping it during a call no longer opens chat (`pillAvatar` handler checks `AurumCall.isActive()`).
 - Bumped to v174. `node --check` clean; `npm run check-text` clean; `npm test` 54/54.
 
-## Session 14 follow-up ? missing landmarks, ready-made walks, logging (v173)
+## Session 14 follow-up — missing landmarks, ready-made walks, logging (v173)
 
 Brief: `Hannah missing landmarks - updated 20 Dec.txt` + late-night toilet follow-up. Bumped to v173. `node --check` clean; `npm run check-text` clean; `npm test` 54/54 (live 13, nav 7, pocket 8, session12 8, session14 18).
 
 ### What changed
-- **Every place in the prompt (`js/call.js`):** `nearestLandmarks(M, 25)` stays as it was; one extra line `ALL PLACES IN THE GUIDE (names only): ?` lists all 93 names (~1.5 KB), key places first (Roman Baths, Bath Abbey, The Pump Room, Thermae Bath Spa, Pulteney Bridge, Royal Crescent, The Circus, Jane Austen Centre, Holburne Museum, Royal Victoria Park, Sydney Gardens, Parade Gardens ? only those in `M.S`, exact names). Arrival refresh still sends only the 25 nearest. `placesInPrompt` logged at connect next to `siHash`/`siLen` (and in the call summary).
-- **Forgiving place match (`js/live.js`):** `findPlaceMatch` / `findPlaceByName` ? exact, aliases (Abbey ? Bath Abbey, Crescent ? Royal Crescent, Baths ? Roman Baths, Circus ? The Circus, Pump Room ? The Pump Room), includes, then word overlap with edit-distance tolerance (so "Royal Cresent" resolves). Misses return `ok:false` with the 3 closest names and log `place-miss {tool, query, closest}`; used by `guide_to_place`, `open_place`, `show_walk`, `remove_stop`.
+- **Every place in the prompt (`js/call.js`):** `nearestLandmarks(M, 25)` stays as it was; one extra line `ALL PLACES IN THE GUIDE (names only): ?` lists all 93 names (~1.5 KB), key places first (Roman Baths, Bath Abbey, The Pump Room, Thermae Bath Spa, Pulteney Bridge, Royal Crescent, The Circus, Jane Austen Centre, Holburne Museum, Royal Victoria Park, Sydney Gardens, Parade Gardens — only those in `M.S`, exact names). Arrival refresh still sends only the 25 nearest. `placesInPrompt` logged at connect next to `siHash`/`siLen` (and in the call summary).
+- **Forgiving place match (`js/live.js`):** `findPlaceMatch` / `findPlaceByName` — exact, aliases (Abbey — Bath Abbey, Crescent — Royal Crescent, Baths — Roman Baths, Circus — The Circus, Pump Room — The Pump Room), includes, then word overlap with edit-distance tolerance (so "Royal Cresent" resolves). Misses return `ok:false` with the 3 closest names and log `place-miss {tool, query, closest}`; used by `guide_to_place`, `open_place`, `show_walk`, `remove_stop`.
 - **Prompt rules:** "PLACES NOT IN YOUR GUIDE" rewritten (try `guide_to_place`/`open_place` first; `open_in_maps` only for things clearly not in the guide); new "READY-MADE WALKS" and "ONE QUESTION OR THE WALK" rules.
 - **Ready-made walks:** new `list_walks` tool (title, stops, minutes) in `js/live.js` + mirrored in `api/live-token.js` (19 tools). Starting a preset during a call sends `[WALK] The visitor has started the ready-made walk "?": ?` (`AurumCall.presetNote`, `pickPreset` in `js/app.js`); Hannah must not replace it unless asked.
-- **Logging:** Settings ? **Download all** (`#diagDownloadAll`) exports the whole stored log (`exportText(0)`, up to 5,000 events) and shows the range in the banner ("Log from 19 Dec 14:02 to 20 Dec 16:08", `AurumTelemetry.exportRange`). `stopBatteryLog()` now logs only when a timer was actually running (no duplicate battery events on app open).
-- **Late-night toilets (`js/amenities.js`):** venue caf?s with no hours are only offered when the arrival time is 08:00?17:00; public toilets and stations with no hours keep the old rule; if only unknown-hours places are left the result is empty ? `noneOpen` with the pub suggestion.
+- **Logging:** Settings — **Download all** (`#diagDownloadAll`) exports the whole stored log (`exportText(0)`, up to 5,000 events) and shows the range in the banner ("Log from 19 Dec 14:02 to 20 Dec 16:08", `AurumTelemetry.exportRange`). `stopBatteryLog()` now logs only when a timer was actually running (no duplicate battery events on app open).
+- **Late-night toilets (`js/amenities.js`):** venue caf?s with no hours are only offered when the arrival time is 08:00?17:00; public toilets and stations with no hours keep the old rule; if only unknown-hours places are left the result is empty — `noneOpen` with the pub suggestion.
 
 ### Tests added
 - `scripts/test-live.mjs`: all place names in the prompt + key places first + `placesInPrompt` logged; `findPlaceByName` aliases/typos + 3 closest on a miss; `guide_to_place` from Combe Down, Twerton and Claverton Down; `place-miss` log; `list_walks`; preset note; battery/Download all source checks.
-- `scripts/test-session14.mjs`: Abbey Mon 23:30 ? no rows (noneOpen); unknown-hours caf? offered at 11:00 and dropped at 23:30.
+- `scripts/test-session14.mjs`: Abbey Mon 23:30 — no rows (noneOpen); unknown-hours caf? offered at 11:00 and dropped at 23:30.
 
 ### Mac's test (pending)
 1. Call from home: "take me to the Roman Baths", then "the Abbey", then "the Royal Crescent".
 2. "What walks do you have?"
-3. Pick a ready-made walk in the app ? she talks about that walk.
-4. Settings ? Download all, send it.
+3. Pick a ready-made walk in the app — she talks about that walk.
+4. Settings — Download all, send it.
 
-## Session 14 ? find nearby, toilets and food filters (v171)
+## Session 14 — find nearby, toilets and food filters (v171)
 
 Brief: `14 Session - find nearby, toilets and food filters.txt` + `S14 01 toilets-updated.csv`; corrections review `Session 14 corrections - v171 review 20 Dec.txt`. Bumped to v171. `node --check` clean; `npm run check-text` clean; `npm test` 45/45 (live 6, nav 7, pocket 8, session12 8, session14 16).
 
 ### What changed
-- **Engine (`js/amenities.js`, extended ? no second module):** `js/toilets.json` is the source for kind `toilets` (OSM toilets it replaces dropped, `access` private/no dropped). New kinds: `cash`, `pharmacy`, `water`, `benches`, `taxi`, `step_free`, `changing_places`, `getting_back`, `help` (from `js/nearby-places.json` + `data/amenities.json`). `find(kind, filters, from, atTime)` and `findFood(kind, filters, from, atTime)`; legacy `nearby(me, kind, limit)` kept. `ready(kind)` waits only for that kind's file (Fix 7b). Toilet ranking: pre-filter closed / closing within 10 min at straight-line arrival, take 6 nearest, OSRM table (2 s cap), re-check hours (Fix 2); unknown hours rank after known-open unless 3+ min nearer; ties: no-detour/break/next-stop, smaller detour, free. `toiletCandidates()` merges a toilets.json row with a venue within 40 m when the names match (token match, generic words ignored), keeping toilet details + venue hours if missing and setting `venueId` (Fix 3). `toiletNote()` says "It's inside <name>. No ticket needed for the toilets." for public attraction toilets.
+- **Engine (`js/amenities.js`, extended — no second module):** `js/toilets.json` is the source for kind `toilets` (OSM toilets it replaces dropped, `access` private/no dropped). New kinds: `cash`, `pharmacy`, `water`, `benches`, `taxi`, `step_free`, `changing_places`, `getting_back`, `help` (from `js/nearby-places.json` + `data/amenities.json`). `find(kind, filters, from, atTime)` and `findFood(kind, filters, from, atTime)`; legacy `nearby(me, kind, limit)` kept. `ready(kind)` waits only for that kind's file (Fix 7b). Toilet ranking: pre-filter closed / closing within 10 min at straight-line arrival, take 6 nearest, OSRM table (2 s cap), re-check hours (Fix 2); unknown hours rank after known-open unless 3+ min nearer; ties: no-detour/break/next-stop, smaller detour, free. `toiletCandidates()` merges a toilets.json row with a venue within 40 m when the names match (token match, generic words ignored), keeping toilet details + venue hours if missing and setting `venueId` (Fix 3). `toiletNote()` says "It's inside <name>. No ticket needed for the toilets." for public attraction toilets.
 - **Food filters:** `find_food` keeps its name and gains `filters` (vegan, vegetarian, gluten_free, dogs, kids, step_free, outdoor, quick, open_now, band) via `AurumAmenities.findFood`; missing-one-filter fallback + `needs`. Food/coffee removed from `find_nearby` kinds and description (Fix 4). `js/venues.js` handles `24/7` and `Mo-Su 00:00-24:00` as always open with no closing time (Fix 6).
 - **Live tools (`js/live.js` + mirrored `api/live-token.js`, 18 tools):** `find_nearby` extended (kinds, filters, max, autoGo), `go_to_nearby`, `set_needs`, `clear_needs`. `nearbyCache` Map keeps the last results by id so `go_to_nearby` looks up first and only searches straight-line if missing (Fix 5). Results carry `status`; note says "For status to_check say 'should have', not 'has'" (Fix 7c). Prompt rule PRACTICAL HELP in `js/call.js` updated (detour wording, allergy, needs).
 - **Detour (temporary toilet stop, `js/map.js`):** synthetic `__detour__` stop in `byId`; `trail.detour`; `startDetour/skipDetour/resumeDetour/arriveDetour/checkDetourProximity`; navy dotted leg (`dashArray: '2 10'`), `pin-detour`; pauses within 25 m, resumes on Continue or 60 m away; excluded from progress/summary/thumbnail; persisted in `aurum-walk`. Reuses `removeStop`/`skipCurrent`/`undoEdit` (session 12).
-- **UI (`js/app.js`, `index.html`, `styles.css`):** menu ? Nearby sheet (`#openNearby`): needs chips, 9 tiles, toilet list + Go to nearest, food/coffee filter chips, Help 999/111. Needs store `localStorage 'aurum-needs'` (`setNeeds`/`clearNeeds`, logged GDPR-SENSITIVE). Detour UI: walk card sub-line, Skip toilet stop, paused card, stop-list row, cards; dog warning; venue card diet/dogs/toilets; `offlinePractical()` extended.
-- **Data + scripts:** `scripts/build-toilets.mjs` (toilets-input.csv ? toilets-geocoded.csv, js/toilets.json, toilets-osm-candidates.csv); `scripts/import-osm-nearby.mjs` (Overpass/Nominatim ? js/nearby-places.json); `scripts/venues/import.mjs` now requires an explicit CSV arg and maps diet/dogs/toilets. `js/venues.json` restored to the v170 set (51 venues, 0 unverified) with diet/dogs/toilets migrated (Fix 1). `sw.js` precaches toilets.json + nearby-places.json. `LAUNCH-CHECKLIST.md` item 10 (Overpass/Nominatim).
-- **Toilet data (20 Dec confirmations):** Bath Abbey, Victoria Art Gallery, Holburne Museum and Roman Baths / Pump Room ? verified, public, free, checked 2026-12-20, hours kept; Pump Room hours come from The Pump Room Restaurant via the Fix 3 merge. M&S SouthGate stays verified; no Stall Street M&S reference remains.
+- **UI (`js/app.js`, `index.html`, `styles.css`):** menu — Nearby sheet (`#openNearby`): needs chips, 9 tiles, toilet list + Go to nearest, food/coffee filter chips, Help 999/111. Needs store `localStorage 'aurum-needs'` (`setNeeds`/`clearNeeds`, logged GDPR-SENSITIVE). Detour UI: walk card sub-line, Skip toilet stop, paused card, stop-list row, cards; dog warning; venue card diet/dogs/toilets; `offlinePractical()` extended.
+- **Data + scripts:** `scripts/build-toilets.mjs` (toilets-input.csv — toilets-geocoded.csv, js/toilets.json, toilets-osm-candidates.csv); `scripts/import-osm-nearby.mjs` (Overpass/Nominatim — js/nearby-places.json); `scripts/venues/import.mjs` now requires an explicit CSV arg and maps diet/dogs/toilets. `js/venues.json` restored to the v170 set (51 venues, 0 unverified) with diet/dogs/toilets migrated (Fix 1). `sw.js` precaches toilets.json + nearby-places.json. `LAUNCH-CHECKLIST.md` item 10 (Overpass/Nominatim).
+- **Toilet data (20 Dec confirmations):** Bath Abbey, Victoria Art Gallery, Holburne Museum and Roman Baths / Pump Room — verified, public, free, checked 2026-12-20, hours kept; Pump Room hours come from The Pump Room Restaurant via the Fix 3 merge. M&S SouthGate stays verified; no Stall Street M&S reference remains.
 
 ### Known gaps
 - Re-run `node scripts/import-osm-nearby.mjs` when Overpass is back (mirrors were down; cash/pharmacy/water/taxi came from data/amenities.json + Nominatim).
-- `dogs` is blank on every venue (no data yet) ? `find_food` with dogs returns the missing-one list.
+- `dogs` is blank on every venue (no data yet) — `find_food` with dogs returns the missing-one list.
 - `toilets-osm-candidates.csv` rows still to add or ignore; Guildhall Market still `to_check`.
 
 ### Mac's test (pending)
-1. Food with Vegan on ? Boston Tea Party and Comptoir Libanais appear.
-2. In a call by the Abbey after 5 pm: "I need the loo" ? an open place, not unknown hours.
-3. "a caf?" ? same place not offered twice.
-4. Toilet, then "take me to the other one" ? switches within a couple of seconds.
+1. Food with Vegan on — Boston Tea Party and Comptoir Libanais appear.
+2. In a call by the Abbey after 5 pm: "I need the loo" — an open place, not unknown hours.
+3. "a caf?" — same place not offered twice.
+4. Toilet, then "take me to the other one" — switches within a couple of seconds.
 5. Send the field log (Download log).
 
-## Session 12 ? pop-ups, place cards and editing a walk (v170)
+## Session 12 — pop-ups, place cards and editing a walk (v170)
 
 Brief: `12 Session - pop-ups, place cards and editing a walk.txt` + mockups `S12 01 Place card.png`, `S12 02 Stop list - remove and skip.png`, `S12 03 Confirmation pop-up.png`. Bumped to v170. `node --check` clean; `npm run check-text` clean; `npm test` 29/29 (live 6, nav 7, pocket 8, session12 8).
 
 ### Confirmations in the app before session 12 (Part A1)
-- `#endWalk` custom modal ("End the walk?" / "You've visited N of M stops?" / [End walk] [Keep going]) ? the only confirmation in the app. No native `confirm()`/`alert()`/`prompt()` calls existed (only `ev.prompt()` for the PWA install event).
+- `#endWalk` custom modal ("End the walk?" / "You've visited N of M stops?" / [End walk] [Keep going]) — the only confirmation in the app. No native `confirm()`/`alert()`/`prompt()` calls existed (only `ev.prompt()` for the PWA install event).
 - Hang-up stays instant; removing a stop uses Undo, not a pop-up.
 
 ### What changed
-- **Part A ? shared dialogs (`js/dialogs.js` new, replaces `js/popup.js`):** `window.AurumDialog.showConfirm({id,title,message,confirmText,cancelText,destructive}) -> Promise<boolean>` renders `#confirm` (mockup S12 03: centred 300 px white card, 18 px corners, 18 px bold title, 15 px grey message, two 52 px buttons split by hairlines, safe choice bold left, destructive red `#d93a3f` right, dim `rgba(0,0,0,.35)` backdrop = cancel). Focus moves into the card, Esc / backdrop / Android back cancel, focus returns to the opener, only one pop-up at a time (a second cancels the first). `#endWalk` modal removed; `askEndWalk()` now awaits `showConfirm` and calls `endWalk()` on confirm. The bottom card (`AurumPopup`, install pop-up) and the permission explainer (`#permCard`) stay as the second shared style. `window.AurumBack` (history pushState/popstate stack) backs the back gesture for the confirm, the bottom card and the sheet. Undo toast `#toast` (6 s, `showToast(text, 'Undo', fn)`).
-- **Part B ? bottom sheet (`js/sheet.js` new, `vendor/cupertino-pane.min.js` 1.5.4 MIT + `vendor/cupertino-pane.LICENSE`):** one shared `window.AurumSheet` (`open({kind,html,height,onClose,onHeight})`, `close`, `moveTo('peek'|'half'|'full')`, `stepDown`, `onMapTap`, `setHtml`) wrapping Cupertino Pane with three heights: peek 150 px, half 50%, full = innerHeight ? 90 px. Drag/flick between heights, scroll inside at full without dragging down, Android back steps down (full ? half ? peek ? close), tapping the map goes to peek then closes, map pan/zoom unaffected at peek. Place cards for POIs and venues moved from the `#story` modal into the sheet (`openStop`/`openVenue` in `js/app.js`): peek = small photo/icon tile, name, walking distance + minutes, one-line hook; half = bigger photo, [Hear the story] primary, [Add to walk]/[Remove from walk], [Directions], [Website], hours/ticket line ("Hours not in our guide yet" for POIs ? no hours/tickets exist in POI data; venues show `AurumVenues.hoursAt` + `priceNote`/band); full = story, nearby curated facts (`AurumFacts.nearby`), good-to-know. Selected pin is bigger and navy-filled while its card is open (`AurumMap.setSelected`). `#story` modal removed; closing a place card after an arrival still resumes the walk / opens the break venue / shows the end card.
-- **Part C ? stop list (`openWalkInfo` ? sheet at half height):** header walk title + "(edited)" after a preset has changed + "N stops + break ? about X"; rows: done stops ticked greyed (no ?), current stop "Now" + [Skip], upcoming stops + caf? break with arrival time and ? (44 px targets); "Add a stop" row opens nearby/search list. Remove ? removes at once (no pop-up), toast "Removed X ? Undo" for 6 s, Undo restores stops, break, progress and skipped exactly. Recalculates route, leg times, turn-by-turn steps (`AurumNav.buildLeg`), arrivals, walk card, stop numbers and progress via `AurumMap.editTrail/removeStop/skipCurrent/undoEdit` (preserves `walk.leg`, `run`, `startedAt`, `skipped`, break). Last remaining stop can't be removed (? hidden, hint "A walk needs at least one stop"); caf? break can be removed. Skip marks the current stop skipped, routes on, keeps it in the list, toast "Skipped X ? Undo". During a call a `[WALK] The visitor removed X. Stops now: ?` clientContent note is sent (`tellHannahWalk`). Voice tools `remove_stop({name})` and `skip_stop()` added to `js/live.js` TOOLS + `executeTool` and mirrored in `api/live-token.js`; forgiving name match (exact, venue/break, `findPlaceByName`, includes); prompt rule in `js/call.js` ("EDITING THE WALK"). `AurumLive.executeTool` exposed for tests.
-- **Part D ? logging:** `confirm {id, result}`, `sheet {kind, height}`, `walk_edit {action, stop, via, stopsLeft}`.
+- **Part A — shared dialogs (`js/dialogs.js` new, replaces `js/popup.js`):** `window.AurumDialog.showConfirm({id,title,message,confirmText,cancelText,destructive}) -> Promise<boolean>` renders `#confirm` (mockup S12 03: centred 300 px white card, 18 px corners, 18 px bold title, 15 px grey message, two 52 px buttons split by hairlines, safe choice bold left, destructive red `#d93a3f` right, dim `rgba(0,0,0,.35)` backdrop = cancel). Focus moves into the card, Esc / backdrop / Android back cancel, focus returns to the opener, only one pop-up at a time (a second cancels the first). `#endWalk` modal removed; `askEndWalk()` now awaits `showConfirm` and calls `endWalk()` on confirm. The bottom card (`AurumPopup`, install pop-up) and the permission explainer (`#permCard`) stay as the second shared style. `window.AurumBack` (history pushState/popstate stack) backs the back gesture for the confirm, the bottom card and the sheet. Undo toast `#toast` (6 s, `showToast(text, 'Undo', fn)`).
+- **Part B — bottom sheet (`js/sheet.js` new, `vendor/cupertino-pane.min.js` 1.5.4 MIT + `vendor/cupertino-pane.LICENSE`):** one shared `window.AurumSheet` (`open({kind,html,height,onClose,onHeight})`, `close`, `moveTo('peek'|'half'|'full')`, `stepDown`, `onMapTap`, `setHtml`) wrapping Cupertino Pane with three heights: peek 150 px, half 50%, full = innerHeight — 90 px. Drag/flick between heights, scroll inside at full without dragging down, Android back steps down (full — half — peek — close), tapping the map goes to peek then closes, map pan/zoom unaffected at peek. Place cards for POIs and venues moved from the `#story` modal into the sheet (`openStop`/`openVenue` in `js/app.js`): peek = small photo/icon tile, name, walking distance + minutes, one-line hook; half = bigger photo, [Hear the story] primary, [Add to walk]/[Remove from walk], [Directions], [Website], hours/ticket line ("Hours not in our guide yet" for POIs — no hours/tickets exist in POI data; venues show `AurumVenues.hoursAt` + `priceNote`/band); full = story, nearby curated facts (`AurumFacts.nearby`), good-to-know. Selected pin is bigger and navy-filled while its card is open (`AurumMap.setSelected`). `#story` modal removed; closing a place card after an arrival still resumes the walk / opens the break venue / shows the end card.
+- **Part C — stop list (`openWalkInfo` — sheet at half height):** header walk title + "(edited)" after a preset has changed + "N stops + break — about X"; rows: done stops ticked greyed (no ?), current stop "Now" + [Skip], upcoming stops + caf? break with arrival time and — (44 px targets); "Add a stop" row opens nearby/search list. Remove — removes at once (no pop-up), toast "Removed X — Undo" for 6 s, Undo restores stops, break, progress and skipped exactly. Recalculates route, leg times, turn-by-turn steps (`AurumNav.buildLeg`), arrivals, walk card, stop numbers and progress via `AurumMap.editTrail/removeStop/skipCurrent/undoEdit` (preserves `walk.leg`, `run`, `startedAt`, `skipped`, break). Last remaining stop can't be removed (? hidden, hint "A walk needs at least one stop"); caf? break can be removed. Skip marks the current stop skipped, routes on, keeps it in the list, toast "Skipped X — Undo". During a call a `[WALK] The visitor removed X. Stops now: ?` clientContent note is sent (`tellHannahWalk`). Voice tools `remove_stop({name})` and `skip_stop()` added to `js/live.js` TOOLS + `executeTool` and mirrored in `api/live-token.js`; forgiving name match (exact, venue/break, `findPlaceByName`, includes); prompt rule in `js/call.js` ("EDITING THE WALK"). `AurumLive.executeTool` exposed for tests.
+- **Part D — logging:** `confirm {id, result}`, `sheet {kind, height}`, `walk_edit {action, stop, via, stopsLeft}`.
 - **SW:** `SHELL` now has `/vendor/cupertino-pane.min.js`, `/js/dialogs.js`, `/js/sheet.js` (popup.js removed). `LAUNCH-CHECKLIST.md` item 8 lists Cupertino Pane 1.5.4 (MIT).
 
 ### Verified in the browser (localhost:3000, headless Chrome 390?844, `?demo=1&now=2026-12-19T12:00:00`)
-- Confirm: cancel/OK/Esc/backdrop/back all behave; destructive red on End walk, safe bold on Keep going; End walk ? Keep going keeps the trail, End walk ? End walk clears it.
+- Confirm: cancel/OK/Esc/backdrop/back all behave; destructive red on End walk, safe bold on Keep going; End walk — Keep going keeps the trail, End walk — End walk clears it.
 - Sheet: peek top 694 (150 px), half top 422, full top 90; touch drag up peek?half, flick?full, scroll at full stays open, back steps full?half?peek?closed; map pans and zooms at peek; map tap at peek closes, at half goes to peek.
-- Place card: Roman Baths peek shows photo, name, "8 min walk ? 350 m", hook; half shows hero, buttons, "Hours not in our guide yet"; Add to walk ? "Remove from walk" (7 stops), Remove ? "Add to walk" + toast "Removed Roman Baths".
-- Stop list (Georgian Bath): remove Milsom Street ? 5 stops, "(edited)", times recalculated, toast; Undo restores 6 stops; Skip Pulteney Bridge ? leg 1, skipped [0], "Skipped Pulteney Bridge"; remove break ? venue null; last stop ? no ? and hint.
-- Voice tools via `AurumLive.executeTool`: `remove_stop {name:'the Circus'}` ? removed The Circus, stops list returned; `skip_stop` ? skipped Pulteney Bridge, next Milsom Street; `remove_stop {name:'Brock & Bun'}` ? break removed.
-- No horizontal overflow at 360/390 px ? Standard/Large/Extra large. Screenshots in `docs/screens/s12-*.png` (gitignored).
+- Place card: Roman Baths peek shows photo, name, "8 min walk — 350 m", hook; half shows hero, buttons, "Hours not in our guide yet"; Add to walk — "Remove from walk" (7 stops), Remove — "Add to walk" + toast "Removed Roman Baths".
+- Stop list (Georgian Bath): remove Milsom Street — 5 stops, "(edited)", times recalculated, toast; Undo restores 6 stops; Skip Pulteney Bridge — leg 1, skipped [0], "Skipped Pulteney Bridge"; remove break — venue null; last stop — no — and hint.
+- Voice tools via `AurumLive.executeTool`: `remove_stop {name:'the Circus'}` — removed The Circus, stops list returned; `skip_stop` — skipped Pulteney Bridge, next Milsom Street; `remove_stop {name:'Brock & Bun'}` — break removed.
+- No horizontal overflow at 360/390 px — Standard/Large/Extra large. Screenshots in `docs/screens/s12-*.png` (gitignored).
 
 ### Prod test (v170, commit `8cba636`)
 - Live at `https://aurum-ai-guide.vercel.app`: `/sw.js` CACHE `aurum-v170` with `/vendor/cupertino-pane.min.js?v=170`, `/js/dialogs.js?v=170`, `/js/sheet.js?v=170`.
 - Headless Chrome 390?844 (`?demo=1&now=2026-12-19T12:00:00`): `AurumVersion` 170, `AurumSheet`/`AurumDialog`/`AurumPopup`/`CupertinoPane` present, SW controlling, no page errors.
-- Confirm pop-up opens and cancels; stop list opens at half ("Georgian Bath ? 6 stops + break ? about 1 hr 51 min"), remove Milsom Street ? 5 stops + "(edited)" + toast "Removed Milsom Street", Undo restores 6; place card peek shows Roman Baths + "8 min walk ? 350 m" + hook, full top 90 px, selected pin set; `AurumLive.executeTool('remove_stop', {name:'the Circus'})` ? removed The Circus, 5 stops.
+- Confirm pop-up opens and cancels; stop list opens at half ("Georgian Bath — 6 stops + break — about 1 hr 51 min"), remove Milsom Street — 5 stops + "(edited)" + toast "Removed Milsom Street", Undo restores 6; place card peek shows Roman Baths + "8 min walk — 350 m" + hook, full top 90 px, selected pin set; `AurumLive.executeTool('remove_stop', {name:'the Circus'})` — removed The Circus, 5 stops.
 
 ### Not yet done / Mac's device test
 - Real Android back gesture on the confirm, sheet and bottom card; real touch drag feel; voice call `remove_stop`/"take the Circus off the walk" end-to-end with Gemini Live; `[WALK]` note during a call.
-- No voice-clip system exists for nav cues (brief C2c) ? cues are rebuilt by `AurumNav.buildLeg` and spoken via Live `[NAV]` / fixed phrases.
+- No voice-clip system exists for nav cues (brief C2c) — cues are rebuilt by `AurumNav.buildLeg` and spoken via Live `[NAV]` / fixed phrases.
 
 
 ## Session 11 â€” welcome screen, permission explainers, Android install pop-up (v169)
@@ -293,7 +293,7 @@ Brief: `10 Session - walking directions and pocket mode.txt`. Five commits, each
 Brief: `Hannah v156 regression fix 17 Dec night.txt`. One commit (`37e791f`), bumped to v157, pushed, prod verified (`/sw.js` CACHE `aurum-v157`, `app.js` `AurumVersion = '157'`, `live.js` has `serverInterrupt` + `silenceDurationMs: 1000`, `call.js` has `logRetry`). `node --check` passed on all changed JS; `npm run check-text` clean; `npm test` 6/6 pass.
 
 ### Cause of item 1a (startLive reported failure while the session was open)
-`startLive()` in `call.js` called `window.AurumVoice.stopListening()` **after** `AurumLive.start()` had succeeded, inside a try/catch that returned `{ok:false, reason:'network'}` on any throw. `stopListening` was removed from `voice.js` in v152 (`9935b70`, dead classic voice path), so it threw a TypeError every time. The session was open and healthy (wsOpenMs 203), but `liveOnlySay` saw a failure â†’ chime + "Your guide will be with you in a moment" + retry loop. Each retry hit `AurumLive.start()`'s `if (connecting) return {ok:false, reason:'network'}` (or `connect()`'s `if (connected || connecting) return {ok: connected, reason: connected ? 'ok' : 'network'}`) â†’ 6 tries (2+4+8+16+30 s) â†’ `call-retry-gave-up` â†’ `failCall('network')` at 61.3 s. The greeting text was never sent. `closeTalk()` also threw at `stopListening`, leaving the call UI stuck so the call button did nothing until reload.
+`startLive()` in `call.js` called `window.AurumVoice.stopListening()` **after** `AurumLive.start()` had succeeded, inside a try/catch that returned `{ok:false, reason:'network'}` on any throw. `stopListening` was removed from `voice.js` in v152 (`9935b70`, dead classic voice path), so it threw a TypeError every time. The session was open and healthy (wsOpenMs 203), but `liveOnlySay` saw a failure â†’ chime + "Your guide will be with you in a moment" + retry loop. Each retry hit `AurumLive.start()`'s `if (connecting) return {ok:false, reason:'network'}` (or `connect()`'s `if (connected || connecting) return {ok: connected, reason: connected — 'ok' : 'network'}`) â†’ 6 tries (2+4+8+16+30 s) â†’ `call-retry-gave-up` â†’ `failCall('network')` at 61.3 s. The greeting text was never sent. `closeTalk()` also threw at `stopListening`, leaving the call UI stuck so the call button did nothing until reload.
 
 ### What changed (all in `37e791f`)
 - **Item 1 (retry loop):** `connect()` shares one in-flight `connectPromise`; `start()` awaits it when `connecting` instead of returning `network`; `sendClientContent` holds text while connecting/until `setupComplete`; `liveOnlySay` sends once into a connected/connecting session (no retry, no banner), retries only when no session exists, resets tries per call, clears the timer on `aurum-live-connected`; `failCall` suppresses failure when connected and `msSinceServer < 15000` (milestone `call-fail-suppressed`); every retry logs `call-retry {try, delayMs, error:{message,code}, connected, msSinceServer}`; greeting is sent first on `setupComplete` (item 1f); stall watch armed only after `inputTranscription` or `toolResponse` (item 1g).
@@ -365,7 +365,7 @@ Brief: `04 Session - voice calls reliability and cost.txt`. One commit per item;
 4. **Idle check / cap / end_call / walk_control (d708f53)** â€” `end_call` and `walk_control` tools added to both TOOLS lists. `IDLE_ASK_MS=45000`, `IDLE_ANSWER_MS=5000`, `CALL_MAX_MS=45*60000` at top of `call.js`; `tick()` phases idle/asking/waiting; `isQuiet()` excludes busy, first 10 s after stop speak, chat open with typing; visitor speech (inputTranscription or mic RMS > 0.012 for 300 ms) cancels. No answer â†’ "I'll let you explore â€” I'll call you at the next stop" + `end_call`; `closeTalk(reason)` logs `call-ended` and shows "Hannah hung up Â· Tap to call her back"; `afterStopCall()` resumes the walk and shows "When you're ready, head towards X â€” About N min walk". `endConversationByVoice` asks the model to say goodbye then call `end_call`. Prompt lines WALK CONTROL and ENDING A CALL added.
 5. **Walk control** â€” `walk_control` actions pause/resume/skip_next/reroute_from_here/end_walk/next_stop_info wired to `AurumMap` (`toggleWalk`, `continueWalk`, `skipped`+`walk.leg`, `rerouteFromHere`, `stopWalk`, leg distance/minutes). Prompt line added.
 6. **Walk planning (b48cac0)** â€” `show_walk` takes `end_with` (coffee/food/wine/null) mapped to `br` with `breakAfter = last stop`; description asks duration first. Dead text-path intake (`intakeTurn`, `INTAKE_NEXT`, `intakeThemeId`) removed; `INTAKE_INTRO` fixed (Polish/German/Dutch/zh/ja/ko).
-7. **Broken text (c77cc34)** â€” `INTAKE_INTRO` rewritten in correct UTF-8 (all 10 languages); `talkAbout` em dash; no-signal banner em dash; `live.js` `surroundings()`/`search_facts` mojibake; 8 mojibake story strings in `js/data.js` (1861â€“63, 1840â€“1845, Sally Lunn, No. 40, 1810â€“1813, canal, England, wooded hills). `scripts/check-text.mjs` + `npm run check-text` + pre-commit hook. French ` ? ` in `INTAKE_INTRO` uses NBSP before `?` so the checker passes.
+7. **Broken text (c77cc34)** â€” `INTAKE_INTRO` rewritten in correct UTF-8 (all 10 languages); `talkAbout` em dash; no-signal banner em dash; `live.js` `surroundings()`/`search_facts` mojibake; 8 mojibake story strings in `js/data.js` (1861â€“63, 1840â€“1845, Sally Lunn, No. 40, 1810â€“1813, canal, England, wooded hills). `scripts/check-text.mjs` + `npm run check-text` + pre-commit hook. French ` — ` in `INTAKE_INTRO` uses NBSP before `?` so the checker passes.
 8. **Language (6559618)** â€” `/api/live-token` reads `{lang}` and locks BCP-47 `languageCode` (en-GB, de-DE, fr-FR, es-ES, it-IT, nl-NL, pl-PL, zh-CN, ja-JP, ko-KR); client sends `store.lang` in `fetchToken`, stores `languageCode` on the prefetched token, reuses a prefetched token only for the same language, and sends it in the connection `speechConfig`. If the model ignores `languageCode`, the prompt line still applies.
 9. **Chat duplicates (df97061)** â€” under Live, `call.js` no longer pushes canned text (`talkAbout`, `startCall`, `answerCall`, `arrivalInCall`, `speakPhotoResult`); only Live transcripts are pushed.
 10. **Nearest landmarks (d69caab)** â€” `nearestLandmarks(M, 25)` lists the 25 nearest POIs with distance and compass direction; refreshed in the `arrivalInCall` prompt at each stop.
@@ -422,4 +422,5 @@ Brief: `Priority - Voice cut-off fixes 17 Dec.txt`. One commit per item; `node -
 - One benign 404 console error remains in the harness (not investigated; likely favicon/manifest asset).
 - `AGENTS.md` updated: map button replaces "no location button".
 - Pre-existing unrelated working-tree changes left untouched: `.gitignore`, `package-lock.json`, `poi-coordinates-needed.*`, `scripts/venues/report.mjs`.
+
 
