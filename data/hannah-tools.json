@@ -397,6 +397,55 @@
             }
           }
         }
+      },
+      {
+        "name": "move_stop",
+        "behavior": "BLOCKING",
+        "description": "Move one stop (or the caf? break) to a new place in the walk order. Use for \"do the Circus before the Assembly Rooms\", \"move the caf? to the end\", \"put the Abbey first\". Visited and current stops cannot move.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "name": {
+              "type": "STRING",
+              "description": "The stop or caf? to move, as named by the visitor"
+            },
+            "before": {
+              "type": "STRING",
+              "description": "Move it before this stop"
+            },
+            "after": {
+              "type": "STRING",
+              "description": "Move it after this stop"
+            },
+            "position": {
+              "type": "STRING",
+              "description": "start, end, or a number (1 = first)"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "reorder_stops",
+        "behavior": "BLOCKING",
+        "description": "Set the order of several stops at once, e.g. \"go Royal Crescent first, then the Circus\". Give the stop names in the new order; stops not named keep their places.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "order": {
+              "type": "ARRAY",
+              "items": {
+                "type": "STRING"
+              },
+              "description": "Stop names in the new order"
+            }
+          },
+          "required": [
+            "order"
+          ]
+        }
       }
     ]
   }

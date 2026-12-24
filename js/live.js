@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=190')
+      sdkPromise = import('/vendor/genai.js?v=194')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1578,6 +1578,80 @@
         UI?.refreshStopList?.();
         try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: name, via, stopsLeft: M.trail.stops.length }); } catch (e) {}
         return { ok: true, removed: name, stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off the walk." Never mention the removed stop again.' };
+      }
+      if (name === 'move_stop' || name === 'reorder_stops') {
+        if (!M?.trail) return { ok: false, error: 'No walk is active.' };
+        const t = M.trail;
+        const nameOf = (id) => M.byId[id]?.n || id;
+        // The break (café) is a row like any other: "the café", "the break",
+        // or the venue's own name all resolve to its position after brAfter.
+        const isBreakWord = (low) => /\b(caf|coffee|break|lunch|dinner|tea|meal|restaurant|pub)/.test(low.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+        const findIdx = (q) => {
+          const low = String(q || '').toLowerCase().trim();
+          if (!low) return -1;
+          if (t.venue && (isBreakWord(low) || (findVenueByName(q) && findVenueByName(q).id === t.venue.id))) return t.brAfter;
+          const exact = t.stops.findIndex((id) => nameOf(id).toLowerCase() === low);
+          if (exact >= 0) return exact;
+          const hit = findPlaceByName(q);
+          if (hit) { const i = t.stops.indexOf(hit.id); if (i >= 0) return i; }
+          return t.stops.findIndex((id) => { const n = nameOf(id).toLowerCase(); return n.includes(low) || low.includes(n.replace(/^the /, '')); });
+        };
+        const isBreakRef = (q) => {
+          const low = String(q || '').toLowerCase().trim();
+          if (!t.venue || !low) return false;
+          if (isBreakWord(low)) return true;
+          const v = findVenueByName(q);
+          return !!(v && v.id === t.venue.id);
+        };
+        const before = M.itinerary ? M.itinerary() : null;
+        let from = -1, to = -1;
+        if (name === 'move_stop') {
+          const movingBreak = isBreakRef(args.name);
+          from = findIdx(args.name);
+          if (from < 0) return { ok: false, error: `"${args.name}" is not on the walk. Stops: ${t.stops.map(nameOf).join(', ')}.` };
+          if (args.before != null) { const b = findIdx(args.before); if (b < 0) return { ok: false, error: `"${args.before}" is not on the walk.` }; to = b > from ? b - 1 : b; }
+          else if (args.after != null) { const a = findIdx(args.after); if (a < 0) return { ok: false, error: `"${args.after}" is not on the walk.` }; to = a < from ? a + 1 : a; }
+          else if (args.position != null) {
+            const p = String(args.position).toLowerCase();
+            if (p === 'start' || p === 'first') to = 0;
+            else if (p === 'end' || p === 'last') to = t.stops.length - 1;
+            else { const n = parseInt(p, 10); if (!isNaN(n)) to = Math.max(0, Math.min(t.stops.length - 1, n - 1)); }
+          }
+          if (to < 0) return { ok: false, error: 'Say where to move it: before or after which stop, or start/end.' };
+          if (movingBreak) {
+            const snap = await M.moveBreak(to);
+            if (!snap) return { ok: false, error: 'The break can\'t move there.' };
+            const after = M.itinerary ? M.itinerary() : null;
+            const warns = M.walkWarnings ? M.walkWarnings().map((w) => w.text) : [];
+            try { window.AurumTelemetry?.log('walk_edit', { action: 'reorder', via, fromIndex: from, toIndex: to, minutesBefore: before?.totals.totalMinutes ?? null, minutesAfter: after?.totals.totalMinutes ?? null, kmBefore: before ? Math.round(before.totals.metres / 100) / 10 : null, kmAfter: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns }); } catch (e) {}
+            UI?.refreshStopList?.();
+            return { ok: true, moved: t.venue.n, position: to + 1, order: M.trail.stops.map(nameOf), totalMinutes: after?.totals.totalMinutes, km: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns, note: 'Say the change in one short sentence, e.g. "Done. The break is now after the Circus."' };
+          }
+        } else {
+          const order = Array.isArray(args.order) ? args.order : [];
+          if (order.length < 2) return { ok: false, error: 'Give at least two stop names in the new order.' };
+          const idxs = order.map(findIdx);
+          if (idxs.some((i) => i < 0)) return { ok: false, error: `Some names are not on the walk. Stops: ${t.stops.map(nameOf).join(', ')}.` };
+          // Reorder the named stops among their own positions, keeping the rest.
+          const positions = idxs.slice().sort((a, b) => a - b);
+          const newStops = t.stops.slice();
+          positions.forEach((pos, k) => { newStops[pos] = t.stops[idxs[k]]; });
+          const snap = await M.editTrail(newStops, { venueId: t.venue?.id || null, brAfter: t.brAfter, brMinutes: t.brMinutes });
+          if (!snap) return { ok: false, error: 'Could not reorder the stops.' };
+          const after = M.itinerary ? M.itinerary() : null;
+          const warns = M.walkWarnings ? M.walkWarnings().map((w) => w.text) : [];
+          try { window.AurumTelemetry?.log('walk_edit', { action: 'reorder', via, minutesBefore: before?.totals.totalMinutes ?? null, minutesAfter: after?.totals.totalMinutes ?? null, kmBefore: before ? Math.round(before.totals.metres / 100) / 10 : null, kmAfter: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns }); } catch (e) {}
+          UI?.refreshStopList?.();
+          return { ok: true, order: M.trail.stops.map(nameOf), totalMinutes: after?.totals.totalMinutes, km: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns, note: 'Say the new order in one short sentence, e.g. "Done. The Circus is now third. The walk\'s about 1 hour 45 now."' };
+        }
+        const movedName = nameOf(t.stops[from]);
+        const snap = await M.reorderStop(from, to);
+        if (!snap) return { ok: false, error: 'That stop can\'t move — visited and current stops stay where they are.' };
+        const after = M.itinerary ? M.itinerary() : null;
+        const warns = M.walkWarnings ? M.walkWarnings().map((w) => w.text) : [];
+        try { window.AurumTelemetry?.log('walk_edit', { action: 'reorder', via, fromIndex: from, toIndex: to, minutesBefore: before?.totals.totalMinutes ?? null, minutesAfter: after?.totals.totalMinutes ?? null, kmBefore: before ? Math.round(before.totals.metres / 100) / 10 : null, kmAfter: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns }); } catch (e) {}
+        UI?.refreshStopList?.();
+        return { ok: true, moved: movedName, position: to + 1, order: M.trail.stops.map(nameOf), totalMinutes: after?.totals.totalMinutes, km: after ? Math.round(after.totals.metres / 100) / 10 : null, warnings: warns, note: 'Say the change in one short sentence, e.g. "Done. The Circus is now third. The walk\'s about 1 hour 45 now."' };
       }
       if (name === 'save_walk') {
         if (!M?.trail) return { ok: false, error: 'No walk is active to save.' };

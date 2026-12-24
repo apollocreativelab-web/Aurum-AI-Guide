@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '190';
+window.AurumVersion = '194';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -580,13 +580,16 @@ window.AurumVersion = '190';
   }
   function tellHannahWalk(what, name) {
     if (!window.AurumCall?.isActive?.() || !window.AurumLive?.connected) return;
-    const verb = what === 'removed' ? 'removed' : what === 'skipped' ? 'skipped' : what === 'added' ? 'added' : what === 'undo' ? 'put back' : what === 'loop' ? 'changed the route to' : 'changed';
+    const verb = what === 'removed' ? 'removed' : what === 'skipped' ? 'skipped' : what === 'added' ? 'added' : what === 'undo' ? 'put back' : what === 'loop' ? 'changed the route to' : what === 'reordered' ? 'moved' : 'changed';
     const note = `[WALK] The visitor ${verb} ${name}. Stops now: ${walkStopsLine()}. Do not mention removed stops again.`;
     try { window.AurumLive.sendClientContent(note); } catch (e) {}
   }
   function refreshStopList() {
     if (window.AurumSheet?.isOpen && window.AurumSheet.kind === 'stops') renderStopList();
   }
+  // Session 19: reorder mode (▲▼ buttons) and drag state.
+  let reorderMode = false;
+  let dragState = null;
   function stopListHtml() {
     const t = M.trail; if (!t) return '';
     const it = M.itinerary ? M.itinerary() : null;
@@ -594,9 +597,23 @@ window.AurumVersion = '190';
     const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
     const meta = `${realStops} stop${realStops === 1 ? '' : 's'}${t.venue ? ' + break' : ''}${tot ? ` · about ${fmt(tot.totalMinutes)} · ${km(tot.metres)}` : ''}`;
     const loopSeg = `<div class="opts sl-loop" role="group" aria-label="Route type"><button type="button" data-act="loop" data-loop="0" aria-pressed="${!t.loop}">One way</button><button type="button" data-act="loop" data-loop="1" aria-pressed="${!!t.loop}">Back to start</button></div>`;
-    let h = `<div class="sl-head"><h2>${esc(t.title)}${t.edited ? ' <span class="sl-edited">(edited)</span>' : ''}</h2><div class="sl-meta">${esc(meta)}</div>${loopSeg}</div><ul class="sl-list">`;
+    const warns = M.walkWarnings ? M.walkWarnings() : [];
+    const warnLine = warns.length ? `<div class="sl-warn" role="status">${warns.map((w) => `<div>⚠ ${esc(w.text)}</div>`).join('')}</div>` : '';
+    const rowWarn = (row) => { const w = warns.find((x) => x.row === row); return w ? `<span class="sl-s sl-warnrow">⚠ ${esc(w.text)}</span>` : ''; };
+    const tools = `<div class="sl-tools"><button type="button" class="btn sl-reorder${reorderMode ? ' on' : ''}" data-act="reorder-toggle" aria-pressed="${reorderMode}">${reorderMode ? 'Done' : 'Reorder'}</button><button type="button" class="btn sl-best" data-act="best-order">Best order</button></div>`;
+    let h = `<div class="sl-head"><h2>${esc(t.title)}${t.edited ? ' <span class="sl-edited">(edited)</span>' : ''}</h2><div class="sl-meta">${esc(meta)}</div>${loopSeg}${tools}${warnLine}</div><ul class="sl-list">`;
     let stopNo = 0;
-    const rows = it ? it.rows : [];
+    let rows = it ? it.rows : [];
+    // While a debounced reorder is waiting for the route, show the new order
+    // straight away with the times still to come.
+    if (reorderPending) {
+      const order = reorderPending.stops;
+      const stopRows = rows.filter((r) => r.type === 'stop');
+      const byStop = new Map(stopRows.map((r) => [r.id, r]));
+      const ordered = order.map((id) => byStop.get(id)).filter(Boolean);
+      let k = 0;
+      rows = rows.map((r) => (r.type === 'stop' ? { ...ordered[k++], arrive: '…' } : r));
+    }
     rows.forEach((r) => {
       if (r.type === 'walk') return;
       if (r.type === 'detour') {
@@ -611,12 +628,19 @@ window.AurumVersion = '190';
         const done = i < M.walk.leg && !isSkipped;
         const now = i === M.walk.leg;
         const cls = isSkipped ? 'skipped' : done ? 'done' : now ? 'now' : '';
+        const locked = M.isLockedRow ? M.isLockedRow(i) : false;
         const sub = isSkipped ? 'Skipped' : done ? `Visited · ${r.arrive === 'Visited' ? '' : ''}${r.arrive}` : now ? `Now${r.arrive ? ` · ${r.arrive}` : ''}` : r.arrive;
         const right = now ? `<button type="button" class="sl-btn sl-skip" data-act="skip">Skip</button>` : (!done && !isSkipped ? `<button type="button" class="sl-btn sl-x" data-act="remove" data-i="${i}" aria-label="Remove ${esc(s.n)}">×</button>` : '');
-        h += `<li class="sl-row ${cls}" data-i="${i}"><span class="sl-n">${done || isSkipped ? '✓' : i + 1}</span><span class="sl-t">${esc(s.n)}<span class="sl-s${now ? ' now' : ''}">${esc(sub)}</span></span>${right}</li>`;
+        const handle = locked ? '<span class="sl-handle locked" aria-hidden="true"></span>' : `<button type="button" class="sl-handle" data-act="drag-handle" data-i="${i}" aria-label="Drag to reorder ${esc(s.n)}">≡</button>`;
+        const arrows = reorderMode && !locked ? `<span class="sl-arrows"><button type="button" class="sl-arrow" data-act="move-up" data-i="${i}" aria-label="Move ${esc(s.n)} up"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" class="sl-arrow" data-act="move-down" data-i="${i}" aria-label="Move ${esc(s.n)} down"${i === t.stops.length - 1 ? ' disabled' : ''}>▼</button></span>` : '';
+        h += `<li class="sl-row ${cls}${locked ? ' locked' : ''}" data-i="${i}" data-row="stop">${handle}<span class="sl-n">${done || isSkipped ? '✓' : i + 1}</span><span class="sl-t">${esc(s.n)}<span class="sl-s${now ? ' now' : ''}">${esc(sub)}</span></span>${arrows}${right}</li>`;
       } else if (r.type === 'break') {
         const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
-        h += `<li class="sl-row brk" data-break="1"><span class="sl-n">${icon}</span><span class="sl-t">${esc(r.name)}<span class="sl-s">${esc(r.arrive)} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min</span></span><button type="button" class="sl-btn sl-x" data-act="remove-break" aria-label="Remove ${esc(r.name)}">×</button></li>`;
+        const bi = t.brAfter;
+        const locked = M.isLockedRow ? M.isLockedRow(bi) : false;
+        const handle = locked ? '<span class="sl-handle locked" aria-hidden="true"></span>' : `<button type="button" class="sl-handle" data-act="drag-handle" data-i="${bi}" data-break="1" aria-label="Drag to reorder ${esc(r.name)}">≡</button>`;
+        const arrows = reorderMode && !locked ? `<span class="sl-arrows"><button type="button" class="sl-arrow" data-act="move-up" data-i="${bi}" data-break="1" aria-label="Move ${esc(r.name)} up"${bi === 0 ? ' disabled' : ''}>▲</button><button type="button" class="sl-arrow" data-act="move-down" data-i="${bi}" data-break="1" aria-label="Move ${esc(r.name)} down"${bi === t.stops.length - 1 ? ' disabled' : ''}>▼</button></span>` : '';
+        h += `<li class="sl-row brk${locked ? ' locked' : ''}" data-break="1" data-i="${bi}" data-row="break">${handle}<span class="sl-n">${icon}</span><span class="sl-t">${esc(r.name)}<span class="sl-s">${esc(r.arrive)} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min</span>${rowWarn('break')}</span>${arrows}<button type="button" class="sl-btn sl-x" data-act="remove-break" aria-label="Remove ${esc(r.name)}">×</button></li>`;
       } else if (r.type === 'return') {
         h += `<li class="sl-row ret"><span class="sl-n">⚑</span><span class="sl-t">Back to ${esc(r.to)}<span class="sl-s">${esc(r.arrive)} · ${r.minutes} min</span></span></li>`;
       }
@@ -625,10 +649,178 @@ window.AurumVersion = '190';
     h += `<button type="button" class="sl-add" data-act="add"><span class="sl-n">+</span>Add a stop</button><div id="slSearch"></div>`;
     return h;
   }
+  // Session 19: one reorder path for drag, ▲▼, Best order and voice/chat.
+  // Rapid moves are debounced 400 ms so several quick taps make one routing
+  // request (brief Part B1). The list updates at once; the route recalculates
+  // once the visitor stops moving rows.
+  let reorderPending = null;
+  function flushReorder() {
+    const p = reorderPending;
+    reorderPending = null;
+    if (!p) return;
+    (async () => {
+      const before = p.before;
+      const snap = await M.applyOrder(p.stops);
+      if (!snap) { banner('That stop can\'t move', 'Visited and current stops stay where they are'); renderStopList(); return; }
+      const after = M.itinerary ? M.itinerary() : null;
+      const warns = M.walkWarnings ? M.walkWarnings().map((w) => w.text) : [];
+      try {
+        window.AurumTelemetry?.log('walk_edit', {
+          action: 'reorder', via: p.via, fromIndex: p.from, toIndex: p.to,
+          minutesBefore: before?.totals.totalMinutes ?? null, minutesAfter: after?.totals.totalMinutes ?? null,
+          kmBefore: before ? Math.round(before.totals.metres / 100) / 10 : null,
+          kmAfter: after ? Math.round(after.totals.metres / 100) / 10 : null,
+          warnings: warns
+        });
+      } catch (e) {}
+      tellHannahWalk('reordered', snap.name || 'a stop');
+      window.AurumDialog?.showToast(`Moved ${snap.name || 'stop'}`, 'Undo', async () => {
+        const ok = await M.undoEdit(snap);
+        if (ok) {
+          try { window.AurumTelemetry?.log('walk_edit', { action: 'undo', via: p.via, fromIndex: p.to, toIndex: p.from }); } catch (e) {}
+          tellHannahWalk('undo', snap.name || 'stop');
+          renderStopList();
+        }
+      });
+      renderStopList();
+    })();
+  }
+  async function doReorder(from, to, via) {
+    if (!M.trail) return false;
+    const t = M.trail;
+    const base = reorderPending ? reorderPending.stops.slice() : t.stops.slice();
+    if (from < 0 || from >= base.length || to < 0 || to >= base.length || from === to) return false;
+    if (M.isLockedRow && (M.isLockedRow(from) || M.isLockedRow(to))) { banner('That stop can\'t move', 'Visited and current stops stay where they are'); return false; }
+    // Show the new order straight away; the route catches up after 400 ms.
+    const [moved] = base.splice(from, 1);
+    base.splice(to, 0, moved);
+    if (!reorderPending) {
+      reorderPending = { stops: base, from, to, via: via || 'drag', before: M.itinerary ? M.itinerary() : null, timer: 0 };
+    } else {
+      reorderPending.stops = base;
+      reorderPending.to = to;
+      reorderPending.via = via || reorderPending.via;
+    }
+    renderStopList();
+    clearTimeout(reorderPending.timer);
+    reorderPending.timer = setTimeout(flushReorder, 400);
+    return true;
+  }
+  async function doBestOrder(via) {
+    if (!M.trail) return false;
+    const before = M.itinerary ? M.itinerary() : null;
+    const res = await M.bestOrder();
+    if (!res) { banner('Nothing to reorder', 'Visited and current stops stay fixed'); return false; }
+    const after = M.itinerary ? M.itinerary() : null;
+    const warns = M.walkWarnings ? M.walkWarnings().map((w) => w.text) : [];
+    try {
+      window.AurumTelemetry?.log('walk_edit', {
+        action: 'best_order', via: via || 'buttons',
+        minutesBefore: before?.totals.totalMinutes ?? null, minutesAfter: after?.totals.totalMinutes ?? null,
+        kmBefore: res.kmBefore, kmAfter: res.kmAfter, warnings: warns
+      });
+    } catch (e) {}
+    const saved = res.kmBefore - res.kmAfter;
+    banner(saved > 0.05 ? `Best order found — ${saved.toFixed(1)} km shorter` : 'Already in a good order', saved > 0.05 ? 'Tap Undo to go back' : '');
+    window.AurumDialog?.showToast('Best order applied', 'Undo', async () => {
+      const ok = await M.undoEdit(res);
+      if (ok) {
+        try { window.AurumTelemetry?.log('walk_edit', { action: 'undo', via: via || 'buttons' }); } catch (e) {}
+        renderStopList();
+      }
+    });
+    renderStopList();
+    return true;
+  }
+  // Drag by the ≡ handle only (session 19, Part A). Pointer events so it works
+  // with mouse and touch; the sheet's own drag and list scroll are untouched.
+  function bindStopDrag(body) {
+    body.onpointerdown = (e) => {
+      const h = e.target.closest('[data-act="drag-handle"]');
+      if (!h || h.classList.contains('locked')) return;
+      const row = h.closest('.sl-row');
+      if (!row) return;
+      e.preventDefault();
+      const i = Number(h.dataset.i);
+      if (M.isLockedRow && M.isLockedRow(i)) return;
+      const list = row.parentElement;
+      const rows = [...list.querySelectorAll('.sl-row[data-row]')];
+      dragState = { i, row, list, rows, startY: e.clientY, lastY: e.clientY, moved: false, target: i };
+      row.classList.add('dragging');
+      try { h.setPointerCapture?.(e.pointerId); } catch (err) {}
+      try { navigator.vibrate && navigator.vibrate(8); } catch (err) {}
+      const move = (ev) => {
+        if (!dragState) return;
+        const dy = ev.clientY - dragState.startY;
+        if (Math.abs(dy) > 4) dragState.moved = true;
+        dragState.row.style.transform = `translateY(${dy}px)`;
+        // Find the row under the pointer and move the others aside.
+        const y = ev.clientY;
+        const others = dragState.rows.filter((r) => r !== dragState.row);
+        let target = dragState.i;
+        for (const r of others) {
+          const rc = r.getBoundingClientRect();
+          if (y > rc.top && y < rc.bottom) { target = Number(r.dataset.i); break; }
+        }
+        dragState.target = target;
+        const h = dragState.row.getBoundingClientRect().height;
+        for (const r of others) {
+          const ri = Number(r.dataset.i);
+          let shift = 0;
+          if (target > dragState.i && ri > dragState.i && ri <= target) shift = -h;
+          else if (target < dragState.i && ri >= target && ri < dragState.i) shift = h;
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        }
+        // Auto-scroll near the top/bottom edge of the sheet.
+        const sc = $('sheetScroll');
+        if (sc) {
+          const sr = sc.getBoundingClientRect();
+          if (y < sr.top + 60) sc.scrollTop -= 12;
+          else if (y > sr.bottom - 60) sc.scrollTop += 12;
+        }
+        dragState.lastY = y;
+      };
+      const up = async () => {
+        if (!dragState) return;
+        const st = dragState;
+        dragState = null;
+        st.row.classList.remove('dragging');
+        st.row.style.transform = '';
+        for (const r of st.rows) r.style.transform = '';
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+        if (!st.moved) return;
+        // Work out the drop index from the pointer position over the rows.
+        const y = st.lastY;
+        let to = st.i;
+        const others = st.rows.filter((r) => r !== st.row);
+        for (const r of others) {
+          const rc = r.getBoundingClientRect();
+          if (y > rc.top && y < rc.bottom) { to = Number(r.dataset.i); break; }
+        }
+        if (to === st.i) {
+          // Dropped between rows: use the nearest row centre.
+          let best = Infinity;
+          for (const r of others) {
+            const rc = r.getBoundingClientRect();
+            const d = Math.abs(y - (rc.top + rc.bottom) / 2);
+            if (d < best) { best = d; to = Number(r.dataset.i); }
+          }
+        }
+        if (to !== st.i) await doReorder(st.i, to, 'drag');
+        else renderStopList();
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    };
+  }
   function renderStopList() {
     const body = $('sheetBody');
     if (!body) return;
     body.innerHTML = stopListHtml();
+    bindStopDrag(body);
     body.onclick = async (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
@@ -681,6 +873,14 @@ window.AurumVersion = '190';
           tellHannahWalk('loop', want ? 'back to start' : 'one way');
         }
         renderStopList();
+        return;
+      }
+      if (act === 'reorder-toggle') { reorderMode = !reorderMode; renderStopList(); return; }
+      if (act === 'best-order') { await doBestOrder('buttons'); return; }
+      if (act === 'move-up' || act === 'move-down') {
+        const i = Number(b.dataset.i);
+        const to = act === 'move-up' ? i - 1 : i + 1;
+        await doReorder(i, to, 'buttons');
         return;
       }
       if (act === 'add') { openAddStop(); return; }
@@ -2113,6 +2313,7 @@ window.AurumVersion = '190';
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     openPlanSheet, openSavedWalks, renderSavedWalks, saveCurrentWalk, startSavedWalk, planningLine, isPlanning, planningBanner, openWalkSummary,
+    doReorder, doBestOrder,
     refreshSaved() { renderSavedWalks(); renderWelcome(); },
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
     getTheme() { return store.theme || 'surprise'; },

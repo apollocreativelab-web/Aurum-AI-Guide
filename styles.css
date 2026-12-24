@@ -516,3 +516,17 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 #planAddrQ{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font-size:.92rem}
 #planAddrRes{display:grid;gap:6px;margin-top:8px;max-height:180px;overflow-y:auto}
 #planAddrRes button{min-height:44px;text-align:left;padding:8px 10px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-size:.86rem}
+/* ---- Session 19: reorder stops ---- */
+.sl-tools{display:flex;gap:8px;margin-top:8px}
+.sl-tools .btn{flex:1;min-height:44px;border-radius:999px;font-size:.88rem;padding:0 10px}
+.sl-tools .btn.on{background:var(--brand);color:#fff;border-color:transparent}
+.sl-warn{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff4e5;border:1px solid #f0c27a;color:#8a4b00;font-size:.82rem;line-height:1.35;display:grid;gap:2px}
+.sl-row{grid-template-columns:28px 36px minmax(0,1fr) auto auto;gap:8px}
+.sl-row .sl-handle{width:28px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--mute);font-size:1.15rem;line-height:1;cursor:grab;touch-action:none;padding:0}
+.sl-row .sl-handle.locked{visibility:hidden}
+.sl-row.dragging{position:relative;z-index:5;background:#fff;box-shadow:0 8px 24px #00000033;border-radius:12px}
+.sl-row.dragging .sl-handle{cursor:grabbing}
+.sl-arrows{display:flex;gap:4px}
+.sl-arrow{width:36px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--brand);font-size:.8rem;line-height:1;padding:0}
+.sl-arrow:disabled{opacity:.35}
+.sl-row.locked{opacity:.9}.sl-warnrow{display:block;color:#8a4b00;font-weight:600}

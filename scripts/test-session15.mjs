@@ -54,7 +54,7 @@ test('Step 2a: typed chat prompt uses shared rules + TYPED CHAT line + server ca
     assert.ok(sys.includes('ALL PLACES IN THE GUIDE (names only):'), 'all places from server catalog');
     assert.ok(sys.includes('Landmark stories you can draw on:'), 'nearest stories from server catalog');
     assert.ok(!sys.includes('EVIL PROMPT'), 'client system prompt ignored');
-    assert.ok(Array.isArray(sentBody.tools) && sentBody.tools[0].functionDeclarations.length === 20, 'shared tools sent');
+    assert.ok(Array.isArray(sentBody.tools) && sentBody.tools[0].functionDeclarations.length === 22, 'shared tools sent');
     assert.ok(res.out.chunks.join('').includes('Hello.'), 'reply streamed');
   } finally { globalThis.fetch = origFetch; }
 });

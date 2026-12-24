@@ -354,7 +354,8 @@
     return { pts, cum, len };
   }
   function straightLeg(from, to) {
-    const len = dist(from, to);
+    // Session 19: offline / routing failure uses straight-line distance x 1.3.
+    const len = dist(from, to) * 1.3;
     return { pts: [from, to], cum: [0, len], len };
   }
   async function osrmLeg(from, to) {
@@ -407,6 +408,7 @@
       legs.approx = false;
       return legs;
     } catch (e) {
+      try { window.AurumTelemetry?.log('routing', { action: 'fallback', reason: String(e && e.message || e).slice(0, 120), legs: points.length - 1 }); } catch (e2) {}
       const legs = [];
       for (let i = 1; i < points.length; i++) legs.push(straightLeg(points[i - 1], points[i]));
       legs.approx = true;
@@ -551,8 +553,9 @@
       ids = loop ? window.AurumSaved.twoOptOrder(ids, Object.fromEntries(S.map((s) => [s.id, s])), origin, true) : nnOrder(ids, origin);
     }
     // Fixed presets: if the visitor is clearly nearer the LAST stop than the
-    // first, walk the preset in reverse (never reverse guideTo routes).
-    if (t.fixed && t.preset && ids.length > 1) {
+    // first, walk the preset in reverse (never reverse guideTo routes, and
+    // never reverse an edited/reordered walk — session 19).
+    if (t.fixed && t.preset && !t.noReverse && ids.length > 1) {
       const dFirst = dist(origin, byId[ids[0]]), dLast = dist(origin, byId[ids[ids.length - 1]]);
       if (dLast + 150 < dFirst) ids = ids.slice().reverse();
     }
@@ -565,6 +568,9 @@
     const brBand = t.brBand || '££';
     let venue = null, brAfter = -1, brKind = null, brMinutes = null;
     const clampAfter = (i) => Math.max(0, Math.min(i, ids.length - 1));
+    // Session 19: a reorder can move the break to the end of the walk, so
+    // brAfter may equal ids.length - 1 (after the last stop) — clampAfter
+    // already allows that; the break row then sits after the final stop.
     if (t.venueId && Vv?.ready?.()) {
       venue = Vv.byId?.(t.venueId) || null;
       if (venue) {
@@ -891,8 +897,10 @@
     const prevVenue = prev.venue, prevBrAfter = prev.brAfter, prevBrMinutes = prev.brMinutes;
     const prevOrigin = prev.origin;
     const ok = await applyTrail({
-      title: prev.title, stops: ids, fixed: 1, preset: prev.preset ? 1 : 0, edited: true,
-      venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes,
+      title: prev.title, stops: ids, fixed: 1, preset: prev.preset ? 1 : 0, edited: true, noReverse: true,
+      venueId: opts.venueId !== undefined ? opts.venueId : (prevVenue?.id || null),
+      brAfter: opts.brAfter !== undefined ? opts.brAfter : prevBrAfter,
+      brMinutes: opts.brMinutes !== undefined ? opts.brMinutes : prevBrMinutes,
       loop: prev.loop, plan: prev.plan, start: prev.plan?.start || (prev.startLabel ? { label: prev.startLabel, lat: prevOrigin.lat, lng: prevOrigin.lng, kind: prev.startKind || 'station' } : undefined)
     }, true);
     if (!ok || !trail) return false;
@@ -938,6 +946,161 @@
     window.AurumUI?.status?.();
     saveWalk();
     return true;
+  }
+
+  // ---- Session 19: reorder stops (drag, ▲▼, Best order, voice/chat) ----
+  // A row is locked when the walk has started: visited stops and the stop the
+  // visitor is heading to now can't move. Before the walk starts every stop
+  // can move, including the first.
+  function isLockedRow(i) {
+    if (!trail) return true;
+    if (i < 0 || i >= trail.stops.length) return true;
+    if (trail.stops[i] === '__detour__') return true;
+    const started = walk.run || walk.leg > 0 || walk.d > 0 || !!walk.startedAt;
+    if (!started) return false;
+    return i <= walk.leg;
+  }
+  // Move a stop (index) to a new index. Returns a snapshot for Undo, or null.
+  async function reorderStop(from, to, opts = {}) {
+    if (!trail) return null;
+    const n = trail.stops.length;
+    if (from < 0 || from >= n || to < 0 || to >= n || from === to) return null;
+    if (isLockedRow(from) || isLockedRow(to)) return null;
+    const prev = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevOrigin = prev.origin;
+    const prevVenue = prev.venue, prevBrAfter = prev.brAfter, prevBrMinutes = prev.brMinutes;
+    const stops = trail.stops.slice();
+    const [moved] = stops.splice(from, 1);
+    stops.splice(to, 0, moved);
+    // Keep the break attached to the same stop when stops move around it.
+    let brAfter = prevBrAfter;
+    if (prevVenue && prevBrAfter >= 0) {
+      const brStopId = prev.stops[prevBrAfter];
+      const ni = stops.indexOf(brStopId);
+      if (ni >= 0) brAfter = ni;
+    }
+    const snap = {
+      stops: prev.stops.slice(), venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes,
+      leg: prevLeg, run: prevRun, startedAt: prevStarted, skipped: [...prevSkipped], d: walk.d,
+      name: byId[moved]?.n || '', from, to
+    };
+    const ok = await editTrail(stops, { venueId: prevVenue?.id || null, brAfter, brMinutes: prevBrMinutes });
+    if (!ok) return null;
+    return snap;
+  }
+  // Apply a whole new stop order in one go (session 19 debounce: several quick
+  // moves become one routing request). Locked rows must keep their stop.
+  async function applyOrder(stops) {
+    if (!trail) return null;
+    const prev = trail;
+    const n = prev.stops.length;
+    if (!Array.isArray(stops) || stops.length !== n) return null;
+    if (new Set(stops).size !== n) return null;
+    for (let i = 0; i < n; i++) if (isLockedRow(i) && stops[i] !== prev.stops[i]) return null;
+    if (stops.every((id, i) => id === prev.stops[i])) return null;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevVenue = prev.venue, prevBrAfter = prev.brAfter, prevBrMinutes = prev.brMinutes;
+    let brAfter = prevBrAfter;
+    if (prevVenue && prevBrAfter >= 0) {
+      const brStopId = prev.stops[prevBrAfter];
+      const ni = stops.indexOf(brStopId);
+      if (ni >= 0) brAfter = ni;
+    }
+    const snap = {
+      stops: prev.stops.slice(), venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes,
+      leg: prevLeg, run: prevRun, startedAt: prevStarted, skipped: [...prevSkipped], d: walk.d,
+      name: byId[stops.find((id, i) => id !== prev.stops[i])]?.n || ''
+    };
+    const ok = await editTrail(stops, { venueId: prevVenue?.id || null, brAfter, brMinutes: prevBrMinutes });
+    if (!ok) return null;
+    return snap;
+  }
+  // Move the break (café) to after a different stop (session 19: the break is
+  // a row like any other and can be moved).
+  async function moveBreak(to) {
+    if (!trail || !trail.venue) return null;
+    const n = trail.stops.length;
+    const target = Math.max(0, Math.min(n - 1, to));
+    if (target === trail.brAfter) return null;
+    if (isLockedRow(trail.brAfter) || isLockedRow(target)) return null;
+    const prev = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const snap = {
+      stops: prev.stops.slice(), venueId: prev.venue?.id || null, brAfter: prev.brAfter, brMinutes: prev.brMinutes,
+      leg: prevLeg, run: prevRun, startedAt: prevStarted, skipped: [...prevSkipped], d: walk.d,
+      name: prev.venue.n, kind: 'break', from: prev.brAfter, to: target
+    };
+    const ok = await editTrail(prev.stops.slice(), { venueId: prev.venue.id, brAfter: target, brMinutes: prev.brMinutes });
+    if (!ok) return null;
+    return snap;
+  }
+  // Best order: re-optimise the unlocked stops for the shortest walk, keeping
+  // locked rows fixed. Uses the session 13 ordering (nearest neighbour + 2-opt).
+  async function bestOrder() {
+    if (!trail) return null;
+    const n = trail.stops.length;
+    const locked = [];
+    for (let i = 0; i < n; i++) if (isLockedRow(i)) locked.push(i);
+    const freeIdx = [];
+    for (let i = 0; i < n; i++) if (!isLockedRow(i)) freeIdx.push(i);
+    if (freeIdx.length < 2) return null;
+    const prev = trail;
+    const prevLeg = walk.leg, prevRun = walk.run, prevStarted = walk.startedAt || 0;
+    const prevSkipped = new Set(skipped);
+    const prevOrigin = prev.origin;
+    const prevVenue = prev.venue, prevBrAfter = prev.brAfter, prevBrMinutes = prev.brMinutes;
+    const coords = Object.fromEntries(S.map((s) => [s.id, s]));
+    const freeIds = freeIdx.map((i) => prev.stops[i]);
+    // Order the free stops from the last locked stop before them (or the origin).
+    const firstFree = freeIdx[0];
+    const anchorIdx = firstFree > 0 ? firstFree - 1 : -1;
+    const anchor = anchorIdx >= 0 ? byId[prev.stops[anchorIdx]] : prev.origin;
+    const ordered = window.AurumSaved.twoOptOrder(freeIds, coords, anchor, !!prev.loop);
+    const stops = prev.stops.slice();
+    freeIdx.forEach((idx, k) => { stops[idx] = ordered[k]; });
+    let brAfter = prevBrAfter;
+    if (prevVenue && prevBrAfter >= 0) {
+      const brStopId = prev.stops[prevBrAfter];
+      const ni = stops.indexOf(brStopId);
+      if (ni >= 0) brAfter = ni;
+    }
+    const kmBefore = Math.round((prev.len || 0) / 100) / 10;
+    const snap = {
+      stops: prev.stops.slice(), venueId: prevVenue?.id || null, brAfter: prevBrAfter, brMinutes: prevBrMinutes,
+      leg: prevLeg, run: prevRun, startedAt: prevStarted, skipped: [...prevSkipped], d: walk.d,
+      name: 'Best order', kind: 'best_order'
+    };
+    const ok = await editTrail(stops, { venueId: prevVenue?.id || null, brAfter, brMinutes: prevBrMinutes });
+    if (!ok) return null;
+    const kmAfter = Math.round((trail.len || 0) / 100) / 10;
+    try { window.AurumTelemetry?.log('decision', { what: 'best_order', stops: trail.stops.map((id) => byId[id]?.n || id), kmBefore, kmAfter }); } catch (e) {}
+    return { ...snap, kmBefore, kmAfter };
+  }
+  // Walk checks for the current order and times (session 19, Part B4):
+  // opening hours at each arrival, sunset, 4-hour maximum, break timing.
+  function walkWarnings() {
+    const out = [];
+    if (!trail) return out;
+    const t = trail;
+    const it = itinerary();
+    if (!it) return out;
+    const day = t.plan?.date ? planDate(t.plan) : nowDate();
+    const sun = day ? sunsetHm(day) : null;
+    if (sun && it.totals.endsAt && it.totals.endsAt > sun) out.push({ row: null, text: `Finishes after dark — sunset ${sun}` });
+    if (it.totals.totalMinutes > 240) out.push({ row: null, text: `The walk is over 4 hours (${fmt(it.totals.totalMinutes)})` });
+    if (t.venue && t.brAfter >= 0) {
+      const brRow = it.rows.find((r) => r.type === 'break');
+      if (brRow) {
+        const arr = t.arrivals?.[t.brAfter] || day;
+        const h = window.AurumVenues?.hoursAt?.(t.venue, arr);
+        if (h && h.open === false) out.push({ row: 'break', text: `${t.venue.n} is ${h.text} at ${brRow.arrive}` });
+      }
+    }
+    return out;
   }
 
   // Remove a stop (index) or the café break ('break'). Returns a snapshot for Undo.
@@ -1676,6 +1839,7 @@
     revealVenues() { venueReveal = true; drawPins(); },
     manualArrive, rerouteFromHere, addToWalk, restoreWalk, saveWalk, isPreview,
     editTrail, removeStop, skipCurrent, undoEdit, startDetour, skipDetour, resumeDetour, arriveDetour, detourDwellFor,
+    reorderStop, applyOrder, moveBreak, bestOrder, isLockedRow, walkWarnings,
     get detour() { return detour; },
     get detourPaused() { return detourPaused; },
     setDetour(d) { detour = d || null; detourPaused = !!(d && d.arrived); if (trail) trail.detour = detour; },
