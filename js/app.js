@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '188';
+window.AurumVersion = '189';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -743,7 +743,7 @@ window.AurumVersion = '188';
     }
     checks.push({ ok: true, text: `Landmark opening hours not in our data yet — check before you go` });
     const st = Sv.getActive() ? Sv.offlineStatus(Sv.getActive()) : null;
-    const off = st?.status === 'ready' ? `Ready offline · ${st.sizeKB} MB` : 'Will download on Wi-Fi';
+    const off = st?.status === 'ready' ? `Ready offline · ${st.sizeKB >= 1024 ? (st.sizeKB / 1024).toFixed(1) + ' MB' : st.sizeKB + ' KB'}` : 'Will download on Wi-Fi';
     return `<div class="sl-head"><h2>${esc(t.title)}</h2><div class="sl-meta">${esc(meta)}</div><div class="sl-meta">${esc(sub)}</div></div>
       <ul class="ws-checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '!'} ${esc(c.text)}</li>`).join('')}</ul>
       <div class="row ws-btns"><button type="button" class="btn pri" data-act="ws-save">♥ Save</button><button type="button" class="btn" data-act="ws-share">Share link</button><button type="button" class="btn" data-act="ws-cal">Calendar</button></div>
@@ -2179,7 +2179,7 @@ window.AurumVersion = '188';
   }
   function savedCardHtml(w) {
     const st = Sv.offlineStatus(w.id);
-    const off = st.status === 'ready' ? `Ready offline · ${st.sizeKB} MB` : st.status === 'failed' ? 'Will download on Wi-Fi' : 'Will download on Wi-Fi';
+    const off = st.status === 'ready' ? `Ready offline · ${st.sizeKB >= 1024 ? (st.sizeKB / 1024).toFixed(1) + ' MB' : st.sizeKB + ' KB'}` : 'Will download on Wi-Fi';
     const when = w.date ? `${Sv.fmtDay(w.date)}${w.time ? ' · ' + w.time : ''}` : 'Any day';
     const past = Sv.isPast(w);
     const start = w.start?.label || 'Bath Spa station';
