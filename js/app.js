@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '189';
+window.AurumVersion = '190';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -296,6 +296,8 @@ window.AurumVersion = '189';
     updateWalkPill(); // pill appears only once a walk is selected
     if (!t) return;
     document.querySelectorAll('.walk').forEach((b) => b.classList.toggle('cur', b.dataset.t === t.title));
+    // Session 13: edits to a saved walk save automatically.
+    try { if (window.AurumSaved?.getActive?.()) window.AurumSaved.syncActive(t); } catch (e) {}
     status();
   }
 
