@@ -485,7 +485,7 @@
       await osrmLeg(origin, target);
     }
     const stops = [...kept, targetId];
-    return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true);
+    return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true, { replace: true });
   }
 
   function estArrival(origin, ids, brAfter) {
@@ -500,7 +500,7 @@
 
   let lastApplyError = null;
 
-  async function applyTrail(t, quiet) {
+  async function applyTrail(t, quiet, opts = {}) {
     lastApplyError = null;
     let ids = [...new Set((t.stops || []).map(normId).filter((i) => byId[i]))];
     if (!ids.length) { lastApplyError = 'No recognised places in that list.'; return false; }
@@ -605,6 +605,8 @@
     }
     const sf = ids.every((i) => byId[i].sf !== false);
     const steep = ids.some((i) => byId[i].steep);
+    // Replacing a walk: clear the old one completely before setting up the new one.
+    if (opts.replace && trail) window.AurumUI?.endWalkAndClear?.('replaced', { silent: true });
     trail = {
       title: t.title || 'Your walk', intro: t.intro || '', stops: ids, venue, brAfter, brKind, brMinutes, brArrive, brHoursText, brOpen, arrivals, legs, len,
       mins: Math.max(15, Math.round(mins / 5) * 5), sf, steep, a: t.a || byId[ids[0]].a, origin,
@@ -865,11 +867,11 @@
   }
 
   // Remove a stop (index) or the café break ('break'). Returns a snapshot for Undo.
+  // Removing the last remaining stop returns { last: true } so the caller can end the walk.
   async function removeStop(index) {
     if (!trail) return null;
     const isBreak = index === 'break';
     if (!isBreak && (index < 0 || index >= trail.stops.length)) return null;
-    if (!isBreak && trail.stops.length <= 1) return null;
     const snap = {
       stops: trail.stops.slice(), venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes,
       leg: walk.leg, run: walk.run, startedAt: walk.startedAt || 0, skipped: [...skipped], d: walk.d
@@ -880,6 +882,7 @@
       return ok ? { ...snap, name: snap.venueId ? (window.AurumVenues?.byId?.(snap.venueId)?.n || 'break') : 'break', kind: 'break' } : null;
     }
     const name = byId[trail.stops[index]]?.n || '';
+    if (trail.stops.length <= 1) return { ...snap, name, kind: 'stop', index, last: true };
     const stops = trail.stops.filter((_, i) => i !== index);
     let brAfter = trail.brAfter;
     if (trail.venue && index <= trail.brAfter) brAfter = Math.max(0, trail.brAfter - 1);
@@ -1094,7 +1097,8 @@
     window.AurumUI?.status();
   }
 
-  // Stop the walk entirely and clear it (pill Stop button)
+  // Clear the walk from the map and state. UI cleanup, banner and logging
+  // live in AurumUI.endWalkAndClear (the one end-walk path).
   function stopWalk() {
     walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     trail = null;
@@ -1103,8 +1107,10 @@
     follow = false;
     skipped = new Set();
     offRouteSince = 0; offRouteShown = false;
+    lastApplyError = null;
     window.AurumNav?.reset();
     venueReveal = false;
+    if (byId.__detour__) delete byId.__detour__;
     try { localStorage.removeItem('aurum-walk'); } catch (e) {}
     if (!gpsFixed) me = { lat: START.lat, lng: START.lng }; // keep real GPS position when fixed
     moveMe();
@@ -1112,7 +1118,6 @@
     syncMapBtn();
     window.AurumUI?.renderTrail?.();
     window.AurumUI?.status?.();
-    window.AurumUI?.banner?.('Walk ended', 'Pick a walk from the menu (top left)');
   }
 
   // One itinerary for the sheet, the tool result, the chat reply and the log.

@@ -63,6 +63,7 @@
     if (c.opener && document.contains(c.opener)) { try { c.opener.focus({ preventScroll: true }); } catch (e) {} }
     c.resolve(!!result);
   }
+  function cancelConfirm() { finishConfirm(false); }
   $('cfOk')?.addEventListener('click', () => finishConfirm(true));
   $('cfCancel')?.addEventListener('click', () => finishConfirm(false));
   $('confirm')?.addEventListener('click', (e) => { if (e.target.id === 'confirm') finishConfirm(false); });
@@ -157,6 +158,6 @@
   });
 
   window.AurumPopup = { open: popupOpen, close: popupCloseNow, isOpen: () => !$('appPopup')?.hidden };
-  window.AurumDialog = { showConfirm, showToast, hideToast };
+  window.AurumDialog = { showConfirm, cancelConfirm, showToast, hideToast };
   window.showConfirm = showConfirm;
 })();

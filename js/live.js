@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=185')
+      sdkPromise = import('/vendor/genai.js?v=186')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1191,7 +1191,7 @@
           brMinutes: args.break_minutes || null, requireOpen: !!breakVenue,
           budgetMin: args.duration_minutes || null, gentle: !!args.step_free, withChildren: !!args.with_children,
           source: via, requestedVenue: breakVenue?.n || null
-        }, true);
+        }, true, { replace: true });
         if (!ok) return { ok: false, error: M.lastApplyError || 'Could not draw that walk.' };
         try { UI?.status?.(); } catch (e) {}
         const t = M.trail;
@@ -1263,8 +1263,7 @@
         return { ok: true, style: 'brief', brief: `Opened Maps for ${q}`, openedInMaps: q, url };
       }
       if (name === 'clear_walk') {
-        M.stopWalk();
-        try { UI?.status?.(); } catch (e) {}
+        UI?.endWalkAndClear?.(via);
         return { ok: true, cleared: true };
       }
       if (name === 'get_my_surroundings') {
@@ -1470,7 +1469,7 @@
         }
         if (!found) return { ok: false, error: 'Place not found. Use an id from find_nearby.' };
         if (mode === 'end_walk') {
-          M.stopWalk();
+          UI?.endWalkAndClear?.(via, { silent: true });
           const res = await M.startDetour(foundKind, found);
           return res.ok ? { ok: true, mode, name: found.name } : { ok: false, error: res.error || 'Could not route there.' };
         }
@@ -1555,10 +1554,13 @@
         }
         if (idx < 0) return { ok: false, error: `"${args.name}" is not on the walk. Stops: ${t.stops.map((id) => M.byId[id]?.n).join(', ')}.` };
         if (idx < M.walk.leg) return { ok: false, error: `${M.byId[t.stops[idx]]?.n} has already been visited and can't be removed.` };
-        if (t.stops.length <= 1) return { ok: false, error: 'A walk needs at least one stop.' };
         const name = M.byId[t.stops[idx]]?.n || '';
         const snap = await M.removeStop(idx);
         if (!snap) return { ok: false, error: 'Could not remove that stop.' };
+        if (snap.last) {
+          UI?.endWalkAndClear?.('last_stop_removed');
+          return { ok: true, removed: name, ended: true, stops: [], stopsNow: '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off and ended the walk."' };
+        }
         UI?.refreshStopList?.();
         try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: name, via, stopsLeft: M.trail.stops.length }); } catch (e) {}
         return { ok: true, removed: name, stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off the walk." Never mention the removed stop again.' };
@@ -1579,8 +1581,11 @@
         UI?.refreshStopList?.();
         try { window.AurumTelemetry?.log('walk_edit', { action: 'skip', stop: snap.name, via, stopsLeft: M.trail.stops.length }); } catch (e) {}
         const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
-        if (!next) setTimeout(() => UI?.showEndCard?.(), 400);
-        return { ok: true, skipped: snap.name, next: next || null, stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one."' };
+        if (!next) {
+          UI?.endWalkAndClear?.('last_stop_removed');
+          return { ok: true, skipped: snap.name, next: null, ended: true, stopsNow: '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one — that was the last stop, so the walk is finished."' };
+        }
+        return { ok: true, skipped: snap.name, next, stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one."' };
       }
       if (name === 'walk_control') {
         const action = String(args.action || '');
@@ -1604,15 +1609,18 @@
           UI?.renderTrail?.(); UI?.status?.();
           M.saveWalk?.();
           const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
-          if (!next) setTimeout(() => UI?.showEndCard?.(), 400);
-          return { ok: true, action, skipped: skippedName, next: next || null };
+          if (!next) {
+            UI?.endWalkAndClear?.('last_stop_removed');
+            return { ok: true, action, skipped: skippedName, next: null, ended: true };
+          }
+          return { ok: true, action, skipped: skippedName, next };
         }
         if (action === 'reroute_from_here') {
           const ok = await M.rerouteFromHere();
           return ok ? { ok: true, action } : { ok: false, error: 'Could not re-route from here.' };
         }
         if (action === 'end_walk') {
-          M.stopWalk();
+          UI?.endWalkAndClear?.(via);
           return { ok: true, action };
         }
         if (action === 'next_stop_info') {

@@ -1,4 +1,19 @@
-﻿## Session 18 — venues update from attached venues.json (v185)
+﻿## Session 18 — ending a walk clears everything (v186)
+
+Brief: `18 Session - ending a walk clears everything.txt`. Bumped to v186. `node --check` clean; `npm run check-text` clean; `npm test` 88/88 (8 new tests in `scripts/test-session18.mjs`).
+
+### One end path
+- `js/app.js` `endWalkAndClear(reason, opts)` (exported on `AurumUI`): returns false if no trail; captures stopsTotal/stopsVisited; calls `M.stopWalk()` first; exits pocket; closes the walk-related sheet (`stops`/`toilet`/`detour`) with `S.close('walk_end')`; unless `opts.keepEndCard` closes `#walkEnd` and clears `endSummary`/thumbnails; closes `pocketIntro`; `AurumDialog.cancelConfirm()`; `hideToast()`; stops voice/speechSynthesis; hides `#pocketHint`; `stopBatteryLog()`; resets `endShownFor`; sends `[WALK] The visitor has ended the walk…` when `!opts.silent && !opts.noNote && AurumCall.isActive() && AurumLive.connected`; logs `walk` `{action:'end', reason, stopsVisited, stopsTotal}`; unless silent shows banner "Walk ended" with a single "Choose another walk" button (opens menu).
+- Reasons: `button`, `voice`/`chat` (`clear_walk`, `walk_control end_walk`, `go_to_nearby end_walk`), `last_stop_removed` (skip/remove last stop via stop list, `toggleStopOnWalk`, `skip_stop`, `remove_stop`, `walk_control skip_next`), `finished` (end-of-walk card), `replaced` (new walk via `applyTrail(..., {replace:true})` from build, `pickPreset`, offline walk, `guideTo`, `show_walk`).
+- `endWalk()` (button) calls `endWalkAndClear('button', { noNote: true })` then `AurumCall.closeTalk('endwalk')` — order matters so `closeTalk` sees no trail and skips `afterStopCall`/`showEndCard`.
+- `showEndCard()` captures summary + thumbnails, logs `walk-complete`, then `endWalkAndClear('finished', { silent: true, keepEndCard: true })`, hides `#status`, opens `#walkEnd`. `closeEndCard()` clears any remaining trail.
+- `js/map.js`: `applyTrail(t, quiet, opts)` clears the old walk with `endWalkAndClear('replaced', { silent: true })` only when `opts.replace` is true (internal rebuilds — `editTrail`, `addToWalk`, `rerouteFromHere`, `addVenueBreak`, detour, `restoreWalk`, `replanFromHere` — do not pass it). `stopWalk()` now only clears trail/state/storage/detour/nav and redraws (no banner, no sheet close). `removeStop` returns `{ last: true }` for the last stop. `guideTo` passes `{ replace: true }`.
+- `js/live.js`: `clear_walk`, `walk_control end_walk`, `go_to_nearby end_walk` call `endWalkAndClear`; `remove_stop`/`skip_stop`/`walk_control skip_next` on the last stop end the walk and return `{ ended: true, stopsNow: '' }`. No `M.stopWalk()` left in live.js.
+- `js/dialogs.js`: `cancelConfirm()` exported on `AurumDialog`.
+- `js/app.js`: `banner()` supports a single button; stop list shows the ✕ remove button on the last stop too (removed "A walk needs at least one stop").
+- Place cards opened from the map stay open when a walk ends; only walk-related UI closes.
+
+## Session 18 — venues update from attached venues.json (v185)
 
 Attached `C:\Users\macbo\Downloads\venues.json` (78 venues) merged into `js/venues.json`: 27 new venues added (bakeries, cafés, pubs, restaurants, 9 outside Bath), 9 existing venues updated (addresses/hours). 4 new venues had no coordinates — geocoded via Nominatim: Society Café (The Corridor) 51.38225,-2.35933; Coffever 51.38237,-2.35990; Sonder 51.38335,-2.36039; Blaax Coffee Co 51.38537,-2.38025. Zones recomputed (centre ≤900 m, edge ≤3 km, outside >3 km): 61 centre, 8 edge, 9 outside. `near` (3 nearest POIs) filled for all new venues. No review/rating fields; no partners; none unverified.
 

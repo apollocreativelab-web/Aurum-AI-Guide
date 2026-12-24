@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '185';
+window.AurumVersion = '186';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -197,9 +197,14 @@ window.AurumVersion = '185';
       if (opts?.buttons?.length) {
         bb.hidden = false;
         const [x, y] = opts.buttons;
-        $('banA').textContent = x.label; $('banB').textContent = y.label;
+        $('banA').textContent = x.label;
         $('banA').onclick = (e) => { e.stopPropagation(); $('banner').classList.remove('on'); x.onClick?.(); };
-        $('banB').onclick = (e) => { e.stopPropagation(); $('banner').classList.remove('on'); y.onClick?.(); };
+        const bB = $('banB');
+        if (bB) {
+          bB.hidden = !y;
+          if (y) { bB.textContent = y.label; bB.onclick = (e) => { e.stopPropagation(); $('banner').classList.remove('on'); y.onClick?.(); }; }
+          else bB.onclick = null;
+        }
       } else { bb.hidden = true; $('banA').onclick = null; $('banB').onclick = null; }
     }
     $('banner').classList.add('on');
@@ -518,6 +523,7 @@ window.AurumVersion = '185';
       if (i < M.walk.leg) { banner('Already visited', `${s.n} is behind you on this walk`); return; }
       const snap = await M.removeStop(i);
       if (!snap) { banner('Can\'t remove that stop', 'A walk needs at least one stop'); return; }
+      if (snap.last) { endWalkAndClear('last_stop_removed'); return; }
       try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: s.n, via: 'tap', stopsLeft: M.trail.stops.length }); } catch (e) {}
       tellHannahWalk('removed', s.n);
       window.AurumDialog?.showToast(`Removed ${s.n}`, 'Undo', async () => {
@@ -590,7 +596,7 @@ window.AurumVersion = '185';
         const now = i === M.walk.leg;
         const cls = isSkipped ? 'skipped' : done ? 'done' : now ? 'now' : '';
         const sub = isSkipped ? 'Skipped' : done ? `Visited · ${r.arrive === 'Visited' ? '' : ''}${r.arrive}` : now ? `Now${r.arrive ? ` · ${r.arrive}` : ''}` : r.arrive;
-        const right = now ? `<button type="button" class="sl-btn sl-skip" data-act="skip">Skip</button>` : (!done && !isSkipped && t.stops.length > 1 ? `<button type="button" class="sl-btn sl-x" data-act="remove" data-i="${i}" aria-label="Remove ${esc(s.n)}">×</button>` : '');
+        const right = now ? `<button type="button" class="sl-btn sl-skip" data-act="skip">Skip</button>` : (!done && !isSkipped ? `<button type="button" class="sl-btn sl-x" data-act="remove" data-i="${i}" aria-label="Remove ${esc(s.n)}">×</button>` : '');
         h += `<li class="sl-row ${cls}" data-i="${i}"><span class="sl-n">${done || isSkipped ? '✓' : i + 1}</span><span class="sl-t">${esc(s.n)}<span class="sl-s${now ? ' now' : ''}">${esc(sub)}</span></span>${right}</li>`;
       } else if (r.type === 'break') {
         const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
@@ -598,7 +604,6 @@ window.AurumVersion = '185';
       }
     });
     h += '</ul>';
-    if (t.stops.length <= 1) h += '<div class="sl-hint">A walk needs at least one stop</div>';
     h += `<button type="button" class="sl-add" data-act="add"><span class="sl-n">+</span>Add a stop</button><div id="slSearch"></div>`;
     return h;
   }
@@ -612,6 +617,7 @@ window.AurumVersion = '185';
       if (act === 'skip') {
         const snap = await M.skipCurrent();
         if (!snap) return;
+        if (!M.trail || M.walk.leg >= M.trail.stops.length) { endWalkAndClear('last_stop_removed'); return; }
         try { window.AurumTelemetry?.log('walk_edit', { action: 'skip', stop: snap.name, via: 'tap', stopsLeft: M.trail.stops.length }); } catch (e) {}
         tellHannahWalk('skipped', snap.name);
         window.AurumDialog?.showToast(`Skipped ${snap.name}`, 'Undo', async () => {
@@ -625,6 +631,7 @@ window.AurumVersion = '185';
         const i = Number(b.dataset.i);
         const snap = await M.removeStop(i);
         if (!snap) { banner('Can\'t remove that stop', 'A walk needs at least one stop'); return; }
+        if (snap.last) { endWalkAndClear('last_stop_removed'); return; }
         try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: snap.name, via: 'tap', stopsLeft: M.trail.stops.length }); } catch (e) {}
         tellHannahWalk('removed', snap.name);
         window.AurumDialog?.showToast(`Removed ${snap.name}`, 'Undo', async () => {
@@ -697,10 +704,46 @@ window.AurumVersion = '185';
     });
     if (ok) endWalk();
   }
-  function endWalk() {
-    try { window.AurumPocket?.exit?.(); } catch (e) {}
-    try { window.AurumCall?.closeTalk?.('endwalk'); } catch (e) {}
+  // One end-walk path (session 18): every way a walk can end calls this.
+  // Clears the map/state/storage first, then closes walk-related UI, tells
+  // Hannah during a call, logs the end and shows the "Walk ended" banner.
+  function endWalkAndClear(reason, opts = {}) {
+    const t = M.trail;
+    if (!t) return false;
+    const stopsTotal = t.stops.length;
+    const stopsVisited = Math.min(M.walk.leg, stopsTotal);
     M.stopWalk();
+    try { window.AurumPocket?.exit?.(); } catch (e) {}
+    const S = window.AurumSheet;
+    if (S?.isOpen) {
+      const walkSheet = S.kind === 'stops' || sheetMode === 'stops' || sheetMode === 'toilet' || sheetMode === 'detour';
+      if (walkSheet) { S.close('walk_end'); sheetMode = null; sheetItem = null; }
+    }
+    if (!opts.keepEndCard) {
+      closeModal('walkEnd');
+      endSummary = null; endThumbCanvas = null; endThumbShare = null;
+    }
+    closeModal('pocketIntro');
+    try { window.AurumDialog?.cancelConfirm?.(); } catch (e) {}
+    try { window.AurumDialog?.hideToast?.(); } catch (e) {}
+    try { window.AurumVoice?.stopSpeaking?.(); } catch (e) {}
+    try { window.speechSynthesis?.cancel?.(); } catch (e) {}
+    const ph = $('pocketHint'); if (ph) { ph.classList.remove('on'); ph.hidden = true; }
+    clearTimeout(pocketHintTimer);
+    stopBatteryLog();
+    endShownFor = null;
+    if (!opts.silent && !opts.noNote && window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
+      try { window.AurumLive.sendClientContent('[WALK] The visitor has ended the walk. Acknowledge briefly and do not mention the next stop or the walk again unless they ask.'); } catch (e) {}
+    }
+    try { window.AurumTelemetry?.log('walk', { action: 'end', reason: reason || 'button', stopsVisited, stopsTotal }); } catch (e) {}
+    if (!opts.silent) {
+      banner('Walk ended', '', { id: 'walk-ended', ms: 10000, buttons: [{ label: 'Choose another walk', onClick: () => openModal('menu') }] });
+    }
+    return true;
+  }
+  function endWalk() {
+    endWalkAndClear('button', { noNote: true });
+    try { window.AurumCall?.closeTalk?.('endwalk'); } catch (e) {}
   }
 
   // ---- Session 14: visitor needs (B3), kept on the phone only ----
@@ -870,7 +913,7 @@ window.AurumVersion = '185';
         const ok = await window.AurumDialog.showConfirm({ id: 'end-walk-station', title: 'End the walk here?', message: 'Hannah will take you to ' + r.name + '.', confirmText: 'End walk', cancelText: 'Keep going', destructive: true });
         if (!ok) return;
       }
-      M.stopWalk();
+      endWalkAndClear('button', { silent: true });
       const res = await M.startDetour('getting_back', r);
       if (res.ok) banner(`Heading to ${r.name}`, `About ${r.walkMin} min walk`);
       return;
@@ -1123,7 +1166,7 @@ window.AurumVersion = '185';
     r.hungry = r.hungry || /hungry|eat|food|bite|meal/.test(q.toLowerCase());
     r.budgetMin = r.budgetMin || parseBudget(q);
     r.source = 'chat';
-    await M.applyTrail(r);
+    await M.applyTrail(r, false, { replace: true });
     window.AurumUIEnsureGpsExplained?.();
     if (fallbackKind === 'offline') r.intro = "I've planned this one offline. I can refine it when you have signal. " + (r.intro || '');
     else if (fallbackKind === 'unreachable') r.intro = "I couldn't reach my planner, so here's a simpler walk. " + (r.intro || '');
@@ -1151,7 +1194,7 @@ window.AurumVersion = '185';
   async function pickPreset(title) {
     const p = PRE.find((x) => x.title === title);
     if (p) {
-      await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' });
+      await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' }, false, { replace: true });
       if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
         const stops = (M.trail?.stops || p.stops).map((id) => byId[id]?.n || id);
         try { window.AurumLive.sendClientContent(window.AurumCall.presetNote?.(p.title, stops) || `[WALK] The visitor has started the ready-made walk "${p.title}": ${stops.join(', ')}. Talk about this walk. Do not replace it with show_walk unless the visitor asks to change it.`); } catch (e) {}
@@ -1175,6 +1218,9 @@ window.AurumVersion = '185';
   // ---- End-of-walk card (session 06 item 1) ----
   let endShownFor = null;
   let endRating = 0;
+  let endSummary = null;
+  let endThumbCanvas = null;
+  let endThumbShare = null;
   function showEndCard() {
     const t = M.trail;
     if (!t || M.walk.leg < t.stops.length) return;
@@ -1183,6 +1229,9 @@ window.AurumVersion = '185';
     endShownFor = key;
     const sum = M.walkSummary ? M.walkSummary() : null;
     if (!sum) return;
+    endSummary = sum;
+    endThumbCanvas = M.walkThumb ? M.walkThumb(600, 300) : null;
+    endThumbShare = M.walkThumb ? M.walkThumb(1080, 540) : null;
     $('weTitle').textContent = sum.title;
     const visitedN = sum.visited.length;
     const meta = [`${visitedN} of ${sum.total} stop${sum.total === 1 ? '' : 's'} visited`];
@@ -1193,8 +1242,7 @@ window.AurumVersion = '185';
     const th = $('weThumb');
     if (th) {
       th.innerHTML = '';
-      const c = M.walkThumb ? M.walkThumb(600, 300) : null;
-      if (c) th.appendChild(c);
+      if (endThumbCanvas) th.appendChild(endThumbCanvas);
     }
     const fb = $('weFact');
     if (fb) {
@@ -1207,14 +1255,24 @@ window.AurumVersion = '185';
     const rb = $('weRateBox'); if (rb) rb.hidden = true;
     const rm = $('weRateMsg'); if (rm) rm.textContent = '';
     const cm = $('weComment'); if (cm) cm.value = '';
+    const send = $('weSend'); if (send) send.disabled = false;
     endRating = 0;
     document.querySelectorAll('#weStars button').forEach((b) => b.classList.remove('on'));
     try { window.AurumTelemetry?.log('milestone', { name: 'walk-complete', title: sum.title, visited: visitedN, skipped: sum.skipped.length, metres: sum.distanceM, minutes: sum.minutes }); } catch (e) {}
+    // The walk is finished: clear it from the map and storage now, keeping
+    // the card's captured summary and thumbnail on screen.
+    endWalkAndClear('finished', { silent: true, keepEndCard: true });
+    const st = $('status'); if (st) { st.hidden = true; st.innerHTML = ''; st.onclick = null; }
     openModal('walkEnd');
   }
-  $('weX')?.addEventListener('click', () => closeModal('walkEnd'));
-  $('walkEnd')?.addEventListener('click', (e) => { if (e.target.id === 'walkEnd') closeModal('walkEnd'); });
-  $('weAnother')?.addEventListener('click', () => { closeModal('walkEnd'); openModal('menu'); });
+  function closeEndCard() {
+    closeModal('walkEnd');
+    if (M.trail) endWalkAndClear('finished', { silent: true, keepEndCard: true });
+    endSummary = null; endThumbCanvas = null; endThumbShare = null;
+  }
+  $('weX')?.addEventListener('click', closeEndCard);
+  $('walkEnd')?.addEventListener('click', (e) => { if (e.target.id === 'walkEnd') closeEndCard(); });
+  $('weAnother')?.addEventListener('click', () => { closeEndCard(); openModal('menu'); });
   $('weRate')?.addEventListener('click', () => {
     const rb = $('weRateBox');
     if (rb) { rb.hidden = false; rb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -1227,7 +1285,7 @@ window.AurumVersion = '185';
   $('weSend')?.addEventListener('click', () => {
     const msg = $('weRateMsg');
     if (!endRating) { if (msg) msg.textContent = 'Tap a star first.'; return; }
-    const sum = M.walkSummary ? M.walkSummary() : null;
+    const sum = endSummary || (M.walkSummary ? M.walkSummary() : null);
     const comment = ($('weComment')?.value || '').trim().slice(0, 500);
     try {
       // GDPR-SENSITIVE: free-text walk rating comment (full mode only)
@@ -1237,10 +1295,10 @@ window.AurumVersion = '185';
     const send = $('weSend'); if (send) send.disabled = true;
   });
   $('weShare')?.addEventListener('click', async () => {
-    const sum = M.walkSummary ? M.walkSummary() : null;
+    const sum = endSummary || (M.walkSummary ? M.walkSummary() : null);
     if (!sum) return;
     const text = `${sum.title} — ${sum.visited.length} stops, ${km(sum.distanceM)}, ${fmt(sum.minutes)} with Hannah, my guide to Bath.${sum.fact ? ` Favourite fact: ${sum.fact.title} — ${sum.fact.fact}` : ''}`;
-    const canvas = M.walkThumb ? M.walkThumb(1080, 540) : null;
+    const canvas = endThumbShare || (M.walkThumb ? M.walkThumb(1080, 540) : null);
     let file = null;
     if (canvas && canvas.toBlob) {
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
@@ -1494,7 +1552,7 @@ window.AurumVersion = '185';
         return `I can't plan a new walk without signal, and I don't want to replace "${M.trail.title}" while you're on it. Shall I plan a new walk instead of this one when you have signal?`;
       }
       const w = local(q);
-      M.applyTrail(w);
+      M.applyTrail(w, false, { replace: true });
       return `I've planned this one offline. I can refine it when you have signal. I've put "${w.title}" on the map: ${w.stops.map((i) => byId[i].n).join(', ')}.`;
     }
     const F = window.AurumFacts;
@@ -1964,7 +2022,7 @@ window.AurumVersion = '185';
 
   // ---- Expose for map.js / call.js ----
   window.AurumUI = {
-    openModal, closeModal, openStop, openVenue, openCluster, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk,
+    openModal, closeModal, openStop, openVenue, openCluster, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk, endWalkAndClear,
     refreshStopList, walkStopsLine, tellHannahWalk, detourArrive, skipDetourFromUi, openDetourCard, openToiletCard, openNearby, cacheDetourClip,
     setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,
