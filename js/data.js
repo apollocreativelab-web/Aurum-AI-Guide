@@ -2103,12 +2103,6 @@ window.AURUM_DATA = {
   "A rainy day, mostly indoors",
   "Children who love science and parks"
  ],
- "GX": [
-  "Take a photo and ask",
-  "Why is Bath built of golden stone?",
-  "What should I look for here?",
-  "Plan me a 90-minute walk ending with lunch"
- ],
  "LANGS": [
   [
    "en",

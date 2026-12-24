@@ -1,9 +1,9 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '186';
+window.AurumVersion = '187';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
-  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, GX = D.GX, LANGS = D.LANGS, LAYERS = D.LAYERS || [];
+  const S = D.S, V = D.V, START = D.START, PRE = D.PRE, EX = D.EX, LANGS = D.LANGS, LAYERS = D.LAYERS || [];
   const M = window.AurumMap;
   const byId = M.byId;
   const $ = (id) => document.getElementById(id);
@@ -174,6 +174,19 @@ window.AurumVersion = '186';
     if (sc) sc.scrollTop = sc.scrollHeight;
   }
   $('pillAvatar')?.addEventListener('click', () => { if (!window.AurumCall?.isActive?.()) openChat(); }); // tap Hannah's picture = chat (not during a call)
+  // iOS Safari doesn't resize the layout viewport for the keyboard: fit the chat to the visual viewport.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fitChat = () => {
+      const el = $('chat'); if (!el) return;
+      el.style.top = vv.offsetTop + 'px';
+      el.style.height = vv.height + 'px';
+      el.style.bottom = 'auto';
+      if (el.classList.contains('on')) scrollMsgsTo(msgs.length - 1);
+    };
+    vv.addEventListener('resize', fitChat);
+    vv.addEventListener('scroll', fitChat);
+  }
   $('chatX')?.addEventListener('click', () => closeModal('chat'));
   $('chat')?.addEventListener('click', (e) => { if (e.target.id === 'chat') closeModal('chat'); });
 
@@ -1381,7 +1394,11 @@ window.AurumVersion = '186';
     msgs[i].t = t; if (off) msgs[i].off = true; saveMemory();
     const sc = $('chatBody'); const keep = sc ? sc.scrollTop : 0;
     renderMsgs();
-    if (sc) sc.scrollTop = keep; // streaming: don't yank the view away from the start of the answer
+    if (!sc) return;
+    const el = $('msgs').children[i];
+    // Short answer: keep the newest message in view. Long answer: don't yank the view away from its start.
+    if (el && el.offsetHeight <= sc.clientHeight - 24) sc.scrollTop = sc.scrollHeight;
+    else sc.scrollTop = keep;
   }
   function recentHistory(n) { return msgs.slice(-n).map((m) => ({ r: m.r, t: m.img ? '[sent a photo] ' + m.t : m.t })); }
   function clearMemory() {
@@ -1704,12 +1721,6 @@ window.AurumVersion = '186';
     busy = false;
   }
   $('gform')?.addEventListener('submit', (e) => { e.preventDefault(); const v = $('gin').value; $('gin').value = ''; ask(v); });
-  $('gx').innerHTML = GX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  $('gx')?.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.textContent === 'Take a photo and ask') { $('photo').click(); return; }
-    ask(b.textContent);
-  });
 
   // ---- Photo (session 08 item 9) ----
   // Shrink to <=1024px JPEG q0.7 (<=150KB target); 768px when the link is slow.

@@ -1,4 +1,14 @@
-﻿## Session 18 — ending a walk clears everything (v186)
+﻿## Session 20 — remove suggestion chips from chat (v187)
+
+Brief: `20 Session - remove suggestion chips in chat.txt`. Bumped to v187. `node --check` clean; `npm run check-text` clean; `npm test` 88/88.
+
+- Removed the chat suggestion chips completely: `#gx` markup in `index.html`, `GX` array in `js/data.js`, `GX` import and `#gx` build/click handlers in `js/app.js`, `.chatfoot` grid gap in `styles.css`. Input row unchanged (camera, input, mic, send).
+- Chat fills the freed space: `#chat .box` `max-height:92%` (falls back to `92svh`), `.chatfoot` no longer a grid.
+- Keyboard: viewport meta adds `interactive-widget=resizes-content` (Android Chrome resizes the layout viewport); `visualViewport` resize/scroll listener in `js/app.js` sets `#chat` top/height to the visual viewport (iOS Safari) and re-scrolls to the newest message.
+- `setMsg` now scrolls to the bottom when the answer is short (≤ viewport − 24 px) so the newest message is never hidden behind the input row; long answers keep the start in view.
+- Verified in browser (360×732 and 412×915): no chips before or after sending, message list fills to the input row, latest message fully visible, simulated keyboard (visualViewport 500 px) keeps input row and latest message visible, camera button still opens the photo picker, no new console errors (only local dev 404s for `/api/*`).
+
+## Session 18 — ending a walk clears everything (v186)
 
 Brief: `18 Session - ending a walk clears everything.txt`. Bumped to v186. `node --check` clean; `npm run check-text` clean; `npm test` 88/88 (8 new tests in `scripts/test-session18.mjs`).
 

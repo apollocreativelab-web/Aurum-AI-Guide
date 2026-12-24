@@ -52,7 +52,7 @@ Audience: older + international tourists. Minimal icon-only UI over full-screen 
 ## Key files
 - `index.html` — app shell: Start page, map, `#hannahPill` (idle/call/ring modes), modals (chat/menu/story/settings/walkInfo), scripts.
 - `styles.css` — 4 themes, frosted glass, pill/mode styles, layer pin styles.
-- `js/data.js` — `window.AURUM_DATA`: 93 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos; `checked` date on verified stories; `changeable` flag), 6 sample venues (sample:true, demo only), START, 20 PRE walks, EX/GX, LANGS, LAYERS.
+- `js/data.js` — `window.AURUM_DATA`: 93 POIs (id,n,lat,lng,t,m,p,a,s,layer; 18 with photos; `checked` date on verified stories; `changeable` flag), 6 sample venues (sample:true, demo only), START, 20 PRE walks, EX, LANGS, LAYERS.
 - `js/facts.json` — sourced Bath "nuggets" (id,lat,lng,title,fact,themes,kind,era,stop?,source,sourceUrl?,confidence,visible). Built by `scripts/facts/`; loaded lazily by `js/facts.js`, cached by SW for offline. Never put all facts in a prompt — retrieve via `AurumFacts.nearby/search` (max ~8–15).
 - `js/facts.js` — facts layer: lazy load, ~150 m grid index, token search, session told-list. Exposes `window.AurumFacts`.
 - `js/telemetry.js` — local-only field diagnostics (Mac testing): IndexedDB queue (cap 5000, probes dropped first), fetch wrapper in app.js (category/duration/status, 10% success sample), 30s `/api/ping` probes, call summaries from live.js, milestones/errors. Export via Settings → Copy/Download log (JSONL) to paste into the coding agent. Nothing uploaded. See "GDPR-sensitive logging" below.
