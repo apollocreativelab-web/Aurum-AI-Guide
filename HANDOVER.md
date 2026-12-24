@@ -1,4 +1,11 @@
-﻿## Session 17 — place card opens straight to the large view (v184)
+﻿## Session 18 — venues update from attached venues.json (v185)
+
+Attached `C:\Users\macbo\Downloads\venues.json` (78 venues) merged into `js/venues.json`: 27 new venues added (bakeries, cafés, pubs, restaurants, 9 outside Bath), 9 existing venues updated (addresses/hours). 4 new venues had no coordinates — geocoded via Nominatim: Society Café (The Corridor) 51.38225,-2.35933; Coffever 51.38237,-2.35990; Sonder 51.38335,-2.36039; Blaax Coffee Co 51.38537,-2.38025. Zones recomputed (centre ≤900 m, edge ≤3 km, outside >3 km): 61 centre, 8 edge, 9 outside. `near` (3 nearest POIs) filled for all new venues. No review/rating fields; no partners; none unverified.
+
+`js/venues.js` `parseHours` now handles comma-separated split ranges (e.g. `Tu-Sa 12:00-15:00,17:30-21:00`) — 14 venues use them, 6 were previously unparseable (Noya's Kitchen, Chez Dominique, La Terra, Upstairs Landrace, Sotto Sotto, Oak). Verified: Noya's Wed 13:00 open until 15:00, 16:00 opens 17:30, 19:00 open until 21:00; La Terra Mon closed.
+
+Tests: `scripts/test-session14.mjs` updated for 78 venues and dogs-set venues. `npm test` 80/80; `npm run check-text` clean. Bumped to v185.
+## Session 17 — place card opens straight to the large view (v184)
 
 Brief: `17 Session - place card opens straight to the large view.txt`. Bumped to v184. `node --check` clean; `npm run check-text` clean; `npm test` 80/80.
 
@@ -422,5 +429,6 @@ Brief: `Priority - Voice cut-off fixes 17 Dec.txt`. One commit per item; `node -
 - One benign 404 console error remains in the harness (not investigated; likely favicon/manifest asset).
 - `AGENTS.md` updated: map button replaces "no location button".
 - Pre-existing unrelated working-tree changes left untouched: `.gitignore`, `package-lock.json`, `poi-coordinates-needed.*`, `scripts/venues/report.mjs`.
+
 
 
