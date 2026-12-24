@@ -46,7 +46,7 @@
     if (/^24\/7$/i.test(raw)) return [{ days: new Set(DAYS), open: 0, close: 1440, allDay: true }];
     const rules = [];
     for (const part of raw.split(';')) {
-      const m = part.trim().match(/^([A-Za-z,\-\s]+)\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/);
+      const m = part.trim().match(/^([A-Za-z,\-\s]+?)\s+((?:\d{1,2}:\d{2}-\d{1,2}:\d{2})(?:,\s*\d{1,2}:\d{2}-\d{1,2}:\d{2})*)$/);
       if (!m) continue;
       const days = new Set();
       for (const tok of m[1].split(',')) {
@@ -59,8 +59,11 @@
         } else if (DAYS.includes(t)) days.add(t);
       }
       const toMin = (s) => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm; };
-      const open = toMin(m[2]), close = toMin(m[3]);
-      rules.push({ days, open, close, allDay: open === 0 && close === 1440 });
+      for (const range of m[2].split(',')) {
+        const [a, b] = range.trim().split('-');
+        const open = toMin(a), close = toMin(b);
+        rules.push({ days, open, close, allDay: open === 0 && close === 1440 });
+      }
     }
     return rules.length ? rules : null;
   }

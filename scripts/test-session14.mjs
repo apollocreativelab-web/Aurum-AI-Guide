@@ -146,8 +146,13 @@ test('food: blank dogs/diet never shows as yes', async () => {
   const { sandbox } = makeEngine();
   await sandbox.AurumAmenities.load();
   const res = await sandbox.AurumAmenities.findFood('lunch', { dogs: true }, { lat: 51.38148, lng: -2.35873 }, new Date('2026-12-19T12:00:00'));
-  assert.equal(res.exact, false, 'no venue has dogs set yet');
-  assert.ok(res.near.every((r) => r.missing.includes('dogs not known')));
+  const all = res.exact ? res.results : res.near;
+  assert.ok(all.length > 0);
+  for (const r of all) {
+    const v = venues.find((x) => x.id === (r.venueId || r.id));
+    if (v && v.dogs) assert.ok(['inside', 'outside_only'].includes(v.dogs), `${r.name} has dogs set`);
+    else assert.ok(r.missing.includes('dogs not known'), `${r.name} blank dogs is reported as not known`);
+  }
 });
 
 test('other kinds: cash, pharmacy, water, getting_back, help return ranked rows', async () => {
@@ -213,8 +218,8 @@ function makeRealEngine() {
   return sandbox;
 }
 
-test('Fix 1: venues.json is the v170 set (51 venues, none unverified, diet migrated)', () => {
-  assert.equal(venues.length, 51);
+test('Fix 1: venues.json is the v170 set (78 venues, none unverified, diet migrated)', () => {
+  assert.equal(venues.length, 78);
   assert.equal(venues.filter((v) => v.unverified).length, 0);
   assert.ok(venues.filter((v) => (v.diet || []).includes('vegan_options')).length >= 5);
   const btp = venues.find((v) => v.n === 'Boston Tea Party');
