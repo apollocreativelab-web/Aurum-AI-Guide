@@ -1,4 +1,27 @@
-﻿## Session 20 — remove suggestion chips from chat (v187)
+## Session 19 — reorder stops in a walk (v194)
+
+Brief: `19 Session - reorder stops in a walk.txt`. Bumped to v194. `node --check` clean; `npm run check-text` clean; `npm test` 99/99 (11 new tests in `scripts/test-session19.mjs`).
+
+### Part A — stop list
+- `js/app.js` `stopListHtml()`: each stop row has a `≡` drag handle on the left (`data-act="drag-handle"`, `data-i`); locked rows get a hidden handle. Header has `Reorder` (toggles ▲▼ on every unlocked row, including the break) and `Best order` buttons. Break row is movable (`data-break="1"`, `data-i = brAfter`). Detours and the return row have no handle.
+- `bindStopDrag(body)`: pointer events on the handle only (list scroll and sheet drag untouched); row lifts (`translateY`), other rows shift aside, haptic tick (`navigator.vibrate(8)`), auto-scroll near the sheet edges, drop index from row rects.
+- `js/map.js`: `isLockedRow(i)` (detour, or started && i <= walk.leg; before start nothing is locked), `reorderStop(from,to)`, `applyOrder(stops)` (whole order in one go, locked rows must keep their stop), `moveBreak(to)`, `bestOrder()` (locks fixed, free stops ordered with `AurumSaved.twoOptOrder` anchored at the last locked stop or origin, logs `decision` `{what:'best_order', stops, kmBefore, kmAfter}`), `walkWarnings()` (sunset, 4-hour max, break venue closed at arrival). `editTrail` now honours `opts.venueId/brAfter/brMinutes` (needed for `moveBreak`).
+- `js/app.js` `doReorder(from,to,via)` debounces 400 ms (`reorderPending`, `flushReorder` → `M.applyOrder`), shows the new order at once with `…` times, logs `walk_edit` `{action:'reorder', via, fromIndex, toIndex, minutesBefore, minutesAfter, kmBefore, kmAfter, warnings}`, toast `Moved <name>` with Undo (`M.undoEdit`, logs `action:'undo'`), `tellHannahWalk('reordered', …)`. `doBestOrder(via)` logs `walk_edit` `best_order`, banner shorter/already good, toast Undo.
+- `js/map.js` `straightLeg` now ×1.3; `osrmRoute` catch logs `routing` `{action:'fallback', reason, legs}`. `applyTrail` preset reverse guard skips edited walks (`noReverse`).
+- `styles.css`: `.sl-tools`, `.sl-warn`, `.sl-warnrow`, `.sl-handle`, `.sl-arrows`, `.sl-arrow`, `.sl-row.dragging`, `.sl-row.locked`.
+
+### Part C — tools
+- `data/hannah-tools.json`: `move_stop({name, before|after|position})` and `reorder_stops({order:[names]})` → **22 tools** (mirrored automatically via `loadTools()`).
+- `js/live.js`: both handled before `save_walk`; `findIdx` resolves stops, aliases and the break (`the café`/`the break`/venue name → `brAfter`); `move_stop` on the break calls `M.moveBreak`; `reorder_stops` reorders named stops among their own positions via `M.editTrail`; both log `walk_edit` and return `{ok, moved/order, position, totalMinutes, km, warnings, note}`.
+- `data/hannah-rules.json`: `REORDERING:` appended to the EDITING THE WALK rule. `scripts/fixtures/si-baseline.txt` hash now `8d165c8e`; `scripts/test-live.mjs` (22 tools, new hash) and `scripts/test-session15.mjs` (22) updated.
+
+### Verified in browser (demo, 360×732)
+- Georgian Bath loop from Bath Spa: header `6 stops · about 1 hr 45 min · 3.6 km`; drag The Circus above Assembly Rooms → order, times, totals (1 hr 51 / 3.9 km) and pins update; ▲▼ same; Best order returns 1 hr 45 / 3.6 km; Undo restores; 5 quick moves → 1 routing request; offline → `approx: true` (×1.3); late start shows `⚠ Finishes after dark — sunset 16:03`; started walk locks stop 1 (no handle, no arrows); `move_stop` "the Circus before Assembly Rooms" and "the café to the end" work; `reorder_stops` works.
+
+### Known gaps
+- Landmark opening hours are still not in `js/data.js` (0 of 93 POIs have hours), so the "closed when you'd arrive" warning only covers the break venue; `walkWarnings()` is ready for POI hours when they exist.
+- `js/venues.json` has hours for 60 of 78 venues (OSM format) — Mac can update those later.
+## Session 20 — remove suggestion chips from chat (v187)
 
 Brief: `20 Session - remove suggestion chips in chat.txt`. Bumped to v187. `node --check` clean; `npm run check-text` clean; `npm test` 88/88.
 
