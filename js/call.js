@@ -318,9 +318,12 @@
     const stories = M?.S ? nearestLandmarks(M, 25) : '';
     const allNames = M?.S ? allPlaceNames(M) : [];
     const rules = (RULES || []).map((r) => String(r).replace(/\{\{lang\}\}/g, langName));
+    // Session 13: planning mode line (not in Bath, or a future day).
+    const planLine = window.AurumUI?.planningLine ? window.AurumUI.planningLine() : '';
     return [
       ...rules,
       ctx ? `Context: ${ctx}` : '',
+      planLine,
       hist ? `Conversation so far:\n${hist}` : '',
       stories ? `Landmark stories you can draw on:\n${stories}` : '',
       allNames.length ? `ALL PLACES IN THE GUIDE (names only): ${allNames.join(', ')}` : '',
@@ -719,7 +722,7 @@
     return `Open the call with a short, natural line like: "${line}" No name, no "welcome to Bath". Then ask what sort of tour they would like.`;
   }
 
-  async function startIntake() {
+  async function startIntake(planOpts) {
     if (callActive) { showCall(false); return; }
     if (!navigator.onLine) {
       milestone('no-signal-shown', { where: 'intake' });
@@ -730,7 +733,7 @@
     if (callActive) return;
     // Session 11, Part B: explain the microphone first, once, before the browser prompt.
     if (window.AurumPerm?.ensure) {
-      const go = await window.AurumPerm.ensure('mic', () => { startIntake(); });
+      const go = await window.AurumPerm.ensure('mic', () => { startIntake(planOpts); });
       if (!go) return;
     }
     if (callActive) return;
@@ -739,13 +742,14 @@
     switchedToText = false;
     openingSent = false; introPending = false;
     window.AurumLive?.setAnswerTap?.();
-    intake = { step: 0, theme: '', length: '', mobility: '', children: '' };
+    intake = { step: 0, theme: '', length: '', mobility: '', children: '', plan: planOpts || null };
     showCall(false); tState('think');
     tone(0.4, 0.2, 2, 400, 450, 0.08);
     setTimeout(async () => {
       if (!callActive) return;
       startTimer();
-      await liveOnlySay(intakePrompt(), 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.');
+      const planExtra = planOpts ? `\n\n${window.AurumUI?.planningLine?.() || ''}` : '';
+      await liveOnlySay(intakePrompt(), 'You are Hannah, planning a walk with the visitor (who is not Hannah). Ask ONE natural question at a time: theme, then length, then mobility (step-free?), then children. Never several questions at once.' + planExtra);
     }, 1200);
   }
 
@@ -886,6 +890,13 @@
   function presetNote(title, stops) {
     const names = (stops || []).map((s) => (typeof s === 'string' ? s : s?.n)).filter(Boolean);
     return `[WALK] The visitor has started the ready-made walk "${title}": ${names.join(', ')}. Talk about this walk. Do not replace it with show_walk unless the visitor asks to change it.`;
+  }
+  // Session 13: a planned walk was saved or started from the sheet.
+  function planNote(walk) {
+    if (!walk) return '';
+    const when = walk.date ? `${window.AurumSaved?.fmtDay?.(walk.date) || walk.date}${walk.time ? ' at ' + walk.time : ''}` : 'any day';
+    const start = walk.start?.label || 'Bath Spa station';
+    return `[WALK] The visitor has saved a planned walk "${walk.name || 'Your walk'}" for ${when}, starting at ${start}, ${walk.loop ? 'back to start' : 'one way'}. Stops: ${(walk.stops || []).map((id) => byId[id]?.n || id).join(', ')}. Talk about it as a plan for the day.`;
   }
   function isLastStop(s) {
     const M = window.AurumMap;
@@ -1050,7 +1061,7 @@
 
   window.AurumCall = {
     startCall, startIntake, talkAbout, speakPhotoResult, incomingCall, answerCall, declineCall, arrivalInCall, continueWalk, minimise, closeTalk, endConversationByVoice,
-    onSignalDrop, refreshCallIcon, signalBack, presetNote, liveSystemInstruction, loadRules,
+    onSignalDrop, refreshCallIcon, signalBack, presetNote, planNote, liveSystemInstruction, loadRules,
     pickGreet, openerPrompt, intakePrompt, introduced, markIntroduced, RECONNECT_TEXT,
     isActive: () => callActive,
     get callStop() { return callStop; },

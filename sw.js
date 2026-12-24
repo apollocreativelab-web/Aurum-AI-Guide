@@ -2,7 +2,7 @@
    Weak-signal design (15 Dec): navigation is network-first with a 3s timeout then
    cache; static assets are stale-while-revalidate; tiles/photos cache-first.
    The versioned CACHE name still guarantees fresh code after each deploy. */
-const CACHE = 'aurum-v187';
+const CACHE = 'aurum-v188';
 // Persistent caches: NOT deleted on deploy (only rename if the tile format changes).
 const TILE_CACHE = 'aurum-tiles-v1';
 const PHOTO_CACHE = 'aurum-photos-v1';
@@ -10,28 +10,29 @@ const TILE_CAP = 3000;
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=187',
+  '/styles.css?v=188',
   '/manifest.webmanifest',
-  '/vendor/genai.js?v=187',
-  '/vendor/p-retry.js?v=187',
-  '/vendor/retry.js?v=187',
-  '/vendor/leaflet/leaflet.js?v=187',
-  '/vendor/leaflet/leaflet.css?v=187',
+  '/vendor/genai.js?v=188',
+  '/vendor/p-retry.js?v=188',
+  '/vendor/retry.js?v=188',
+  '/vendor/leaflet/leaflet.js?v=188',
+  '/vendor/leaflet/leaflet.css?v=188',
   '/vendor/leaflet/images/layers.png',
   '/vendor/leaflet/images/layers-2x.png',
   '/vendor/leaflet/images/marker-icon.png',
   '/vendor/leaflet/images/marker-icon-2x.png',
   '/vendor/leaflet/images/marker-shadow.png',
-  '/vendor/maplibre-gl.js?v=187',
-  '/vendor/maplibre-gl.css?v=187',
-  '/vendor/leaflet-maplibre-gl.js?v=187',
-  '/js/data.js?v=187',
-  '/js/telemetry.js?v=187',
-  '/js/facts.js?v=187',
+  '/vendor/maplibre-gl.js?v=188',
+  '/vendor/maplibre-gl.css?v=188',
+  '/vendor/leaflet-maplibre-gl.js?v=188',
+  '/js/data.js?v=188',
+  '/js/telemetry.js?v=188',
+  '/js/facts.js?v=188',
   '/js/facts.json',
-  '/js/venues.js?v=187',
+  '/js/venues.js?v=188',
   '/js/venues.json',
-  '/js/amenities.js?v=187',
+  '/js/amenities.js?v=188',
+  '/js/saved.js?v=188',
   '/data/amenities.json',
   '/data/hannah-tools.json',
   '/data/hannah-rules.json',
@@ -47,16 +48,16 @@ const SHELL = [
   '/data/stories-i18n.zh.json',
   '/data/stories-i18n.ja.json',
   '/data/stories-i18n.ko.json',
-  '/js/app.js?v=187',
-  '/js/map.js?v=187',
-  '/js/nav.js?v=187',
-'/js/pocket.js?v=187',
-  '/js/voice.js?v=187',
-  '/js/live.js?v=187',
-  '/js/call.js?v=187',
-  '/vendor/cupertino-pane.min.js?v=187',
-  '/js/dialogs.js?v=187',
-  '/js/sheet.js?v=187',
+  '/js/app.js?v=188',
+  '/js/map.js?v=188',
+  '/js/nav.js?v=188',
+'/js/pocket.js?v=188',
+  '/js/voice.js?v=188',
+  '/js/live.js?v=188',
+  '/js/call.js?v=188',
+  '/vendor/cupertino-pane.min.js?v=188',
+  '/js/dialogs.js?v=188',
+  '/js/sheet.js?v=188',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
@@ -108,7 +109,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE && k !== PHOTO_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE && k !== PHOTO_CACHE && !k.startsWith('aurum-saved-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -201,13 +202,38 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // Map tiles + style/glyphs/sprites: cache-first so pan/zoom works offline.
+  // Session 13: a saved walk's own cache (aurum-saved-<id>) is checked first,
+  // so its tiles, photos and direction clips survive even if the general
+  // tile cache is trimmed.
   if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname.includes('tile.openstreetmap.org')) {
-    e.respondWith(cacheFirst(e.request, TILE_CACHE).catch(() => caches.match(e.request)));
+    e.respondWith((async () => {
+      try {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          if (!k.startsWith('aurum-saved-')) continue;
+          const c = await caches.open(k);
+          const hit = await c.match(e.request);
+          if (hit) return hit;
+        }
+      } catch (err) {}
+      return cacheFirst(e.request, TILE_CACHE).catch(() => caches.match(e.request));
+    })());
     return;
   }
-  // POI photos: cache-first in their own persistent cache.
+  // POI photos: cache-first in their own persistent cache (saved-walk caches first).
   if (url.hostname.includes('wikimedia.org')) {
-    e.respondWith(cacheFirst(e.request, PHOTO_CACHE).catch(() => caches.match(e.request)));
+    e.respondWith((async () => {
+      try {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          if (!k.startsWith('aurum-saved-')) continue;
+          const c = await caches.open(k);
+          const hit = await c.match(e.request);
+          if (hit) return hit;
+        }
+      } catch (err) {}
+      return cacheFirst(e.request, PHOTO_CACHE).catch(() => caches.match(e.request));
+    })());
     return;
   }
   // Everything else (same-origin JS/CSS/data/icons/img/vendor, CDN libs,

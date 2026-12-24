@@ -125,3 +125,8 @@ to this file in the same commit.
 - **js/nearby-places.json** ? built by `scripts/import-osm-nearby.mjs` from OpenStreetMap (Overpass/Nominatim, ODbL) plus fixed places (Bath Spa station, bus station, RUH A&E, police station). Re-run by hand.
 - **Venue columns** `diet`, `dogs`, `toilets` ? from each venue's own site/menu; blank means unknown, never yes. `checked_date` updated when a row changes.
 - **OSM credit** ? already on the map and in Settings; keep it visible.
+
+## 11. Nominatim address search (session 13)
+- "Search an address (hotel)" in the Plan a walk for later sheet calls `https://nominatim.openstreetmap.org/search` (OpenStreetMap Nominatim, ODbL data, usage policy: max 1 request/second, proper User-Agent/Referer, attribution line shown in the sheet).
+- Free public service with a usage policy; no key. Review before commercial launch: rate limits, caching rules, or switch to a paid geocoder (e.g. Mapbox/Google) if volume grows.
+- Only that a search happened is logged (never the text).

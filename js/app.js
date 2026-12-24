@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '187';
+window.AurumVersion = '188';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -126,7 +126,7 @@ window.AurumVersion = '187';
   }
 
   // ---- Modals / sheet ----
-  const MODALS = ['chat', 'menu', 'settings', 'walkEnd', 'pocketIntro', 'permCard', 'langSheet'];
+  const MODALS = ['chat', 'menu', 'settings', 'walkEnd', 'pocketIntro', 'permCard', 'langSheet', 'savedWalks'];
   let modalReturn = null;
   function syncMapAria() {
     const any = MODALS.some((m) => $(m)?.classList.contains('on'));
@@ -578,7 +578,7 @@ window.AurumVersion = '187';
   }
   function tellHannahWalk(what, name) {
     if (!window.AurumCall?.isActive?.() || !window.AurumLive?.connected) return;
-    const verb = what === 'removed' ? 'removed' : what === 'skipped' ? 'skipped' : what === 'added' ? 'added' : what === 'undo' ? 'put back' : 'changed';
+    const verb = what === 'removed' ? 'removed' : what === 'skipped' ? 'skipped' : what === 'added' ? 'added' : what === 'undo' ? 'put back' : what === 'loop' ? 'changed the route to' : 'changed';
     const note = `[WALK] The visitor ${verb} ${name}. Stops now: ${walkStopsLine()}. Do not mention removed stops again.`;
     try { window.AurumLive.sendClientContent(note); } catch (e) {}
   }
@@ -589,9 +589,10 @@ window.AurumVersion = '187';
     const t = M.trail; if (!t) return '';
     const it = M.itinerary ? M.itinerary() : null;
     const tot = it?.totals;
-        const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
-    const meta = `${realStops} stop${realStops === 1 ? '' : 's'}${t.venue ? ' + break' : ''}${tot ? ` · about ${fmt(tot.totalMinutes)}` : ''}`;
-    let h = `<div class="sl-head"><h2>${esc(t.title)}${t.edited ? ' <span class="sl-edited">(edited)</span>' : ''}</h2><div class="sl-meta">${esc(meta)}</div></div><ul class="sl-list">`;
+    const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
+    const meta = `${realStops} stop${realStops === 1 ? '' : 's'}${t.venue ? ' + break' : ''}${tot ? ` · about ${fmt(tot.totalMinutes)} · ${km(tot.metres)}` : ''}`;
+    const loopSeg = `<div class="opts sl-loop" role="group" aria-label="Route type"><button type="button" data-act="loop" data-loop="0" aria-pressed="${!t.loop}">One way</button><button type="button" data-act="loop" data-loop="1" aria-pressed="${!!t.loop}">Back to start</button></div>`;
+    let h = `<div class="sl-head"><h2>${esc(t.title)}${t.edited ? ' <span class="sl-edited">(edited)</span>' : ''}</h2><div class="sl-meta">${esc(meta)}</div>${loopSeg}</div><ul class="sl-list">`;
     let stopNo = 0;
     const rows = it ? it.rows : [];
     rows.forEach((r) => {
@@ -614,6 +615,8 @@ window.AurumVersion = '187';
       } else if (r.type === 'break') {
         const icon = r.kind === 'dinner' ? '🍷' : r.kind === 'cafe' ? '☕' : '🍽';
         h += `<li class="sl-row brk" data-break="1"><span class="sl-n">${icon}</span><span class="sl-t">${esc(r.name)}<span class="sl-s">${esc(r.arrive)} · ${r.kind === 'afternoon_tea' ? 'afternoon tea' : r.kind} · ${r.minutes} min</span></span><button type="button" class="sl-btn sl-x" data-act="remove-break" aria-label="Remove ${esc(r.name)}">×</button></li>`;
+      } else if (r.type === 'return') {
+        h += `<li class="sl-row ret"><span class="sl-n">⚑</span><span class="sl-t">Back to ${esc(r.to)}<span class="sl-s">${esc(r.arrive)} · ${r.minutes} min</span></span></li>`;
       }
     });
     h += '</ul>';
@@ -667,6 +670,17 @@ window.AurumVersion = '187';
         return;
       }
       if (act === 'remove-detour') { await skipDetourFromUi(); renderStopList(); return; }
+      if (act === 'loop') {
+        const want = b.dataset.loop === '1';
+        if (!!M.trail?.loop === want) return;
+        const ok = await M.setLoop(want);
+        if (ok) {
+          try { window.AurumTelemetry?.log('walk_loop', { loop: !!M.trail.loop, returnMin: M.trail.returnMin || 0 }); } catch (e) {}
+          tellHannahWalk('loop', want ? 'back to start' : 'one way');
+        }
+        renderStopList();
+        return;
+      }
       if (act === 'add') { openAddStop(); return; }
       if (act === 'add-pick') {
         const id = b.dataset.id;
@@ -705,6 +719,52 @@ window.AurumVersion = '187';
     M.setSelected?.(null);
     sheetOpen('stops', stopListHtml(), 'half');
     renderStopList();
+  }
+  // Session 13: the walk summary card (mockup S13 02) — day, times, route
+  // type, checks for that day, Save / Share link / Calendar and offline status.
+  function walkSummaryHtml() {
+    const t = M.trail; if (!t) return '';
+    const it = M.itinerary ? M.itinerary() : null;
+    const tot = it?.totals;
+    const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
+    const when = t.plan?.date ? `${Sv.fmtDay(t.plan.date)}${t.plan.time ? ' · ' + t.plan.time : ''}` : 'Any day';
+    const start = t.startLabel || 'Bath Spa station';
+    const route = t.loop ? 'back to start' : 'one way';
+    const meta = `${when}${tot ? ` · ${tot.endsAt}` : ''}`;
+    const sub = `${start} · ${route} · ${realStops} stop${realStops === 1 ? '' : 's'}${tot ? ` · ${km(tot.metres)}` : ''}`;
+    const checks = [];
+    const day = t.plan?.date ? Sv.parseDateStr(t.plan.date) : M.nowDate();
+    const sun = day ? M.sunsetHm(day) : null;
+    if (sun && tot?.endsAt) checks.push({ ok: tot.endsAt <= sun, text: tot.endsAt <= sun ? `Finishes in daylight · sunset ${sun}` : `Finishes after dark · sunset ${sun}` });
+    if (t.venue && t.brArrive) {
+      const h = window.AurumVenues?.hoursAt?.(t.venue, t.brArrive);
+      const closed = h && h.open === false;
+      checks.push({ ok: !closed, text: closed ? `${t.venue.n} is ${h.text} at ${M.hm(t.brArrive)}` : `${t.brKind === 'cafe' ? 'Coffee' : t.brKind === 'dinner' ? 'Dinner' : t.brKind === 'afternoon_tea' ? 'Afternoon tea' : 'Lunch'} break at ${M.hm(t.brArrive)} · ${t.brMinutes} min` });
+    }
+    checks.push({ ok: true, text: `Landmark opening hours not in our data yet — check before you go` });
+    const st = Sv.getActive() ? Sv.offlineStatus(Sv.getActive()) : null;
+    const off = st?.status === 'ready' ? `Ready offline · ${st.sizeKB} MB` : 'Will download on Wi-Fi';
+    return `<div class="sl-head"><h2>${esc(t.title)}</h2><div class="sl-meta">${esc(meta)}</div><div class="sl-meta">${esc(sub)}</div></div>
+      <ul class="ws-checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '!'} ${esc(c.text)}</li>`).join('')}</ul>
+      <div class="row ws-btns"><button type="button" class="btn pri" data-act="ws-save">♥ Save</button><button type="button" class="btn" data-act="ws-share">Share link</button><button type="button" class="btn" data-act="ws-cal">Calendar</button></div>
+      <p class="note ws-off">${esc(off)}</p>
+      <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="ws-stops" style="flex:1">Stops &amp; route</button><button type="button" class="btn pri" data-act="ws-start" style="flex:1">Start now instead</button></div>`;
+  }
+  function openWalkSummary() {
+    const t = M.trail; if (!t) return;
+    sheetMode = 'summary'; sheetItem = null;
+    M.setSelected?.(null);
+    sheetOpen('summary', walkSummaryHtml(), 'half', null, true, 'sheet', 'summary');
+    const body = $('sheetBody'); if (!body) return;
+    body.onclick = async (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'ws-save') { const saved = await saveCurrentWalk(); if (saved) { banner('Saved to Saved walks', 'Find it in the menu'); window.AurumSheet?.setHtml(walkSummaryHtml()); } return; }
+      if (act === 'ws-share') { const w = Sv.fromTrail(t, { id: Sv.getActive() }); await shareSavedWalk(w); return; }
+      if (act === 'ws-cal') { const w = Sv.fromTrail(t, { id: Sv.getActive() }); calendarSavedWalk(w); return; }
+      if (act === 'ws-stops') { openWalkInfo(); return; }
+      if (act === 'ws-start') { window.AurumSheet?.close('start'); M.toggleWalk(); return; }
+    };
   }
   async function askEndWalk() {
     const t = M.trail; if (!t) return;
@@ -1021,12 +1081,16 @@ window.AurumVersion = '187';
     const fin = M.walk.leg >= t.stops.length;
     const started = M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || !!M.walk.startedAt;
     st.hidden = false;
-        const prog = `<div class="prog">${t.stops.map((id, i) => byId[id]?.detour ? '' : `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
-    if (fin) {
+    const prog = `<div class="prog">${t.stops.map((id, i) => byId[id]?.detour ? '' : `<i class="${i < M.walk.leg ? 'on' : ''}${M.skipped?.has(i) ? ' skipped' : ''}"></i>`).join('')}</div>`;
+    // Session 13: a circular walk's last step is the return leg to the start.
+    const onReturn = fin && t.loop && t.returnLeg;
+    if (fin && !onReturn) {
       st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon('arrive')}</span><div class="nav-main"><div class="turn-main">Walk complete</div><div class="turn-sub">Well walked!</div></div></div>${prog}`;
       return;
     }
-    const nx = byId[t.stops[M.walk.leg]], L = t.legs[M.walk.leg], left = Math.max(0, L.len - M.walk.d);
+    const nx = onReturn ? { n: t.startLabel || 'the start', steep: false, id: '__start__' } : byId[t.stops[M.walk.leg]];
+    const L = onReturn ? t.returnLeg : t.legs[M.walk.leg];
+    const left = Math.max(0, L.len - M.walk.d);
     const det = M.detour || null;
     const detPaused = !!M.detourPaused;
     const isDetourStop = !!(nx && nx.detour);
@@ -1049,7 +1113,7 @@ window.AurumVersion = '187';
     const icon = atStop ? 'arrive' : (nt?.icon || 'straight');
     const main = atStop ? `At ${nx.n}` : (nt?.text || `Head towards ${nx.n}`);
     const dist = !atStop && nt?.distM != null ? fmtTurnDist(nt.distM) : '';
-    const stopLine = `${esc(nx.n)} · stop ${M.walk.leg + 1} of ${t.stops.length}`;
+    const stopLine = onReturn ? `Back to ${esc(nx.n)}` : `${esc(nx.n)} · stop ${M.walk.leg + 1} of ${t.stops.length}`;
     const sub = atStop
       ? `stop ${M.walk.leg} of ${t.stops.length}${arriveAt ? ` · arrive ${arriveAt}` : ''}`
       : started
@@ -1062,14 +1126,15 @@ window.AurumVersion = '187';
         : paused
           ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
           : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
+    const planLine = t.plan && t.plan.date ? `<div class="turn-sub">Planned for ${esc(window.AurumSaved?.fmtDay?.(t.plan.date) || t.plan.date)}${t.plan.time ? ' at ' + esc(t.plan.time) : ''}${t.plan.start?.label ? ' · from ' + esc(t.plan.start.label) : ''}</div>` : '';
     const skipDetBtn = (isDetourStop || detPaused) ? `<button class="turn-btn det-skip" id="turnSkipDet">Skip ${det && det.kind === 'toilet' ? 'toilet stop' : 'stop'}</button>` : '';
     const playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn';
-    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${prog}`;
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${planLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
     $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); if (detPaused) { M.resumeDetour('tap'); } else M.toggleWalk(); });
     $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
     $('turnSkipDet')?.addEventListener('click', (e) => { e.stopPropagation(); skipDetourFromUi(); });
-    st.onclick = (e) => { if (e.target.closest('button')) return; openWalkInfo(); };
+    st.onclick = (e) => { if (e.target.closest('button')) return; openWalkSummary(); };
   }
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
@@ -1446,10 +1511,17 @@ window.AurumVersion = '187';
       : `Visitor position unknown (GPS not yet fixed; last known ${M.me.lat.toFixed(5)}, ${M.me.lng.toFixed(5)}). Nearest landmarks to last known position: ${ls}.`;
     const fc = factsContext();
     const themeLine = `Visitor's chosen theme: ${(VISITOR_THEMES.find((t) => t.id === (store.theme || 'surprise')) || VISITOR_THEMES[0]).n}. Prefer facts matching this theme, but answer any question asked.`;
+    // Session 13: planning mode — never use the visitor's current location.
+    if (isPlanning()) {
+      const pl = planningLine();
+      const t = M.trail;
+      const walkLine = t ? `Planned walk "${t.title}": ${t.stops.map((i) => byId[i].n).join(' → ')}${t.loop ? ' → back to ' + (t.startLabel || 'the start') : ''}.` : 'No walk selected yet.';
+      return `${pl} ${walkLine} ${themeLine}${fc ? '\n' + fc : ''}`;
+    }
     if (!M.trail) return `No walk selected. ${pos} ${themeLine}${fc ? '\n' + fc : ''}`;
     const nx = M.walk.leg < M.trail.stops.length ? byId[M.trail.stops[M.walk.leg]].n : 'none (walk finished)';
     const last = M.walk.leg ? byId[M.trail.stops[M.walk.leg - 1]].n : 'the walk start (visitor\'s current position when the walk was planned)';
-    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos} ${themeLine}${fc ? '\n' + fc : ''}`;
+    return `Current walk "${M.trail.title}": ${M.trail.stops.map((i) => byId[i].n).join(' → ')}${M.trail.loop ? ' → back to ' + (M.trail.startLabel || 'the start') : ''}. The visitor is at or just left: ${last}. Next stop: ${nx}. ${pos} ${themeLine}${fc ? '\n' + fc : ''}`;
   }
   // Position is captured ONCE when a conversation starts (call answered / chat
   // opened) and reused for the whole conversation — not sent on every message.
@@ -2038,11 +2110,342 @@ window.AurumVersion = '187';
     setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
+    openPlanSheet, openSavedWalks, renderSavedWalks, saveCurrentWalk, startSavedWalk, planningLine, isPlanning, planningBanner, openWalkSummary,
+    refreshSaved() { renderSavedWalks(); renderWelcome(); },
     setTheme(id) { if (VISITOR_THEMES.some((t) => t.id === id)) { store.theme = id; save(); applyPrefs(); return true; } return false; },
     getTheme() { return store.theme || 'surprise'; },
     themeName(id) { return (VISITOR_THEMES.find((t) => t.id === id) || VISITOR_THEMES[0]).n; }
   };
 
+  // ---- Session 13: planning ahead, saved walks, one way or circular ----
+  const Sv = window.AurumSaved;
+  const PLAN_KEY = 'aurum-plan';
+  let plan = null;
+  try { plan = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); } catch (e) { plan = null; }
+  function savePlan() { try { if (plan) localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); else localStorage.removeItem(PLAN_KEY); } catch (e) {} }
+  function isPlanning() {
+    if (plan && plan.date && plan.date !== Sv.todayStr()) return true;
+    if (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable') return true;
+    if (M.gpsFixed && M.dist(M.me, { lat: 51.38148, lng: -2.35873 }) > 15000) return true;
+    return false;
+  }
+  function planningLine() {
+    const t = M.trail;
+    const p = t?.plan || plan;
+    if (!p || !p.date) return '';
+    const day = Sv.fmtDay(p.date);
+    const time = p.time || '10:00';
+    const start = p.start?.label || 'Bath Spa station';
+    return `The visitor is planning ahead for ${day} at ${time}, starting at ${start}. They are not in Bath now. Do not use their current location or say how far away they are. Talk about 'on the day'.`;
+  }
+  function planningBanner() {
+    if (!isPlanning()) return;
+    if (M.trail && M.walk.run) return;
+    banner("You're not in Bath right now. Planning ahead?", '', { id: 'planning-ahead', ms: 9000, buttons: [{ label: 'Plan a walk', onClick: () => openPlanSheet() }] });
+  }
+  function todaysSavedWalk() {
+    const today = Sv.todayStr();
+    return (Sv.all() || []).find((w) => w.date === today) || null;
+  }
+  function savedWalkToTrail(w) {
+    const start = w.start || { label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' };
+    return {
+      title: w.name || 'Your walk', stops: (w.stops || []).slice(), fixed: 1, preset: w.presetId ? 1 : 0,
+      venueId: w.break?.venueId || null, brAfter: w.break?.after != null ? w.break.after : null,
+      loop: !!w.loop, plan: w.date || w.time ? { date: w.date || null, time: w.time || null, start } : null,
+      start, source: 'saved'
+    };
+  }
+  async function startSavedWalk(w, opts = {}) {
+    if (!w) return false;
+    const ok = await M.applyTrail(savedWalkToTrail(w), false, { replace: true });
+    if (!ok) { banner('Could not open that walk', M.lastApplyError || 'Try again'); return false; }
+    Sv.setActive(w.id);
+    if (w.needs?.length) setNeeds(w.needs);
+    Sv.log('start', { offline: Sv.offlineStatus(w.id).status, sizeKB: Sv.offlineStatus(w.id).sizeKB || 0 });
+    closeModal('savedWalks');
+    window.AurumUIEnsureGpsExplained?.();
+    // On the day: ask once where to start from.
+    if (!opts.noAsk && w.date === Sv.todayStr() && M.gpsFixed && M.dist(M.me, M.trail.origin) > 80) {
+      banner('Start from here?', `Or start at ${w.start?.label || 'Bath Spa station'}`, {
+        id: 'start-from-here', ms: 12000,
+        buttons: [
+          { label: 'Start from here', onClick: async () => { await M.startFromHere(); M.toggleWalk(); } },
+          { label: `Start at ${w.start?.label || 'Bath Spa station'}`, onClick: () => { M.toggleWalk(); } }
+        ]
+      });
+    }
+    return true;
+  }
+  function savedCardHtml(w) {
+    const st = Sv.offlineStatus(w.id);
+    const off = st.status === 'ready' ? `Ready offline · ${st.sizeKB} MB` : st.status === 'failed' ? 'Will download on Wi-Fi' : 'Will download on Wi-Fi';
+    const when = w.date ? `${Sv.fmtDay(w.date)}${w.time ? ' · ' + w.time : ''}` : 'Any day';
+    const past = Sv.isPast(w);
+    const start = w.start?.label || 'Bath Spa station';
+    const route = w.loop ? 'back to start' : 'one way';
+    const mins = w.mins || null;
+    return `<div class="sw-card${past ? ' past' : ''}" data-id="${esc(w.id)}">
+      <div class="sw-top"><b>${esc(w.name)}</b><span class="sw-when">${esc(past ? 'Past' : when)}</span></div>
+      <div class="sw-meta">From ${esc(start)} · ${esc(route)}</div>
+      <div class="sw-meta">${(w.stops || []).length} stop${(w.stops || []).length === 1 ? '' : 's'}${mins ? ` · ${esc(fmt(mins))}` : ''}</div>
+      <div class="sw-foot"><span class="sw-off${st.status === 'ready' ? ' ok' : ''}">${esc(past ? 'Start again any day' : off)}</span><button type="button" class="btn pri sw-start" data-act="start" data-id="${esc(w.id)}">Start</button><button type="button" class="btn sw-more" data-act="more" data-id="${esc(w.id)}" aria-label="More options for ${esc(w.name)}">⋯</button></div>
+    </div>`;
+  }
+  function renderSavedWalks() {
+    const box = $('swList'); if (!box) return;
+    const list = Sv.all() || [];
+    box.innerHTML = list.length ? list.map(savedCardHtml).join('') : '<p class="note">No saved walks yet. Save a walk from its summary, or plan one for later.</p>';
+  }
+  function openSavedWalks() {
+    renderSavedWalks();
+    openModal('savedWalks');
+  }
+  $('swX')?.addEventListener('click', () => closeModal('savedWalks'));
+  $('savedWalks')?.addEventListener('click', (e) => { if (e.target.id === 'savedWalks') closeModal('savedWalks'); });
+  $('swList')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const w = Sv.get(b.dataset.id); if (!w) return;
+    if (b.dataset.act === 'start') { await startSavedWalk(w); return; }
+    if (b.dataset.act === 'more') { openSavedMenu(w); return; }
+  });
+  async function openSavedMore(w) {
+    const choice = await window.AurumDialog.showConfirm({
+      id: 'saved-more', title: w.name, message: 'Edit stops, rename, share, add to calendar or delete this saved walk.',
+      confirmText: 'Edit stops', cancelText: 'Close'
+    });
+    if (choice) { await startSavedWalk(w, { noAsk: true }); openWalkInfo(); }
+  }
+  // A proper ⋯ action sheet for a saved walk (mockup S13 03).
+  function openSavedMenu(w) {
+    const box = $('swList'); if (!box) return;
+    const old = box.querySelector('.sw-menu'); if (old) old.remove();
+    const m = document.createElement('div');
+    m.className = 'sw-menu';
+    m.innerHTML = `<button type="button" data-m="edit">Edit stops</button><button type="button" data-m="rename">Rename</button><button type="button" data-m="share">Share link</button><button type="button" data-m="calendar">Add to calendar</button><button type="button" data-m="delete" class="danger">Delete</button><button type="button" data-m="close">Cancel</button>`;
+    m.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-m]'); if (!b) return;
+      const act = b.dataset.m;
+      m.remove();
+      if (act === 'edit') { await startSavedWalk(w, { noAsk: true }); openWalkInfo(); }
+      else if (act === 'rename') await renameSavedWalk(w);
+      else if (act === 'share') await shareSavedWalk(w);
+      else if (act === 'calendar') calendarSavedWalk(w);
+      else if (act === 'delete') await deleteSavedWalk(w);
+    });
+    box.appendChild(m);
+  }
+  // Save the current walk (heart button on the summary / preset).
+  async function saveCurrentWalk(opts = {}) {
+    if (!M.trail) return null;
+    const existing = Sv.getActive();
+    const w = Sv.fromTrail(M.trail, { id: existing || null, name: opts.name || (existing ? Sv.get(existing)?.name : null), needs: getNeeds() });
+    const saved = await Sv.save(w);
+    Sv.setActive(saved.id);
+    Sv.log('save', { offline: Sv.offlineStatus(saved.id).status, sizeKB: Sv.offlineStatus(saved.id).sizeKB || 0 });
+    const pack = await Sv.offlinePack(saved, M.trail);
+    Sv.log('save', { offline: pack.status, sizeKB: pack.sizeKB });
+    renderWelcome();
+    return saved;
+  }
+  // Plan sheet (mockup S13 01).
+  let planDraft = null;
+  function planDays() {
+    const out = [];
+    const base = Sv.parseDateStr(Sv.todayStr());
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(base.getTime() + i * 86400000);
+      out.push({ date: Sv.dateStr(d), label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : Sv.fmtDay(Sv.dateStr(d)) });
+    }
+    return out;
+  }
+  function planSheetHtml() {
+    const d = planDraft;
+    const days = planDays();
+    const dayChips = days.map((x) => `<button type="button" data-act="day" data-date="${x.date}" aria-pressed="${d.date === x.date}">${esc(x.label)}</button>`).join('') + `<button type="button" data-act="pick-date" aria-pressed="${!days.some((x) => x.date === d.date)}">More dates</button>`;
+    const times = [];
+    for (let h = 7; h <= 20; h++) for (const m of [0, 15, 30, 45]) times.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+    const timeOpts = times.map((t) => `<option value="${t}"${t === d.time ? ' selected' : ''}>${t}</option>`).join('');
+    const starts = M.STARTS.map((s) => `<option value="${s.id}"${d.start?.id === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('') + `<option value="pin"${d.start?.id === 'pin' ? ' selected' : ''}>Drop a pin on the map</option><option value="address"${d.start?.id === 'address' ? ' selected' : ''}>Search an address (hotel)</option>`;
+    const themes = VISITOR_THEMES.map((t) => `<button type="button" data-act="theme" data-id="${t.id}" aria-pressed="${d.theme === t.id}"><span aria-hidden="true">${t.ic}</span>${esc(t.short)}</button>`).join('');
+    return `<div class="sl-head"><h2>Plan a walk for later</h2></div>
+      <p class="lbl">Day</p><div class="chips" id="planDays">${dayChips}</div>
+      <div class="row" style="margin-top:10px"><div class="grow"><p class="lbl">Start time</p><select id="planTime" aria-label="Start time">${timeOpts}</select></div><div class="grow"><p class="lbl">Start from</p><select id="planStart" aria-label="Start from">${starts}</select></div></div>
+      <div id="planAddr" hidden><p class="lbl">Address or hotel</p><div class="row"><input id="planAddrQ" type="search" placeholder="e.g. Royal Hotel, Bath" aria-label="Search an address"><button type="button" class="btn" data-act="addr-go">Search</button></div><div id="planAddrRes" class="sl-res"></div><p class="note">Address search © OpenStreetMap contributors (Nominatim).</p></div>
+      <p class="lbl">Route</p><div class="opts" id="planLoop" role="group" aria-label="Route type"><button type="button" data-act="loop" data-loop="0" aria-pressed="${!d.loop}">One way</button><button type="button" data-act="loop" data-loop="1" aria-pressed="${!!d.loop}">Back to start</button></div>
+      <p class="lbl">How long</p><div class="opts" id="planLen" role="group" aria-label="How long"><button type="button" data-act="len" data-min="60" aria-pressed="${d.minutes === 60}">1 h</button><button type="button" data-act="len" data-min="120" aria-pressed="${d.minutes === 120}">2 h</button><button type="button" data-act="len" data-min="210" aria-pressed="${d.minutes === 210}">Half day</button></div>
+      <p class="lbl">Interests</p><div class="chips" id="planThemes">${themes}</div>
+      <div class="row" style="margin-top:14px"><button type="button" class="btn pri grow" data-act="plan-hannah">Plan it with Hannah</button></div>
+      <button type="button" class="btn" data-act="plan-preset" style="width:100%;margin-top:8px">Choose a ready-made walk</button>`;
+  }
+  function openPlanSheet() {
+    const today = Sv.todayStr();
+    const tomorrow = Sv.dateStr(new Date(Sv.parseDateStr(today).getTime() + 86400000));
+    planDraft = planDraft || { date: tomorrow, time: '10:00', start: { id: 'station', label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' }, loop: true, minutes: 120, theme: store.theme || 'surprise' };
+    sheetMode = 'plan'; sheetItem = null;
+    sheetOpen('plan', planSheetHtml(), 'full', null, true, 'sheet', 'plan');
+    bindPlanSheet();
+  }
+  function bindPlanSheet() {
+    const body = $('sheetBody'); if (!body) return;
+    body.onclick = async (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'day') { planDraft.date = b.dataset.date; refreshPlanSheet(); return; }
+      if (act === 'pick-date') {
+        const inp = document.createElement('input'); inp.type = 'date'; inp.min = Sv.todayStr(); inp.max = Sv.dateStr(new Date(Sv.parseDateStr(Sv.todayStr()).getTime() + 60 * 86400000));
+        inp.value = planDraft.date; inp.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(inp);
+        inp.addEventListener('change', () => { if (inp.value) { planDraft.date = inp.value; refreshPlanSheet(); } inp.remove(); });
+        inp.click(); return;
+      }
+      if (act === 'loop') { planDraft.loop = b.dataset.loop === '1'; refreshPlanSheet(); return; }
+      if (act === 'len') { planDraft.minutes = Number(b.dataset.min) || 120; refreshPlanSheet(); return; }
+      if (act === 'theme') { planDraft.theme = b.dataset.id; refreshPlanSheet(); return; }
+      if (act === 'addr-go') { await searchPlanAddress(); return; }
+      if (act === 'addr-pick') { planDraft.start = { id: 'address', label: b.dataset.label, lat: Number(b.dataset.lat), lng: Number(b.dataset.lng), kind: 'address' }; planDraft.loop = true; refreshPlanSheet(); return; }
+      if (act === 'plan-hannah') { await planWithHannah(); return; }
+      if (act === 'plan-preset') { closePlanSheet(); openModal('menu'); return; }
+    };
+    body.onchange = (e) => {
+      const t = e.target;
+      if (t.id === 'planTime') { planDraft.time = t.value; return; }
+      if (t.id === 'planStart') {
+        const id = t.value;
+        if (id === 'pin') { closePlanSheet(); banner('Tap the map to drop a pin', 'Then plan your walk from there'); window.__planPin = true; return; }
+        if (id === 'address') { const a = $('planAddr'); if (a) a.hidden = false; return; }
+        const s = M.startById(id);
+        if (s) { planDraft.start = { id: s.id, label: s.label, lat: s.lat, lng: s.lng, kind: s.kind }; planDraft.loop = M.defaultLoop(s); refreshPlanSheet(); }
+      }
+    };
+  }
+  function refreshPlanSheet() {
+    if (window.AurumSheet?.isOpen && window.AurumSheet.kind === 'plan') {
+      window.AurumSheet.setHtml(planSheetHtml());
+      bindPlanSheet();
+    }
+  }
+  function closePlanSheet() { window.AurumSheet?.close('plan'); }
+  let lastAddrAt = 0;
+  async function searchPlanAddress() {
+    const q = ($('planAddrQ')?.value || '').trim();
+    if (!q) return;
+    const wait = Math.max(0, 1100 - (Date.now() - lastAddrAt));
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    lastAddrAt = Date.now();
+    // GDPR-SENSITIVE: only that a search happened is logged; the text stays out.
+    try { window.AurumTelemetry?.log('plan', { mode: 'ahead', start: 'address', via: 'sheet', search: true }); } catch (e) {}
+    const res = $('planAddrRes'); if (res) res.innerHTML = '<div class="sl-hint">Searching…</div>';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=gb&q=${encodeURIComponent(q + ', Bath')}`, { headers: { 'Accept': 'application/json' } });
+      const j = await r.json();
+      if (res) res.innerHTML = (j || []).map((x) => `<button type="button" data-act="addr-pick" data-label="${esc(x.display_name.split(',')[0])}" data-lat="${x.lat}" data-lng="${x.lon}">${esc(x.display_name)}</button>`).join('') || '<div class="sl-hint">No addresses found.</div>';
+    } catch (e) { if (res) res.innerHTML = '<div class="sl-hint">Address search unavailable — pick a start point instead.</div>'; }
+  }
+  async function planWithHannah() {
+    const d = planDraft;
+    plan = { date: d.date, time: d.time, start: d.start, loop: d.loop, minutes: d.minutes, theme: d.theme };
+    savePlan();
+    store.theme = d.theme; save(); applyPrefs();
+    Sv.logPlan({ mode: d.date === Sv.todayStr() ? 'today' : 'ahead', daysAhead: Sv.daysAhead(d.date), start: d.start?.kind || 'station', loop: d.loop, via: 'sheet' });
+    closePlanSheet();
+    if (window.AurumCall?.startIntake) window.AurumCall.startIntake(plan);
+    else openChat();
+  }
+  // Share link, calendar, rename, delete.
+  async function shareSavedWalk(w) {
+    const url = Sv.shareUrl(w);
+    Sv.log('share', { offline: Sv.offlineStatus(w.id).status, sizeKB: Sv.offlineStatus(w.id).sizeKB || 0 });
+    try {
+      if (navigator.share) { await navigator.share({ title: w.name, text: 'Open this walk in Hannah', url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); banner('Share link copied', 'Open it on any device to restore this walk'); } catch (e) { banner('Share link', url, { ms: 12000 }); }
+  }
+  function calendarSavedWalk(w) {
+    const stops = (w.stops || []).map((id) => byId[id]).filter(Boolean);
+    const it = M.itinerary ? M.itinerary() : null;
+    Sv.downloadIcs(w, stops, { minutes: it?.totals.totalMinutes || 120 });
+    Sv.log('calendar', { offline: Sv.offlineStatus(w.id).status, sizeKB: Sv.offlineStatus(w.id).sizeKB || 0 });
+  }
+  async function renameSavedWalk(w) {
+    const name = window.prompt('Name this walk', w.name || '');
+    if (name == null) return;
+    const n = String(name).trim().slice(0, 60);
+    if (!n) return;
+    await Sv.update(w.id, { name: n });
+    Sv.log('rename', { offline: Sv.offlineStatus(w.id).status, sizeKB: Sv.offlineStatus(w.id).sizeKB || 0 });
+    renderSavedWalks(); renderWelcome();
+  }
+  async function deleteSavedWalk(w) {
+    const ok = await window.AurumDialog.showConfirm({ id: 'delete-saved', title: 'Delete this saved walk?', message: `"${w.name}" and its offline map will be removed from this phone.`, confirmText: 'Delete', cancelText: 'Keep', destructive: true });
+    if (!ok) return;
+    await Sv.remove(w.id);
+    Sv.log('delete', { offline: 'ready', sizeKB: 0 });
+    renderSavedWalks(); renderWelcome();
+  }
+  // Share link on load: /?walk=<base64url JSON>
+  async function openSharedWalk() {
+    let code = null;
+    try { code = new URLSearchParams(location.search).get('walk'); } catch (e) {}
+    if (!code) return false;
+    const known = S.map((s) => s.id);
+    const dec = Sv.decode(code, known);
+    if (!dec || !dec.walk || !dec.walk.stops.length) { banner('That walk link could not be read', 'Ask for the link again'); return false; }
+    const w = dec.walk;
+    const saved = await Sv.save(w);
+    Sv.setActive(saved.id);
+    if (dec.dropped.length) banner('Some stops were not recognised', `${dec.dropped.length} stop${dec.dropped.length === 1 ? '' : 's'} dropped from this walk`);
+    await startSavedWalk(saved, { noAsk: true });
+    renderWelcome();
+    return true;
+  }
+  // Map pin for "Drop a pin on the map" in the plan sheet.
+  M.map?.on('click', (e) => {
+    if (!window.__planPin) return;
+    window.__planPin = false;
+    const lat = e.latlng.lat, lng = e.latlng.lng;
+    planDraft = planDraft || { date: Sv.todayStr(), time: '10:00', loop: true, minutes: 120, theme: store.theme || 'surprise' };
+    planDraft.start = { id: 'pin', label: 'Dropped pin', lat, lng, kind: 'pin' };
+    planDraft.loop = false;
+    openPlanSheet();
+  });
+  // Wire the menu buttons.
+  $('menuPlan')?.addEventListener('click', () => { closeModal('menu'); openPlanSheet(); });
+  $('menuSaved')?.addEventListener('click', () => { closeModal('menu'); openSavedWalks(); });
+  // Heart Save button on the walk summary (end card) and preset cards.
+  function addSaveButton() {
+    const btns = document.querySelector('#walkEnd .btns');
+    if (btns && !$('weSave')) {
+      const b = document.createElement('button');
+      b.className = 'btn'; b.id = 'weSave'; b.textContent = '♥ Save walk';
+      b.addEventListener('click', async () => {
+        const saved = await saveCurrentWalk();
+        if (saved) { b.textContent = '♥ Saved'; banner('Saved to Saved walks', 'Find it in the menu'); }
+      });
+      btns.insertBefore(b, btns.firstChild);
+    }
+  }
+  addSaveButton();
+  // Preset cards: a small heart on each card.
+  function addPresetHearts() {
+    document.querySelectorAll('#preMenu .walk').forEach((card) => {
+      if (card.querySelector('.walk-save')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'walk-save'; b.setAttribute('aria-label', 'Save this walk'); b.textContent = '♡';
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const p = PRE.find((x) => x.title === card.dataset.t);
+        if (!p) return;
+        const w = { name: p.title, presetId: p.title, stops: p.stops.slice(), break: p.br ? { kind: p.br, venueId: null, after: p.brAt != null ? p.brAt : null } : null, start: { label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' }, date: null, time: null, loop: false, needs: getNeeds() };
+        const saved = await Sv.save(w);
+        Sv.log('favourite', { offline: 'pending', sizeKB: 0 });
+        b.textContent = '♥'; b.classList.add('on');
+        banner(`${p.title} saved`, 'Find it in Saved walks');
+        Sv.offlinePack(saved, null);
+      });
+      card.appendChild(b);
+    });
+  }
+  addPresetHearts();
   // ---- Welcome screen (session 11, Part A) ----
   const FEATURES = { cardCode: false };
   const WELCOME_SHOWN_AT = Date.now();
@@ -2065,18 +2468,23 @@ window.AurumVersion = '187';
   const PHONE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
   function renderWelcome() {
     const cont = hasWalkInProgress();
+    const today = todaysSavedWalk();
     const pri = $('startPrimary'), sec = $('startSecondary');
-    if (pri) pri.innerHTML = cont ? 'Continue your walk' : PHONE_SVG + '<span>Call Hannah</span>';
+    if (pri) pri.innerHTML = cont ? 'Continue your walk' : today ? `Start today's walk: ${esc(today.name)}${today.time ? ' at ' + esc(today.time) : ''}` : PHONE_SVG + '<span>Call Hannah</span>';
     if (sec) sec.textContent = cont ? 'Call Hannah' : 'Pick a ready-made walk';
+    const sv = $('startSaved');
+    if (sv) sv.hidden = !(window.AurumSaved?.all?.().length);
     const cc = $('startCardCode'); if (cc) cc.hidden = !FEATURES.cardCode;
     const lg = $('startLang');
     if (lg) { const s = lg.querySelector('span'); if (s) s.textContent = (store.lang || 'en').toUpperCase(); }
   }
   $('startPrimary')?.addEventListener('click', () => {
     const cont = hasWalkInProgress();
-    welcomeLog(cont ? 'continue' : 'call');
+    const today = !cont ? todaysSavedWalk() : null;
+    welcomeLog(cont ? 'continue' : today ? 'today' : 'call');
     hideWelcome();
     if (cont) { window.AurumUIEnsureGpsExplained?.(); window.AurumCall?.continueWalk?.(); }
+    else if (today) startSavedWalk(today);
     else window.AurumCall?.startIntake?.();
   });
   $('startSecondary')?.addEventListener('click', () => {
@@ -2084,6 +2492,7 @@ window.AurumVersion = '187';
     if (cont) { welcomeLog('call'); hideWelcome(); window.AurumCall?.startIntake?.(); }
     else { welcomeLog('walks'); hideWelcome(); openModal('menu'); }
   });
+  $('startSaved')?.addEventListener('click', () => { welcomeLog('saved'); hideWelcome(); openSavedWalks(); });
   $('startMap')?.addEventListener('click', (e) => {
     e.preventDefault();
     welcomeLog('map');
@@ -2416,6 +2825,10 @@ window.AurumVersion = '187';
   (async () => {
     try {
       await window.AurumVenues?.load?.();
+      await Sv.load();
+      renderWelcome();
+      const shared = await openSharedWalk();
+      if (shared) { M.drawPins(); return; }
       window.__restoringWalk = true;
       const restored = await M.restoreWalk();
       window.__restoringWalk = false;
@@ -2426,6 +2839,8 @@ window.AurumVersion = '187';
       }
     } catch (e) {}
   })();
+  // Session 13: planning banner when not in Bath / location off / future day.
+  setTimeout(() => { try { planningBanner(); } catch (e) {} }, 2500);
   // Warm the Live SDK + a token while the signal is good (item 2a/7).
   setTimeout(() => { window.AurumLive?.prefetchToken?.().catch(() => {}); }, 4000);
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.

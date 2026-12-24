@@ -50,6 +50,33 @@
             "end_with": {
               "type": "STRING",
               "description": "Optional: coffee, food, wine or null — what the visitor wants to end with"
+            },
+            "start": {
+              "type": "OBJECT",
+              "description": "Optional start point for a planned walk: {label, lat, lng}. Use Bath Spa station, Bath bus station, Bath Abbey, a Park & Ride, or the visitor's hotel address.",
+              "properties": {
+                "label": {
+                  "type": "STRING"
+                },
+                "lat": {
+                  "type": "NUMBER"
+                },
+                "lng": {
+                  "type": "NUMBER"
+                }
+              }
+            },
+            "date": {
+              "type": "STRING",
+              "description": "Optional planned date, YYYY-MM-DD (e.g. 2026-12-22). Omit for today."
+            },
+            "time": {
+              "type": "STRING",
+              "description": "Optional planned start time, HH:MM (24h, e.g. 10:00). Omit for now."
+            },
+            "loop": {
+              "type": "BOOLEAN",
+              "description": "True to end back at the start point (circular walk), false for one way. Omit to use the default (back to start from a station, Park & Ride or hotel)."
             }
           },
           "required": [
@@ -355,6 +382,20 @@
         "parameters": {
           "type": "OBJECT",
           "properties": {}
+        }
+      },
+      {
+        "name": "save_walk",
+        "behavior": "BLOCKING",
+        "description": "Save the current walk to the visitor's Saved walks on this phone, so they can find it again. Use when the visitor says \"save that\", \"save it for Tuesday\" or \"keep this walk\". A planned walk keeps its day, time, start point and route type.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "name": {
+              "type": "STRING",
+              "description": "Optional name for the saved walk"
+            }
+          }
         }
       }
     ]

@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=187')
+      sdkPromise = import('/vendor/genai.js?v=188')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1185,12 +1185,24 @@
         const endWith = ['coffee', 'food', 'wine'].includes(args.end_with) ? args.end_with : null;
         const brKind = breakVenue ? null : (args.br || endWith || null);
         if (endWith && breakAfter == null) breakAfter = ids.length - 1;
+        // Session 13: planning ahead — start point, date, time and loop.
+        let planStart = null;
+        if (args.start && typeof args.start === 'object' && args.start.lat != null && args.start.lng != null) {
+          planStart = { label: String(args.start.label || 'Start'), lat: Number(args.start.lat), lng: Number(args.start.lng), kind: 'address' };
+        } else if (typeof args.start === 'string' && args.start.trim()) {
+          const q = args.start.toLowerCase();
+          const hit = (M.STARTS || []).find((s) => q.includes(s.id) || q.includes(s.label.toLowerCase()) || (s.kind === 'parkride' && q.includes(s.label.split(' ')[0].toLowerCase())));
+          if (hit) planStart = { label: hit.label, lat: hit.lat, lng: hit.lng, kind: hit.kind };
+        }
+        const plan = (args.date || args.time || planStart) ? { date: args.date || null, time: args.time || null, start: planStart } : null;
+        const loop = args.loop != null ? !!args.loop : (plan ? M.defaultLoop(planStart) : undefined);
         const ok = await M.applyTrail({
           title: args.title || 'Your walk', stops: ids, br: brKind,
           venueId: breakVenue?.id || null, brAfter: breakAfter,
           brMinutes: args.break_minutes || null, requireOpen: !!breakVenue,
           budgetMin: args.duration_minutes || null, gentle: !!args.step_free, withChildren: !!args.with_children,
-          source: via, requestedVenue: breakVenue?.n || null
+          source: via, requestedVenue: breakVenue?.n || null,
+          plan, loop
         }, true, { replace: true });
         if (!ok) return { ok: false, error: M.lastApplyError || 'Could not draw that walk.' };
         try { UI?.status?.(); } catch (e) {}
@@ -1221,6 +1233,8 @@
           warnings: []
         };
         if (t?.venue) result.break = { name: t.venue.n, arrives: t.brArrive ? M.hm(t.brArrive) : null, minutes: t.brMinutes, hoursToday: t.brHoursText || 'hours not known' };
+        if (t?.loop) result.loop = { backToStart: true, returnMin: t.returnMin || 0, start: t.startLabel || 'the start' };
+        if (t?.plan) result.plan = { date: t.plan.date || null, time: t.plan.time || null, start: t.plan.start?.label || null };
         if (missing.length) result.note = `NOT added: ${missing.join(', ')}. Tell the visitor which places weren't added and offer alternatives.`;
         return result;
       }
@@ -1565,6 +1579,18 @@
         try { window.AurumTelemetry?.log('walk_edit', { action: 'remove', stop: name, via, stopsLeft: M.trail.stops.length }); } catch (e) {}
         return { ok: true, removed: name, stops: M.trail.stops.map((id) => M.byId[id]?.n), stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off the walk." Never mention the removed stop again.' };
       }
+      if (name === 'save_walk') {
+        if (!M?.trail) return { ok: false, error: 'No walk is active to save.' };
+        const Sv = window.AurumSaved;
+        if (!Sv) return { ok: false, error: 'Saving is not available.' };
+        const w = Sv.fromTrail(M.trail, { name: args.name || null, needs: UI?.getNeeds?.() || null });
+        const saved = await Sv.save(w);
+        Sv.setActive(saved.id);
+        const pack = await Sv.offlinePack(saved, M.trail);
+        Sv.log('save', { offline: pack.status, sizeKB: pack.sizeKB });
+        UI?.refreshSaved?.();
+        return { ok: true, saved: saved.name, id: saved.id, offline: pack.status, sizeKB: pack.sizeKB, note: 'Say it is saved in Saved walks on this phone, in one short sentence.' };
+      }
       if (name === 'list_walks') {
         const D = window.AURUM_DATA || {};
         const PRE = D.PRE || [];
@@ -1622,6 +1648,13 @@
         if (action === 'end_walk') {
           UI?.endWalkAndClear?.(via);
           return { ok: true, action };
+        }
+        if (action === 'set_loop') {
+          const want = args.loop != null ? !!args.loop : !M.trail.loop;
+          const ok = await M.setLoop(want);
+          if (!ok) return { ok: false, error: 'Could not change the route type.' };
+          UI?.refreshStopList?.();
+          return { ok: true, action, loop: !!M.trail.loop, returnMin: M.trail.returnMin || 0, note: M.trail.loop ? 'Say it now comes back to the start, in one short sentence.' : 'Say it is now one way, in one short sentence.' };
         }
         if (action === 'next_stop_info') {
           const leg = M.walk.leg;

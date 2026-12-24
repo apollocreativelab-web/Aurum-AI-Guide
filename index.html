@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=187">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=187">
-<link rel="modulepreload" href="/vendor/retry.js?v=187">
+<link rel="modulepreload" href="/vendor/genai.js?v=188">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=188">
+<link rel="modulepreload" href="/vendor/retry.js?v=188">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=187">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=187">
-<link rel="stylesheet" href="/styles.css?v=187">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=188">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=188">
+<link rel="stylesheet" href="/styles.css?v=188">
 </head>
 <body>
 
@@ -46,6 +46,7 @@
     <div class="start-actions">
       <button type="button" class="btn start-primary" id="startPrimary"></button>
       <button type="button" class="btn start-secondary" id="startSecondary"></button>
+      <button type="button" class="btn start-secondary" id="startSaved" hidden>Saved walks</button>
       <a href="#" class="start-link" id="startMap">Explore the map</a>
       <button type="button" class="start-cardcode" id="startCardCode" hidden>Have a Hannah card? Enter code</button>
     </div>
@@ -111,6 +112,10 @@
   <div class="box">
     <div class="body" style="padding-top:22px">
       <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem">Walks</h2><button class="btn" id="menuNearby" aria-label="Nearby: toilets, food, cash, pharmacy, help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Nearby</button><button class="btn" id="menuX">Done</button></div>
+      <div class="row" style="gap:8px">
+        <button class="btn grow" id="menuPlan">Plan a walk for later</button>
+        <button class="btn grow" id="menuSaved">Saved walks</button>
+      </div>
       <div class="lede"><h3>Popular walks</h3></div>
       <div class="rail" id="preMenu"></div>
       <div class="card">
@@ -204,6 +209,16 @@
   </div>
 </div>
 
+<div class="modal" id="savedWalks" role="dialog" aria-modal="true" aria-labelledby="swH">
+  <div class="box">
+    <div class="body" style="padding-top:22px">
+      <div class="row" style="align-items:center"><h2 id="swH" class="grow" style="font-size:1.35rem">Saved walks</h2><button class="btn" id="swX">Done</button></div>
+      <div id="swList"></div>
+      <p class="note" id="swFoot">Saved on this phone. Use Share link or Add to calendar to keep a copy.</p>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="langSheet" role="dialog" aria-modal="true" aria-labelledby="langH">
   <div class="box">
     <div class="body" style="padding-top:22px">
@@ -260,23 +275,24 @@
   </div>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=187"></script>
-<script src="/vendor/maplibre-gl.js?v=187"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=187"></script>
-<script src="/js/data.js?v=187"></script>
-<script src="/js/telemetry.js?v=187"></script>
-<script src="/js/facts.js?v=187"></script>
-<script src="/js/venues.js?v=187"></script>
-<script src="/js/amenities.js?v=187"></script>
-<script src="/js/map.js?v=187"></script>
-<script src="/js/nav.js?v=187"></script>
-<script src="/js/pocket.js?v=187"></script>
-<script src="/js/voice.js?v=187"></script>
-<script src="/js/live.js?v=187"></script>
-<script src="/js/call.js?v=187"></script>
-<script src="/vendor/cupertino-pane.min.js?v=187"></script>
-<script src="/js/dialogs.js?v=187"></script>
-<script src="/js/sheet.js?v=187"></script>
-<script src="/js/app.js?v=187"></script>
+<script src="/vendor/leaflet/leaflet.js?v=188"></script>
+<script src="/vendor/maplibre-gl.js?v=188"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=188"></script>
+<script src="/js/data.js?v=188"></script>
+<script src="/js/telemetry.js?v=188"></script>
+<script src="/js/facts.js?v=188"></script>
+<script src="/js/venues.js?v=188"></script>
+<script src="/js/amenities.js?v=188"></script>
+<script src="/js/saved.js?v=188"></script>
+<script src="/js/map.js?v=188"></script>
+<script src="/js/nav.js?v=188"></script>
+<script src="/js/pocket.js?v=188"></script>
+<script src="/js/voice.js?v=188"></script>
+<script src="/js/live.js?v=188"></script>
+<script src="/js/call.js?v=188"></script>
+<script src="/vendor/cupertino-pane.min.js?v=188"></script>
+<script src="/js/dialogs.js?v=188"></script>
+<script src="/js/sheet.js?v=188"></script>
+<script src="/js/app.js?v=188"></script>
 </body>
 </html>

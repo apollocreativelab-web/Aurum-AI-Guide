@@ -310,9 +310,12 @@
     const m = window.AurumMap;
     if (!m) return;
     const trail = m.trail, walk = m.walk;
-    if (!trail || !walk || walk.leg >= trail.stops.length) { if (st.legIdx !== -1) reset(); return; }
-    const legIdx = walk.leg;
-    const key = trail.title + '|' + trail.stops.join(',') + '|' + (trail.origin ? trail.origin.lat + ',' + trail.origin.lng : '');
+    if (!trail || !walk) { if (st.legIdx !== -1) reset(); return; }
+    // Session 13: a circular walk's return leg is walked after the last stop.
+    const onReturn = walk.leg >= trail.stops.length && trail.loop && trail.returnLeg;
+    if (walk.leg >= trail.stops.length && !onReturn) { if (st.legIdx !== -1) reset(); return; }
+    const legIdx = onReturn ? trail.stops.length : walk.leg;
+    const key = trail.title + '|' + trail.stops.join(',') + '|' + (trail.origin ? trail.origin.lat + ',' + trail.origin.lng : '') + (trail.loop ? '|loop' : '');
     if (st.key !== key || st.legIdx !== legIdx) {
       const keep = st.lastRerouteAt;
       st = newState();
@@ -320,7 +323,7 @@
       st.key = key; st.legIdx = legIdx;
     }
     if (!walk.run) { st.run = false; st.started = false; return; }
-    const leg = trail.legs[legIdx];
+    const leg = onReturn ? trail.returnLeg : trail.legs[legIdx];
     if (!leg) return;
     const acc = opts.accuracy != null ? opts.accuracy : (m.gpsAccuracy != null ? m.gpsAccuracy : null);
     st.lastAcc = acc;
@@ -401,15 +404,18 @@
   // belongs to. Returns null when there is no active walk.
   function nextTurn() {
     const m = window.AurumMap;
-    if (!m?.trail || !m.walk || m.walk.leg >= m.trail.stops.length) return null;
-    const trail = m.trail, walk = m.walk, leg = trail.legs[walk.leg];
-    const stop = m.byId[trail.stops[walk.leg]];
+    if (!m?.trail || !m.walk) return null;
+    const trail = m.trail, walk = m.walk;
+    const onReturn = walk.leg >= trail.stops.length && trail.loop && trail.returnLeg;
+    if (walk.leg >= trail.stops.length && !onReturn) return null;
+    const leg = onReturn ? trail.returnLeg : trail.legs[walk.leg];
+    const stop = onReturn ? { n: trail.startLabel || 'the start', id: '__start__', steep: false } : m.byId[trail.stops[walk.leg]];
     const proj = projectOnLeg(m.me, leg);
     const at = proj.offM <= OFF_M ? proj.at : (walk.d || 0);
     const turns = leg.steps || [];
     const next = turns.find((t) => t.at > at + 5);
     const mins = Math.max(1, Math.round(((leg.len - at) / 60) * (stop.steep ? 1.25 : 1)));
-    const base = { stop: stop.n, stopId: stop.id, stopOf: `${walk.leg + 1} of ${trail.stops.length}`, minutesToStop: mins, legLeft: Math.max(0, leg.len - at) };
+    const base = { stop: stop.n, stopId: stop.id, stopOf: onReturn ? 'back to start' : `${walk.leg + 1} of ${trail.stops.length}`, minutesToStop: mins, legLeft: Math.max(0, leg.len - at) };
     if (next) {
       const rem = Math.max(0, next.at - at);
       return {
@@ -427,17 +433,22 @@
   // Current instruction for the next_direction Live tool.
   function currentInstruction() {
     const m = window.AurumMap;
-    if (!m?.trail || !m.walk || m.walk.leg >= m.trail.stops.length) {
+    if (!m?.trail || !m.walk) {
       return { ok: false, error: 'No walk is active. Offer to start one or open Maps.' };
     }
-    const trail = m.trail, walk = m.walk, leg = trail.legs[walk.leg];
-    const stop = m.byId[trail.stops[walk.leg]];
+    const trail = m.trail, walk = m.walk;
+    const onReturn = walk.leg >= trail.stops.length && trail.loop && trail.returnLeg;
+    if (walk.leg >= trail.stops.length && !onReturn) {
+      return { ok: false, error: 'No walk is active. Offer to start one or open Maps.' };
+    }
+    const leg = onReturn ? trail.returnLeg : trail.legs[walk.leg];
+    const stop = onReturn ? { n: trail.startLabel || 'the start', steep: false } : m.byId[trail.stops[walk.leg]];
     const proj = projectOnLeg(m.me, leg);
     const at = proj.offM <= OFF_M ? proj.at : (walk.d || 0);
     const turns = leg.steps || [];
     const next = turns.find((t) => t.at > at + 5);
     const mins = Math.max(1, Math.round(((leg.len - at) / 60) * (stop.steep ? 1.25 : 1)));
-    const base = { ok: true, nextStop: stop.n, minutesToStop: mins, stopOf: `${walk.leg + 1} of ${trail.stops.length}` };
+    const base = { ok: true, nextStop: stop.n, minutesToStop: mins, stopOf: onReturn ? 'back to start' : `${walk.leg + 1} of ${trail.stops.length}` };
     if (next) {
       const rem = Math.max(0, next.at - at);
       const text = rem <= REM_DIST ? next.reminder : (next.cueDist ? `In about ${round10(rem)} metres, ${next.verb}.` : next.cue);

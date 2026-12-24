@@ -450,23 +450,23 @@ test('logging: stopBatteryLog logs only when a timer was running; Download all e
 
 // ---- Session 15 Step 1: one tool list, one set of rules ----
 
-test('Step 1a: shared tool list has 19 unique tools and server/client load the same hash', async () => {
+test('Step 1a: shared tool list has 20 unique tools and server/client load the same hash', async () => {
   const tools = JSON.parse(fs.readFileSync(path.join(root, 'data/hannah-tools.json'), 'utf8'));
   const decls = tools[0].functionDeclarations;
-  assert.equal(decls.length, 19);
-  assert.equal(new Set(decls.map((d) => d.name)).size, 19, 'no duplicate names');
+  assert.equal(decls.length, 20);
+  assert.equal(new Set(decls.map((d) => d.name)).size, 20, 'no duplicate names');
   const sb = makeSandbox({ loadLive: true, loadCall: false });
   const loaded = await sb.sandbox.AurumLive.loadTools();
-  assert.equal(loaded[0].functionDeclarations.length, 19);
+  assert.equal(loaded[0].functionDeclarations.length, 20);
   const r = await sb.sandbox.AurumLive.start('You are Hannah.', {});
   assert.equal(r.ok, true);
   const setup = sb.events.find((e) => e.type === 'srv' && e.kind === 'connectSetup');
-  assert.equal(setup.tools, 19);
+  assert.equal(setup.tools, 20);
   assert.ok(setup.toolsHash);
-  assert.equal(sb.state.connectCfg.config.tools[0].functionDeclarations.length, 19);
+  assert.equal(sb.state.connectCfg.config.tools[0].functionDeclarations.length, 20);
   const lib = await import('../api/_lib.js');
   const serverTools = lib.loadTools();
-  assert.equal(serverTools[0].functionDeclarations.length, 19);
+  assert.equal(serverTools[0].functionDeclarations.length, 20);
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
   assert.equal(setup.toolsHash, hash(JSON.stringify(serverTools)), 'client and server hash match');
 });
@@ -480,7 +480,7 @@ test('Step 1b: voice systemInstruction is byte-identical to the pre-refactor bas
   const baseline = fs.readFileSync(path.join(root, 'scripts/fixtures/si-baseline.txt'), 'utf8');
   assert.equal(si, baseline);
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
-  assert.equal(hash(si), '541aec6c');
+  assert.equal(hash(si), '17959e34');
 });
 
 test('Step 1c: runTool carries via voice/chat into tool logs', async () => {
