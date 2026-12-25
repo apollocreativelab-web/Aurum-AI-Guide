@@ -436,7 +436,10 @@
     try { window.AurumTelemetry?.log('milestone', { name: 'call-failed', reason }); } catch (e) {}
     try {
       if (reason === 'mic-denied' || reason === 'mic-missing') {
-        window.AurumUI?.banner('Hannah needs your microphone', 'To turn it on: tap the padlock or tune icon in the address bar › Permissions › Microphone. You can still type to her.', {
+        // Refused permission and no microphone at all need different help: the
+        // permission steps mean nothing when the browser has no microphone.
+        const denied = reason === 'mic-denied';
+        window.AurumUI?.banner(denied ? 'Hannah needs your microphone' : 'No microphone found', denied ? 'To turn it on: tap the padlock or tune icon in the address bar › Permissions › Microphone. You can still type to her.' : 'This phone or browser has no microphone Hannah can use. You can still type to her.', {
           ms: 12000,
           buttons: [
             { label: 'Type instead', onClick: () => { closeTalk(); window.AurumUI?.openChat?.(); } },

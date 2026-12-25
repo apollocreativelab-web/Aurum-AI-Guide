@@ -572,3 +572,7 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 /* Live review 5: the planner's main button stays in view while choosing */
 .plan-cta{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 0 calc(env(safe-area-inset-bottom) + 6px);margin-bottom:-6px;box-shadow:0 -10px 14px -10px #0002}
 .pc-hero .img-credit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 70px)}
+/* Banner with buttons: text keeps the full width, buttons on their own row (journey audit: two buttons squeezed the text to one word a line). */
+#banner{flex-wrap:wrap}
+#banner > div:not(#banBtns){flex:1 1 0;min-width:0}
+#banBtns:not([hidden]){flex:1 0 100%;justify-content:flex-end;margin-left:0}
