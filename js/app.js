@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '199';
+window.AurumVersion = '200';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -148,6 +148,7 @@ window.AurumVersion = '199';
     const was = el.classList.contains('on');
     el.classList.remove('on');
     if (id === 'settings') el.classList.remove('overStart');
+    el.querySelectorAll('[data-menu-back]').forEach((b) => { b.hidden = true; });
     syncMapAria();
     if (was) {
       if (modalReturn && document.contains(modalReturn)) { try { modalReturn.focus({ preventScroll: true }); } catch (e) {} }
@@ -158,6 +159,8 @@ window.AurumVersion = '199';
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if ($('permCard')?.classList.contains('on')) { $('permNo')?.click(); return; }
+      // A page inside the menu: Escape goes back to the menu list first.
+      if ($('menu')?.classList.contains('on') && $('menu').dataset.view !== 'home') { menuView('home'); return; }
       if (window.AurumSheet?.isOpen) { window.AurumSheet.stepDown(); return; }
       MODALS.forEach(closeModal); if (window.AurumCall?.isActive?.()) window.AurumCall.minimise();
     }
@@ -970,7 +973,7 @@ window.AurumVersion = '199';
     const off = st?.status === 'ready' ? `Ready offline · ${st.sizeKB >= 1024 ? (st.sizeKB / 1024).toFixed(1) + ' MB' : st.sizeKB + ' KB'}` : 'Will download on Wi-Fi';
     return `<div class="sl-head"><h2>${esc(t.title)}</h2><div class="sl-meta">${esc(meta)}</div><div class="sl-meta">${esc(sub)}</div></div>
       <ul class="ws-checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '!'} ${esc(c.text)}</li>`).join('')}</ul>
-      <div class="row ws-btns"><button type="button" class="btn pri" data-act="ws-save">♥ Save</button><button type="button" class="btn" data-act="ws-share">Share link</button><button type="button" class="btn" data-act="ws-cal">Calendar</button></div>
+      <div class="row ws-btns"><button type="button" class="btn pri" data-act="ws-save"${Sv.getActive() ? ' aria-label="Saved. Tap to save changes"' : ''}>${Sv.getActive() ? '♥ Saved' : '♥ Save'}</button><button type="button" class="btn" data-act="ws-share">Share link</button><button type="button" class="btn" data-act="ws-cal">Calendar</button></div>
       <p class="note ws-off">${esc(off)}</p>
       <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="ws-stops" style="flex:1">Stops &amp; route</button>${laterStart ? '<button type="button" class="btn pri" data-act="ws-start" style="flex:1">Start now instead</button>' : ''}</div>`;
   }
@@ -983,7 +986,14 @@ window.AurumVersion = '199';
     body.onclick = async (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
-      if (act === 'ws-save') { const saved = await saveCurrentWalk(); if (saved) { banner('Saved to Saved walks', 'Find it in the menu'); window.AurumSheet?.setHtml(walkSummaryHtml()); } return; }
+      if (act === 'ws-save') {
+        if (b.disabled) return;
+        b.disabled = true; b.textContent = 'Saving…';
+        const refresh = () => { if (sheetMode === 'summary' && M.trail) window.AurumSheet?.setHtml(walkSummaryHtml()); };
+        const saved = await saveCurrentWalk({ onPack: refresh });
+        if (saved) { banner('Saved to Saved walks', 'Find it in the menu'); refresh(); } else { b.disabled = false; b.textContent = '♥ Save'; }
+        return;
+      }
       if (act === 'ws-share') { const w = Sv.fromTrail(t, { id: Sv.getActive() }); await shareSavedWalk(w); return; }
       if (act === 'ws-cal') { const w = Sv.fromTrail(t, { id: Sv.getActive() }); calendarSavedWalk(w); return; }
       if (act === 'ws-stops') { openWalkInfo(); return; }
@@ -1004,7 +1014,7 @@ window.AurumVersion = '199';
       }
       endWalkAndClear('close', { silent: true, noNote: true });
       try { window.AurumCall?.closeTalk?.('endwalk'); } catch (e) {}
-      banner('Walk closed', wasSaved ? 'It is still in Saved walks' : '', { id: 'walk-ended', ms: 6000, buttons: [{ label: 'Choose another walk', onClick: () => openModal('menu') }] });
+      banner('Walk closed', wasSaved ? 'It is still in Saved walks' : '', { id: 'walk-ended', ms: 6000, buttons: [{ label: 'Choose another walk', onClick: () => openMenu('popular') }] });
       return;
     }
     const visited = Math.min(M.walk.leg, t.stops.length);
@@ -1064,7 +1074,7 @@ window.AurumVersion = '199';
     }
     try { window.AurumTelemetry?.log('walk', { action: 'end', reason: reason || 'button', stopsVisited, stopsTotal }); } catch (e) {}
     if (!opts.silent) {
-      banner('Walk ended', '', { id: 'walk-ended', ms: 10000, buttons: [{ label: 'Choose another walk', onClick: () => openModal('menu') }] });
+      banner('Walk ended', '', { id: 'walk-ended', ms: 10000, buttons: [{ label: 'Choose another walk', onClick: () => openMenu('popular') }] });
     }
     return true;
   }
@@ -1554,11 +1564,62 @@ window.AurumVersion = '199';
   $('preMenu')?.addEventListener('click', (e) => { const b = e.target.closest('.walk'); if (!b) return; pickPreset(b.dataset.t); });
 
   // ---- Hamburger menu + walk pill + walk details ----
-  $('menuBtn')?.addEventListener('click', () => openModal('menu'));
-  $('openNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
+  // Live review 3: the menu is a short list (home); Popular walks and Create
+  // your own are pages inside it, the other options open their own screens.
+  const MENU_HEADS = { home: 'menuH', popular: 'menuPopH', create: 'menuCreH' };
+  function refreshMenuHome() {
+    const t = M.trail, row = $('menuWalk');
+    if (row) {
+      row.hidden = !t;
+      if (t) {
+        const started = walkStarted();
+        const fin = M.walk.leg >= t.stops.length;
+        $('menuWalkT').textContent = t.title || 'Your walk';
+        $('menuWalkS').textContent = fin ? 'Finished' : started ? `In progress · stop ${Math.min(M.walk.leg + 1, t.stops.length)} of ${t.stops.length}`
+          : isLaterPlan(t) ? `Planned for ${Sv.fmtDay(t.plan.date)}${t.plan.time ? ' at ' + t.plan.time : ''}` : `Ready to start · ${t.stops.length} stop${t.stops.length === 1 ? '' : 's'}`;
+      }
+    }
+    const n = (Sv?.all?.() || []).length;
+    const sn = $('menuSavedN'); if (sn) sn.textContent = n ? `${n} saved walk${n === 1 ? '' : 's'}` : 'None yet: tap ♡ on a walk to keep it';
+  }
+  function menuView(v) {
+    const m = $('menu'); if (!m) return;
+    if (!MENU_HEADS[v]) v = 'home';
+    m.querySelectorAll('.mv').forEach((s) => { s.hidden = s.dataset.v !== v; });
+    m.dataset.view = v;
+    m.setAttribute('aria-labelledby', MENU_HEADS[v]);
+    if (v === 'home') refreshMenuHome();
+    const box = m.querySelector('.box'); if (box) box.scrollTop = 0;
+    if (m.classList.contains('on')) setTimeout(() => { try { $(MENU_HEADS[v])?.focus({ preventScroll: true }); } catch (e) {} }, 80);
+  }
+  function openMenu(v = 'home') {
+    menuView(v);
+    openModal('menu');
+    setTimeout(() => { try { $(MENU_HEADS[$('menu').dataset.view])?.focus({ preventScroll: true }); } catch (e) {} }, 80);
+  }
+  $('menuBtn')?.addEventListener('click', () => openMenu());
+  // Saved walks and Settings opened from the menu get a '‹ Menu' back button;
+  // opened from anywhere else they keep only Done.
+  function markFromMenu(id) {
+    const el = $(id); if (!el) return;
+    el.querySelectorAll('[data-menu-back]').forEach((b) => { b.hidden = false; });
+  }
+  function openFromMenu(id) { openModal(id); markFromMenu(id); }
+  ['settings', 'savedWalks'].forEach((id) => {
+    $(id)?.addEventListener('click', (e) => { if (e.target.closest('[data-menu-back]')) { closeModal(id); openMenu(); } });
+  });
+  $('menuPopular')?.addEventListener('click', () => menuView('popular'));
+  $('menuCreate')?.addEventListener('click', () => menuView('create'));
+  $('menuWalk')?.addEventListener('click', () => { closeModal('menu'); if (M.trail) openWalkSummary(); });
+  $('menuChat')?.addEventListener('click', () => { closeModal('menu'); openChat(); });
   $('menuNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
   $('menuX')?.addEventListener('click', () => closeModal('menu'));
-  $('menu')?.addEventListener('click', (e) => { if (e.target.id === 'menu') closeModal('menu'); });
+  $('menu')?.addEventListener('click', (e) => {
+    if (e.target.id === 'menu') { closeModal('menu'); return; }
+    if (e.target.closest('[data-back]')) { menuView('home'); return; }
+    if (e.target.closest('[data-done]')) { closeModal('menu'); return; }
+    const go = e.target.closest('[data-go]'); if (go) menuView(go.dataset.go);
+  });
   $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
   $('pillPocket')?.addEventListener('click', () => window.AurumPocket?.start());
 
@@ -1620,7 +1681,7 @@ window.AurumVersion = '199';
   }
   $('weX')?.addEventListener('click', closeEndCard);
   $('walkEnd')?.addEventListener('click', (e) => { if (e.target.id === 'walkEnd') closeEndCard(); });
-  $('weAnother')?.addEventListener('click', () => { closeEndCard(); openModal('menu'); });
+  $('weAnother')?.addEventListener('click', () => { closeEndCard(); openMenu('popular'); });
   $('weRate')?.addEventListener('click', () => {
     const rb = $('weRateBox');
     if (rb) { rb.hidden = false; rb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -2196,7 +2257,7 @@ window.AurumVersion = '199';
     $('traceOpt').innerHTML = '<button data-id="on">On</button><button data-id="off">Off</button>';
     $('traceOpt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; store.trace = b.dataset.id === 'on'; save(); applyPrefs(); });
   }
-  $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openModal('settings'); });
+  $('openSetMenu')?.addEventListener('click', () => { closeModal('menu'); openFromMenu('settings'); });
   $('attrib')?.addEventListener('click', () => openModal('settings'));
   $('setX')?.addEventListener('click', () => closeModal('settings'));
 
@@ -2532,9 +2593,15 @@ window.AurumVersion = '199';
     const saved = await Sv.save(w);
     Sv.setActive(saved.id);
     Sv.log('save', { offline: Sv.offlineStatus(saved.id).status, sizeKB: Sv.offlineStatus(saved.id).sizeKB || 0 });
-    const pack = await Sv.offlinePack(saved, M.trail);
-    Sv.log('save', { offline: pack.status, sizeKB: pack.sizeKB });
     renderWelcome();
+    // The offline map downloads in the background: the walk is saved now, so
+    // say so at once (live review 4: Save looked dead for seconds and was
+    // tapped three times).
+    Sv.offlinePack(saved, M.trail).then((pack) => {
+      Sv.log('save', { offline: pack.status, sizeKB: pack.sizeKB });
+      renderWelcome();
+      try { opts.onPack?.(pack); } catch (e) {}
+    }).catch(() => {});
     return saved;
   }
   // Plan sheet (mockup S13 01).
@@ -2609,7 +2676,7 @@ window.AurumVersion = '199';
       if (act === 'plan-hannah') { await planWithHannah(); return; }
       // The chosen day, time, start and route type carry over to the
       // ready-made walk picked next; its summary then offers Save.
-      if (act === 'plan-preset') { pendingPlan = { ...planDraft, at: Date.now() }; closePlanSheet(); openModal('menu'); return; }
+      if (act === 'plan-preset') { pendingPlan = { ...planDraft, at: Date.now() }; closePlanSheet(); openMenu('popular'); return; }
     };
     body.onchange = (e) => {
       const t = e.target;
@@ -2785,7 +2852,7 @@ window.AurumVersion = '199';
   });
   // Wire the menu buttons.
   $('menuPlan')?.addEventListener('click', () => { closeModal('menu'); openPlanSheet(); });
-  $('menuSaved')?.addEventListener('click', () => { closeModal('menu'); openSavedWalks(); });
+  $('menuSaved')?.addEventListener('click', () => { closeModal('menu'); openSavedWalks(); markFromMenu('savedWalks'); });
   // Heart Save button on the walk summary (end card) and preset cards.
   function addSaveButton() {
     const btns = document.querySelector('#walkEnd .btns');
@@ -2793,8 +2860,11 @@ window.AurumVersion = '199';
       const b = document.createElement('button');
       b.className = 'btn'; b.id = 'weSave'; b.textContent = '♥ Save walk';
       b.addEventListener('click', async () => {
+        if (b.disabled) return;
+        b.disabled = true; b.textContent = 'Saving…';
         const saved = await saveCurrentWalk();
-        if (saved) { b.textContent = '♥ Saved'; banner('Saved to Saved walks', 'Find it in the menu'); }
+        b.disabled = false;
+        if (saved) { b.textContent = '♥ Saved'; banner('Saved to Saved walks', 'Find it in the menu'); } else b.textContent = '♥ Save walk';
       });
       btns.insertBefore(b, btns.firstChild);
     }
@@ -2865,7 +2935,7 @@ window.AurumVersion = '199';
   $('startSecondary')?.addEventListener('click', () => {
     const cont = hasWalkInProgress();
     if (cont) { welcomeLog('call'); hideWelcome(); window.AurumCall?.startIntake?.(); }
-    else { welcomeLog('walks'); hideWelcome(); openModal('menu'); }
+    else { welcomeLog('walks'); hideWelcome(); openMenu('popular'); }
   });
   $('startSaved')?.addEventListener('click', () => { welcomeLog('saved'); hideWelcome(); openSavedWalks(); });
   $('startMap')?.addEventListener('click', (e) => {
@@ -2894,7 +2964,7 @@ window.AurumVersion = '199';
     store.lang = b.dataset.lang; save(); applyPrefs();
     closeModal('langSheet');
   });
-  $('chipWalk')?.addEventListener('click', () => { welcomeLog('walks'); hideWelcome(); openModal('menu'); });
+  $('chipWalk')?.addEventListener('click', () => { welcomeLog('walks'); hideWelcome(); openMenu('popular'); });
   $('chipAsk')?.addEventListener('click', () => { welcomeLog('chat'); hideWelcome(); openChat(); });
   $('chipFood')?.addEventListener('click', () => { welcomeLog('food'); hideWelcome(); openNearby('food'); });
 

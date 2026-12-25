@@ -60,12 +60,14 @@ test('4: EN opens a simple language sheet with the current one ticked gold', () 
   assert.ok(css.includes('#langSheet .box{background:#fff;backdrop-filter:none'), 'solid sheet (B3)');
 });
 
-test('5: Nearby is at the top of the Walks sheet and the "?" text is gone', () => {
-  const menuHead = html.match(/<h2 id="menuH"[\s\S]*?<\/div>/);
-  assert.ok(menuHead && menuHead[0].includes('id="menuNearby"'), 'Nearby button in the Walks header');
-  assert.ok(html.includes('id="openNearby"') && !html.includes('Nearby ? toilets'), 'bottom button text fixed');
+// Live review 3 replaced the Walks sheet with a menu list: Nearby is a row on
+// the menu's first screen (see test-live-review.mjs for the rest).
+test('5: Nearby is on the menu home screen and the "?" text is gone', () => {
+  const home = html.match(/<section class="mv" data-v="home">[\s\S]*?<\/section>/);
+  assert.ok(home && home[0].includes('id="menuNearby"'), 'Nearby row on the menu home screen');
+  assert.ok(!html.includes('Nearby ? toilets'), 'no broken text');
   assert.ok(app.includes("$('menuNearby')?.addEventListener('click'"), 'menuNearby handler');
-  assert.ok(css.includes('#menuNearby{min-height:44px'), '44 px button');
+  assert.ok(/\.mrow\{[^}]*min-height:62px/.test(css), 'rows are at least 44 px tall');
 });
 
 test('B1: a walk planned from Bath Spa is re-planned once GPS fixes near Bath', () => {

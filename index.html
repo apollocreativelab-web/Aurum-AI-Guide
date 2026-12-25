@@ -18,13 +18,13 @@
 <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
 <link rel="preconnect" href="https://routing.openstreetmap.de" crossorigin>
-<link rel="modulepreload" href="/vendor/genai.js?v=199">
-<link rel="modulepreload" href="/vendor/p-retry.js?v=199">
-<link rel="modulepreload" href="/vendor/retry.js?v=199">
+<link rel="modulepreload" href="/vendor/genai.js?v=200">
+<link rel="modulepreload" href="/vendor/p-retry.js?v=200">
+<link rel="modulepreload" href="/vendor/retry.js?v=200">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=199">
-<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=199">
-<link rel="stylesheet" href="/styles.css?v=199">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=200">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css?v=200">
+<link rel="stylesheet" href="/styles.css?v=200">
 </head>
 <body>
 
@@ -92,7 +92,7 @@
 <div class="modal" id="chat" role="dialog" aria-modal="true" aria-labelledby="chatH">
   <div class="box">
     <div class="chathead">
-      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.25rem">Ask Hannah</h2><button class="btn" id="chatX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="chatH" class="grow" style="font-size:1.25rem">Ask Hannah</h2><button type="button" class="btn xbtn" id="chatX" aria-label="Close chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </div>
     <div class="chatbody" id="chatBody">
       <div class="chatintro">
@@ -108,30 +108,49 @@
   </div>
 </div>
 
-<div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH">
+<div class="modal" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuH" data-view="home">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem">Walks</h2><button class="btn" id="menuNearby" aria-label="Nearby: toilets, food, cash, pharmacy, help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Nearby</button><button class="btn" id="menuX">Done</button></div>
-      <div class="row" style="gap:8px">
-        <button class="btn grow" id="menuPlan">Plan a walk for later</button>
-        <button class="btn grow" id="menuSaved">Saved walks</button>
-      </div>
-      <div class="lede"><h3>Popular walks</h3></div>
-      <div class="rail" id="preMenu"></div>
-      <div class="card">
-        <h3>Create your own themed walk</h3>
-        <p class="note" style="margin-top:-6px">Tell Hannah how long you have, what you enjoy and anything you need.</p>
-        <textarea id="qMenu" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine"></textarea>
+      <!-- Live review 3: the menu is a short list; each option opens its own page. -->
+      <section class="mv" data-v="home">
+        <div class="row" style="align-items:center"><h2 id="menuH" class="grow" style="font-size:1.35rem" tabindex="-1">Menu</h2><button type="button" class="btn xbtn" id="menuX" aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <button type="button" class="mrow mrow-walk" id="menuWalk" hidden><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6-3-3 1-5 4 3 3 1M9 12l-3 2"/></svg></span><span class="mtx"><b id="menuWalkT">Your walk</b><span id="menuWalkS"></span></span><span class="mchev" aria-hidden="true">›</span></button>
+        <p class="mgrp">Walks</p>
+        <div class="mlist">
+          <button type="button" class="mrow" id="menuPopular"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/></svg></span><span class="mtx"><b>Popular walks</b><span>Ready-made routes round Bath</span></span><span class="mchev" aria-hidden="true">›</span></button>
+          <button type="button" class="mrow" id="menuCreate"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><span class="mtx"><b>Create your own walk</b><span>Tell Hannah what you enjoy</span></span><span class="mchev" aria-hidden="true">›</span></button>
+          <button type="button" class="mrow" id="menuPlan"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span class="mtx"><b>Plan for another day</b><span>Pick a day, time and start</span></span><span class="mchev" aria-hidden="true">›</span></button>
+          <button type="button" class="mrow" id="menuSaved"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></span><span class="mtx"><b>Saved walks</b><span id="menuSavedN">Walks kept on this phone</span></span><span class="mchev" aria-hidden="true">›</span></button>
+        </div>
+        <p class="mgrp">While you're out</p>
+        <div class="mlist">
+          <button type="button" class="mrow" id="menuNearby"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><span class="mtx"><b>Nearby</b><span>Toilets, food, cash, pharmacy, help</span></span><span class="mchev" aria-hidden="true">›</span></button>
+          <button type="button" class="mrow" id="menuChat"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="mtx"><b>Ask Hannah</b><span>Type a question about Bath</span></span><span class="mchev" aria-hidden="true">›</span></button>
+        </div>
+        <div class="mlist">
+          <button type="button" class="mrow" id="openSetMenu"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><span class="mtx"><b>Settings</b><span>Language, text size, theme, places</span></span><span class="mchev" aria-hidden="true">›</span></button>
+        </div>
+        <p class="note">Cafés, pubs and restaurants on the map are real places. Any paid partner is labelled Partner.</p>
+      </section>
+      <section class="mv" data-v="popular" hidden>
+        <div class="row mhead"><button type="button" class="btn mback" data-back aria-label="Back to menu">‹ Menu</button><h2 id="menuPopH" class="grow" tabindex="-1">Popular walks</h2><button type="button" class="btn xbtn" data-done aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p class="note mlede">Tap a walk to see it on the map. ♡ keeps it in Saved walks.</p>
+        <div class="walk-list" id="preMenu"></div>
+        <div class="mlist">
+          <button type="button" class="mrow" data-go="create"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg></span><span class="mtx"><b>None quite right?</b><span>Create your own walk</span></span><span class="mchev" aria-hidden="true">›</span></button>
+        </div>
+      </section>
+      <section class="mv" data-v="create" hidden>
+        <div class="row mhead"><button type="button" class="btn mback" data-back aria-label="Back to menu">‹ Menu</button><h2 id="menuCreH" class="grow" tabindex="-1">Create your walk</h2><button type="button" class="btn xbtn" data-done aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p class="note mlede">Tell Hannah how long you have, what you enjoy and anything you need.</p>
+        <textarea id="qMenu" placeholder="For example: two hours, history and architecture, step-free please, finish with a glass of wine" aria-label="What would you like on your walk?"></textarea>
         <div class="chips" id="exMenu"></div>
         <div class="row">
           <button class="btn mic" id="micQMenu" aria-label="Speak your request"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg><span>Speak</span></button>
           <button class="btn pri grow" id="buildMenu">Create my walk</button>
         </div>
         <p class="note" id="bmsgMenu" role="status"></p>
-      </div>
-      <p class="note">Cafés, pubs and restaurants on the map are real places. Any paid partner is labelled Partner.</p>
-      <button class="btn" id="openNearby" style="width:100%">Nearby — toilets, food, cash, pharmacy, help</button>
-      <button class="btn" id="openSetMenu" style="width:100%">Settings — language, text size, theme, places</button>
+      </section>
     </div>
   </div>
 </div>
@@ -139,7 +158,7 @@
 <div class="modal" id="walkEnd" role="dialog" aria-modal="true" aria-labelledby="weH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="weH" class="grow" style="font-size:1.35rem">Walk complete</h2><button class="btn" id="weX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="weH" class="grow" style="font-size:1.35rem">Walk complete</h2><button type="button" class="btn xbtn" id="weX" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="lede"><h2 id="weTitle"></h2><div class="meta" id="weMeta"></div></div>
       <div class="we-thumb" id="weThumb"></div>
       <div class="card" id="weFact" hidden><h3 style="margin:0">Hannah's favourite fact from your walk</h3><p class="note" id="weFactT" style="margin:0"></p><p class="story" id="weFactB" style="margin:0"></p></div>
@@ -165,7 +184,7 @@
 <div class="modal" id="settings" role="dialog" aria-modal="true" aria-labelledby="setH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="setH" class="grow" style="font-size:1.35rem">Settings</h2><button class="btn" id="setX">Done</button></div>
+      <div class="row mhead" style="align-items:center"><button type="button" class="btn mback" data-menu-back hidden aria-label="Back to menu">‹ Menu</button><h2 id="setH" class="grow" style="font-size:1.35rem">Settings</h2><button type="button" class="btn xbtn" id="setX" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <button type="button" class="btn pri" id="setInstall" hidden style="width:100%">Install Hannah</button>
       <p class="lbl">Text size</p>
       <div class="opts" id="sizes"></div>
@@ -212,7 +231,7 @@
 <div class="modal" id="savedWalks" role="dialog" aria-modal="true" aria-labelledby="swH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="swH" class="grow" style="font-size:1.35rem">Saved walks</h2><button class="btn" id="swX">Done</button></div>
+      <div class="row mhead" style="align-items:center"><button type="button" class="btn mback" data-menu-back hidden aria-label="Back to menu">‹ Menu</button><h2 id="swH" class="grow" style="font-size:1.35rem">Saved walks</h2><button type="button" class="btn xbtn" id="swX" aria-label="Close saved walks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div id="swList"></div>
       <p class="note" id="swFoot">Saved on this phone. Use Share link or Add to calendar to keep a copy.</p>
     </div>
@@ -222,7 +241,7 @@
 <div class="modal" id="langSheet" role="dialog" aria-modal="true" aria-labelledby="langH">
   <div class="box">
     <div class="body" style="padding-top:22px">
-      <div class="row" style="align-items:center"><h2 id="langH" class="grow" style="font-size:1.25rem">Language</h2><button class="btn" id="langX">Done</button></div>
+      <div class="row" style="align-items:center"><h2 id="langH" class="grow" style="font-size:1.25rem">Language</h2><button type="button" class="btn xbtn" id="langX" aria-label="Close language list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="lang-list" id="langList" role="listbox" aria-label="Guide language"></div>
     </div>
   </div>
@@ -275,24 +294,24 @@
   </div>
 </div>
 
-<script src="/vendor/leaflet/leaflet.js?v=199"></script>
-<script src="/vendor/maplibre-gl.js?v=199"></script>
-<script src="/vendor/leaflet-maplibre-gl.js?v=199"></script>
-<script src="/js/data.js?v=199"></script>
-<script src="/js/telemetry.js?v=199"></script>
-<script src="/js/facts.js?v=199"></script>
-<script src="/js/venues.js?v=199"></script>
-<script src="/js/amenities.js?v=199"></script>
-<script src="/js/saved.js?v=199"></script>
-<script src="/js/map.js?v=199"></script>
-<script src="/js/nav.js?v=199"></script>
-<script src="/js/pocket.js?v=199"></script>
-<script src="/js/voice.js?v=199"></script>
-<script src="/js/live.js?v=199"></script>
-<script src="/js/call.js?v=199"></script>
-<script src="/vendor/cupertino-pane.min.js?v=199"></script>
-<script src="/js/dialogs.js?v=199"></script>
-<script src="/js/sheet.js?v=199"></script>
-<script src="/js/app.js?v=199"></script>
+<script src="/vendor/leaflet/leaflet.js?v=200"></script>
+<script src="/vendor/maplibre-gl.js?v=200"></script>
+<script src="/vendor/leaflet-maplibre-gl.js?v=200"></script>
+<script src="/js/data.js?v=200"></script>
+<script src="/js/telemetry.js?v=200"></script>
+<script src="/js/facts.js?v=200"></script>
+<script src="/js/venues.js?v=200"></script>
+<script src="/js/amenities.js?v=200"></script>
+<script src="/js/saved.js?v=200"></script>
+<script src="/js/map.js?v=200"></script>
+<script src="/js/nav.js?v=200"></script>
+<script src="/js/pocket.js?v=200"></script>
+<script src="/js/voice.js?v=200"></script>
+<script src="/js/live.js?v=200"></script>
+<script src="/js/call.js?v=200"></script>
+<script src="/vendor/cupertino-pane.min.js?v=200"></script>
+<script src="/js/dialogs.js?v=200"></script>
+<script src="/js/sheet.js?v=200"></script>
+<script src="/js/app.js?v=200"></script>
 </body>
 </html>

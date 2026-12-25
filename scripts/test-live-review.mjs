@@ -51,3 +51,43 @@ test('2: chat placeholder is not a broken ellipsis', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /placeholder="Ask Hannah\u2026"/);
 });
+
+test('3: the menu is a list; Popular walks and Create are their own pages', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const menu = html.slice(html.indexOf('<div class="modal" id="menu"'), html.indexOf('<div class="modal" id="walkEnd"'));
+  for (const id of ['menuPopular', 'menuCreate', 'menuPlan', 'menuSaved', 'menuNearby', 'menuChat', 'openSetMenu', 'menuWalk']) assert.ok(menu.includes(`id="${id}"`), id);
+  for (const v of ['home', 'popular', 'create']) assert.ok(menu.includes(`data-v="${v}"`), v);
+  const popular = menu.match(/data-v="popular"[\s\S]*?<\/section>/)[0];
+  assert.ok(popular.includes('id="preMenu"') && popular.includes('data-back'), 'popular page has the walks and a back button');
+  const create = menu.match(/data-v="create"[\s\S]*?<\/section>/)[0];
+  for (const id of ['qMenu', 'exMenu', 'buildMenu', 'micQMenu']) assert.ok(create.includes(`id="${id}"`), 'create page ' + id);
+  assert.ok(!menu.includes('id="openNearby"'), 'no duplicate Nearby button');
+  // Shortcuts that mean "choose a walk" land on Popular walks.
+  assert.equal((app.match(/openModal\('menu'\)/g) || []).length, 1, 'only openMenu opens the modal');
+  assert.ok((app.match(/openMenu\('popular'\)/g) || []).length >= 5);
+  assert.match(app, /dataset\.view !== 'home'\) \{ menuView\('home'\); return; \}/, 'Escape on a page goes back to the list');
+});
+
+test('3: menu view switching shows one page and labels the dialog', () => {
+  const src = slice('const MENU_HEADS', '  $(\'menuBtn\')');
+  const sections = ['home', 'popular', 'create'].map((v) => ({ dataset: { v }, hidden: false }));
+  const attrs = {};
+  const menu = { dataset: {}, classList: { contains: () => false }, querySelectorAll: () => sections, querySelector: () => null, setAttribute: (k, v) => { attrs[k] = v; } };
+  const ctx = { $: (id) => (id === 'menu' ? menu : null), M: { trail: null, walk: {} }, Sv: { all: () => [] }, setTimeout, openModal() {}, walkStarted: () => false, isLaterPlan: () => false };
+  vm.createContext(ctx);
+  vm.runInContext(src + 'this.menuView = menuView;', ctx);
+  ctx.menuView('popular');
+  assert.deepEqual(sections.map((s) => s.hidden), [true, false, true]);
+  assert.equal(attrs['aria-labelledby'], 'menuPopH');
+  ctx.menuView('nonsense');
+  assert.equal(menu.dataset.view, 'home');
+});
+
+test('4: Save answers at once; the offline map downloads in the background', () => {
+  const fn = slice('async function saveCurrentWalk(', '// Plan sheet');
+  assert.ok(!/await Sv\.offlinePack/.test(fn), 'offline pack is not awaited');
+  assert.match(fn, /Sv\.offlinePack\(saved, M\.trail\)\.then/);
+  const h = slice("if (act === 'ws-save') {", "if (act === 'ws-share')");
+  assert.match(h, /b\.disabled = true; b\.textContent = 'Saving…'/);
+  assert.match(slice('function walkSummaryHtml()', 'function openWalkSummary()'), /Sv\.getActive\(\) \? '♥ Saved' : '♥ Save'/);
+});

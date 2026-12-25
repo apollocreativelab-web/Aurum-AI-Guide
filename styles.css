@@ -65,8 +65,6 @@ button{cursor:pointer;border:0;background:none}
 .lang-row:active{background:var(--soft)}
 .lang-row[aria-selected=true]{font-weight:700;color:#172d50}
 .lang-tick{color:#c9a032;font-size:1.15rem;font-weight:700}
-#menuNearby{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--brand);background:#fff;color:var(--brand);font-size:.85rem;gap:6px}
-#menuNearby svg{width:18px;height:18px}
 #permCard{z-index:1300}
 #permCard .permbox{padding:24px 20px calc(env(safe-area-inset-bottom) + 22px);display:grid;justify-items:center;gap:10px;text-align:center}
 .perm-ic{width:56px;height:56px;border-radius:50%;background:#eef2f8;color:#172d50;display:grid;place-items:center}
@@ -535,3 +533,36 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 .opts button{min-width:0;padding:4px 3px;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
 #status{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 @media (max-width:360px){.pc-row .btn{flex-direction:column;gap:2px;padding:4px}}
+/* Live review 3: menu list with a page per option */
+#menu .mv{display:grid;gap:12px}
+#menu .mv[hidden]{display:none}
+.mgrp{margin:6px 6px -6px;font-size:.75rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.mlist{background:var(--soft);border-radius:18px;overflow:hidden;display:grid}
+.mrow{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 14px;text-align:left;background:transparent;border:0;color:var(--ink);font:inherit;cursor:pointer}
+.mlist .mrow+.mrow{border-top:1px solid var(--line)}
+.mrow:active{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.mrow .mi{width:38px;height:38px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none}
+.mrow .mi svg{width:20px;height:20px}
+.mrow .mtx{display:grid;gap:1px;flex:1;min-width:0}
+.mrow .mtx b{font-size:1rem;font-weight:650;color:var(--ink)}
+.mrow .mtx span{font-size:.85rem;color:var(--mute);overflow-wrap:anywhere}
+.mrow .mchev{color:var(--mute);font-size:1.5rem;line-height:1;flex:none}
+.mrow-walk{background:var(--brand);border-radius:18px}
+.mrow-walk .mtx b,.mrow-walk .mchev{color:#fff}
+.mrow-walk .mtx span{color:#ffffffcc}
+.mrow-walk .mi{background:#ffffff26}
+.mrow-walk:active{background:var(--brand);opacity:.9}
+#menu .mhead{align-items:center;gap:8px}
+#menu .mhead h2{font-size:1.25rem;text-align:center}
+#menu .mback{min-height:44px;padding:0 12px 0 10px;white-space:nowrap}
+#menu .mlede{margin:-4px 2px 0}
+.walk-list{display:grid;gap:12px}
+.walk-list .walk{width:100%}
+.walk-list .walk .art{height:130px}
+#menu .box{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+.mhead .mback[hidden]{display:none}
+/* Headings get focus only so screen readers announce the page: no outline */
+#menu h2[tabindex="-1"]:focus{outline:none}
+/* Live review 3: a small round close button instead of Done */
+.btn.xbtn{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}
+.btn.xbtn svg{width:18px;height:18px}

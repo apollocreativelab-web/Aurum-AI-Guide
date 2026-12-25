@@ -31,6 +31,7 @@ function makeEndHarness() {
     $: (id) => el(id),
     closeModal: (id) => calls.modals.push(id),
     openModal: (id) => calls.modals.push('open:' + id),
+    openMenu: (v) => calls.modals.push('open:menu' + (v ? ':' + v : '')),
     banner: (a, b, opts) => calls.banners.push({ a, b, opts }),
     stopBatteryLog: () => { calls.battery++; },
     AurumSheet: sheet,
@@ -81,7 +82,7 @@ test('session 18: endWalkAndClear closes the stop list, clears the walk, logs an
   assert.equal(h.calls.banners[0].a, 'Walk ended');
   assert.equal(h.calls.banners[0].opts.buttons[0].label, 'Choose another walk');
   h.calls.banners[0].opts.buttons[0].onClick();
-  assert.ok(h.calls.modals.includes('open:menu'), 'banner button opens the walks menu');
+  assert.ok(h.calls.modals.includes('open:menu:popular'), 'banner button opens Popular walks');
 });
 
 test('session 18: a place card opened from the map stays open; silent end shows no banner or note', () => {
