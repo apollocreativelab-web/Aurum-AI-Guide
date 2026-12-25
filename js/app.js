@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '198';
+window.AurumVersion = '199';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -964,12 +964,15 @@ window.AurumVersion = '198';
     }
     checks.push({ ok: true, text: `Landmark opening hours not in our data yet — check before you go` });
     const st = Sv.getActive() ? Sv.offlineStatus(Sv.getActive()) : null;
+    // One start button on screen (live review 1): the turn card has Start,
+    // except for a walk planned for a later day, whose card has none.
+    const laterStart = !walkStarted() && isLaterPlan(t);
     const off = st?.status === 'ready' ? `Ready offline · ${st.sizeKB >= 1024 ? (st.sizeKB / 1024).toFixed(1) + ' MB' : st.sizeKB + ' KB'}` : 'Will download on Wi-Fi';
     return `<div class="sl-head"><h2>${esc(t.title)}</h2><div class="sl-meta">${esc(meta)}</div><div class="sl-meta">${esc(sub)}</div></div>
       <ul class="ws-checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '!'} ${esc(c.text)}</li>`).join('')}</ul>
       <div class="row ws-btns"><button type="button" class="btn pri" data-act="ws-save">♥ Save</button><button type="button" class="btn" data-act="ws-share">Share link</button><button type="button" class="btn" data-act="ws-cal">Calendar</button></div>
       <p class="note ws-off">${esc(off)}</p>
-      <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="ws-stops" style="flex:1">Stops &amp; route</button><button type="button" class="btn pri" data-act="ws-start" style="flex:1">Start now instead</button></div>`;
+      <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="ws-stops" style="flex:1">Stops &amp; route</button>${laterStart ? '<button type="button" class="btn pri" data-act="ws-start" style="flex:1">Start now instead</button>' : ''}</div>`;
   }
   function openWalkSummary() {
     const t = M.trail; if (!t) return;
@@ -987,8 +990,23 @@ window.AurumVersion = '198';
       if (act === 'ws-start') { window.AurumSheet?.close('start'); M.toggleWalk(); return; }
     };
   }
+  function walkStarted() { return !!(M.walk.run || M.walk.leg > 0 || M.walk.d > 0 || M.walk.startedAt); }
+  function isLaterPlan(t) { return !!(t && t.plan && t.plan.date && t.plan.date > Sv.todayStr()); }
   async function askEndWalk() {
     const t = M.trail; if (!t) return;
+    // A walk not started yet is closed, not ended (live review 1). Ask only
+    // when closing would lose it, i.e. it is not in Saved walks.
+    if (!walkStarted()) {
+      const wasSaved = !!Sv.getActive();
+      if (!wasSaved) {
+        const keep = await window.AurumDialog.showConfirm({ id: 'close-walk', title: 'Close this walk?', message: "It isn't saved. Save it from the walk details to find it later in Walks.", confirmText: 'Close', cancelText: 'Keep it', destructive: true });
+        if (!keep) return;
+      }
+      endWalkAndClear('close', { silent: true, noNote: true });
+      try { window.AurumCall?.closeTalk?.('endwalk'); } catch (e) {}
+      banner('Walk closed', wasSaved ? 'It is still in Saved walks' : '', { id: 'walk-ended', ms: 6000, buttons: [{ label: 'Choose another walk', onClick: () => openModal('menu') }] });
+      return;
+    }
     const visited = Math.min(M.walk.leg, t.stops.length);
     const ok = await window.AurumDialog.showConfirm({
       id: 'end-walk',
@@ -1324,6 +1342,18 @@ window.AurumVersion = '198';
       st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon('arrive')}</span><div class="nav-main"><div class="turn-main">Walk complete</div><div class="turn-sub">Well walked!</div></div></div>${prog}`;
       return;
     }
+    // Live review 1: a walk planned for a later day and not started is a
+    // preview, not navigation. No directions, no Start (the summary sheet has
+    // the one start button), no End walk: just its day and a Close button.
+    if (!started && isLaterPlan(t)) {
+      const startLbl = t.plan.start?.label || t.startLabel || '';
+      const when = `${esc(Sv.fmtDay(t.plan.date))}${t.plan.time ? ' at ' + esc(t.plan.time) : ''}`;
+      st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><div class="nav-main"><div class="turn-main">${esc(t.title || 'Your walk')}</div><div class="turn-sub">Planned for ${when}${startLbl ? ' · from ' + esc(startLbl) : ''}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="turn-btn" id="turnDetails">Walk details</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button></div>`;
+      $('turnDetails')?.addEventListener('click', (e) => { e.stopPropagation(); openWalkSummary(); });
+      $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
+      st.onclick = (e) => { if (e.target.closest('button')) return; openWalkSummary(); };
+      return;
+    }
     const nx = onReturn ? { n: t.startLabel || 'the start', steep: false, id: '__start__' } : byId[t.stops[M.walk.leg]];
     const L = onReturn ? t.returnLeg : t.legs[M.walk.leg];
     const left = Math.max(0, L.len - M.walk.d);
@@ -1334,7 +1364,8 @@ window.AurumVersion = '198';
     const eta = Math.max(1, Math.round(walkMin(left) * (nx.steep ? 1.25 : 1)));
     const arriveAt = hm12(new Date((M.nowDate ? M.nowDate() : new Date()).getTime() + eta * 60000));
     const legPct = L.len > 0 ? Math.min(100, Math.round((M.walk.d / L.len) * 100)) : 0;
-    const locOff = !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
+    // "I'm at …" only once the walk has started (live review 1).
+    const locOff = started && !M.demo && (M.gpsPerm === 'denied' || M.gpsPerm === 'unavailable');
     const locLine = locOff
       ? `<div class="turn-sub">Location is off — allow it for automatic stops</div><button class="btn pri" id="manualArrive" style="margin-top:6px">I'm at ${esc(nx.n)}</button>`
       : '';
@@ -1365,7 +1396,7 @@ window.AurumVersion = '198';
     const planLine = t.plan && t.plan.date ? `<div class="turn-sub">Planned for ${esc(window.AurumSaved?.fmtDay?.(t.plan.date) || t.plan.date)}${t.plan.time ? ' at ' + esc(t.plan.time) : ''}${t.plan.start?.label ? ' · from ' + esc(t.plan.start.label) : ''}</div>` : '';
     const skipDetBtn = (isDetourStop || detPaused) ? `<button class="turn-btn det-skip" id="turnSkipDet">Skip ${det && det.kind === 'toilet' ? 'toilet stop' : 'stop'}</button>` : '';
     const playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn';
-    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>End walk</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${planLine}${prog}`;
+    st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>${started ? 'End walk' : 'Close'}</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${planLine}${prog}`;
     $('manualArrive')?.addEventListener('click', () => { M.manualArrive(); });
     $('turnPause')?.addEventListener('click', (e) => { e.stopPropagation(); if (detPaused) { M.resumeDetour('tap'); } else M.toggleWalk(); });
     $('turnEnd')?.addEventListener('click', (e) => { e.stopPropagation(); askEndWalk(); });
@@ -1793,7 +1824,14 @@ window.AurumVersion = '198';
   }
   async function guideRequest(q) {
     if (!GUIDE_RE.test(q) || !noWalkRunning()) return null;
-    const s = findPlace(q);
+    // The exact-name check misses "Sally Lunn's" (the stop is "Sally Lunn's
+    // Bun"): fall back to the same matcher the AI tools use, on the words
+    // after "to" (live review 2).
+    let s = findPlace(q);
+    if (!s) {
+      const m = q.match(/\b(?:to|towards|for)\s+(.+?)[\s?.!]*$/i);
+      if (m) s = window.AurumLive?.findPlaceMatch?.(m[1])?.place || null;
+    }
     if (!s) return null;
     const ok = await M.guideTo(s.id);
     if (!ok || !M.trail) return null;
