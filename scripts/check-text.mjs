@@ -5,8 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dir = path.join(root, 'js');
-const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js'));
+// js/ and api/ string literals, plus every string in data/*.json (the
+// prompt rules and tool descriptions Hannah reads; review A5).
+const files = ['js', 'api'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.js')).map((f) => d + '/' + f));
+const jsonFiles = fs.readdirSync(path.join(root, 'data')).filter((f) => f.endsWith('.json')).map((f) => 'data/' + f);
+// '??' or ' ? ' (a lost character), the replacement character, or 'caf?' (a lost é).
+const BAD = (t) => /\?\?/.test(t) || / \? /.test(t) || /\uFFFD/.test(t) || /\bcaf\?/i.test(t);
 
 // Minimal JS scanner: returns string/template literal text with positions.
 // Regex literals are recognised by the previous significant token.
@@ -70,14 +74,24 @@ function literals(src) {
 
 let bad = 0;
 for (const f of files) {
-  const src = fs.readFileSync(path.join(dir, f), 'utf8');
+  const src = fs.readFileSync(path.join(root, f), 'utf8');
   for (const lit of literals(src)) {
-    if (/\?\?/.test(lit.text) || / \? /.test(lit.text)) {
+    if (BAD(lit.text)) {
       const line = src.slice(0, lit.at).split('\n').length;
       console.error(`${f}:${line}: mojibake in string literal: ${JSON.stringify(lit.text.slice(0, 120))}`);
       bad++;
     }
   }
+}
+for (const f of jsonFiles) {
+  let data;
+  try { data = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error(`${f}: not valid JSON: ${e.message}`); bad++; continue; }
+  const walk = (v, at) => {
+    if (typeof v === 'string') { if (BAD(v)) { console.error(`${f} ${at}: mojibake: ${JSON.stringify(v.slice(0, 120))}`); bad++; } }
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at + '.' + k);
+  };
+  walk(data, '');
 }
 if (bad) {
   console.error(`check-text: ${bad} problem(s) found`);

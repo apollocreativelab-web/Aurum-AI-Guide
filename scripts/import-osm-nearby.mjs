@@ -145,10 +145,30 @@ for (const s of STATIC) if (!items.some((x) => x.id === s.id)) items.push(s);
 items.sort((a, b) => a.kind.localeCompare(b.kind) || a.lat - b.lat || a.lng - b.lng);
 const counts = {};
 for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
-writeFileSync(join(root, 'js', 'nearby-places.json'), JSON.stringify({
+// Refuse to overwrite good data with a failed run (review C4): if Overpass and
+// Nominatim were down, most kinds come back empty. Any kind that drops to less
+// than half of what the current file has stops the write. --force overrides.
+const outPath = join(root, 'js', 'nearby-places.json');
+const drops = shrunkKinds(outPath, counts);
+if (drops.length && !process.argv.includes('--force')) {
+  console.error('[nearby] NOT written: these kinds dropped by more than half against the current file:');
+  for (const d of drops) console.error(`  ${d.kind}: ${d.before} -> ${d.after}`);
+  console.error('[nearby] Overpass or Nominatim probably failed. Try again later, or pass --force if the drop is real.');
+  process.exit(1);
+}
+writeFileSync(outPath, JSON.stringify({
   generated: new Date().toISOString().slice(0, 10),
   source: 'OpenStreetMap contributors (ODbL 1.0), via Overpass API; fixed places from Bath guide',
   counts,
   items
 }, null, 1));
 console.log(`[nearby] wrote js/nearby-places.json: ${items.length} items`, counts);
+
+export function shrunkKinds(path, counts) {
+  if (!existsSync(path)) return [];
+  let old;
+  try { old = JSON.parse(readFileSync(path, 'utf8')); } catch (e) { return []; }
+  const before = old.counts || {};
+  if (!old.counts) for (const it of old.items || []) before[it.kind] = (before[it.kind] || 0) + 1;
+  return Object.entries(before).filter(([k, n]) => n >= 2 && (counts[k] || 0) < n / 2).map(([kind, n]) => ({ kind, before: n, after: counts[kind] || 0 }));
+}

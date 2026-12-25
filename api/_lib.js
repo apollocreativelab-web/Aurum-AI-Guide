@@ -343,6 +343,7 @@ export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000
   for (const m of models) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let yielded = false;
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal
@@ -352,7 +353,6 @@ export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
-      let yielded = false;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -375,8 +375,11 @@ export async function* geminiStream(prompt, { maxTokens = 900, timeoutMs = 30000
       lastErr = new Error('Gemini empty stream');
     } catch (e) {
       clearTimeout(timer);
+      console.log(`[gemini-stream] ${m} -> error: ${e.message}${yielded ? ' (after output; no fallback)' : ''}`);
+      // Once output has gone to the client, a second model would stream a
+      // whole new reply on top and could run a tool twice (review A4).
+      if (yielded) throw e;
       lastErr = e;
-      console.log(`[gemini-stream] ${m} -> error: ${e.message}`);
     }
   }
   throw lastErr || new Error('Gemini stream failed');
@@ -398,6 +401,7 @@ export async function* geminiChatStream({ system, contents, tools, models = ['ge
   for (const m of models) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let yielded = false;
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal
@@ -407,7 +411,6 @@ export async function* geminiChatStream({ system, contents, tools, models = ['ge
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
-      let yielded = false;
       let pendingSig = null;
       for (;;) {
         const { done, value } = await reader.read();
@@ -441,8 +444,11 @@ export async function* geminiChatStream({ system, contents, tools, models = ['ge
       lastErr = new Error('Gemini empty stream');
     } catch (e) {
       clearTimeout(timer);
+      console.log(`[gemini-chat] ${m} -> error: ${e.message}${yielded ? ' (after output; no fallback)' : ''}`);
+      // Once output has gone to the client, a second model would stream a
+      // whole new reply on top and could run a tool twice (review A4).
+      if (yielded) throw e;
       lastErr = e;
-      console.log(`[gemini-chat] ${m} -> error: ${e.message}`);
     }
   }
   throw lastErr || new Error('Gemini stream failed');

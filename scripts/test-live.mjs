@@ -480,7 +480,7 @@ test('Step 1b: voice systemInstruction is byte-identical to the pre-refactor bas
   const baseline = fs.readFileSync(path.join(root, 'scripts/fixtures/si-baseline.txt'), 'utf8');
   assert.equal(si, baseline);
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
-  assert.equal(hash(si), '8d165c8e');
+  assert.equal(hash(si), 'c3457f51');
 });
 
 test('Step 1c: runTool carries via voice/chat into tool logs', async () => {

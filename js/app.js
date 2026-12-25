@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '197';
+window.AurumVersion = '198';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -462,7 +462,7 @@ window.AurumVersion = '197';
     const i = M.trail ? M.trail.stops.indexOf(s.id) : -1;
     const onWalk = i >= 0;
     const kick = i >= 0 ? `Stop ${i + 1} of ${M.trail.stops.length}${mode === 'walk' ? ' · You are here' : ''}` : 'Landmark nearby';
-    const hero = `<div class="pc-hero">${s.img ? `<img src="${esc(s.img)}" alt="${esc(s.n)}" loading="lazy">` : art(s.a)}${s.imgCredit ? `<div class="img-credit">Photo: ${esc(s.imgCredit)} · Wikimedia Commons</div>` : ''}</div>`;
+    const hero = `<div class="pc-hero">${s.img ? `<img src="${esc(s.img)}" alt="${esc(s.n)}" loading="lazy">` : art(s.a)}${s.imgCredit ? `<div class="img-credit">${esc(photoCredit(s.imgCredit))}</div>` : ''}</div>`;
     const addLabel = onWalk ? 'Remove from walk' : 'Add to walk';
     const addIcon = onWalk ? SHEET_IC.minus : SHEET_IC.plus;
     const actions = `<div class="pc-actions"><button type="button" class="btn pri" data-act="hear">${SHEET_IC.speaker}Hear the story</button></div>
@@ -492,6 +492,12 @@ window.AurumVersion = '197';
     const more = `<div class="pc-more"><b>Good to know</b><br>${esc(v.d || '')}${v.cuisine ? `<br>Cuisine: ${esc(v.cuisine)}` : ''}${v.addr ? `<br>${esc(v.addr)}` : ''}${v.stepFree && v.stepFree !== 'unknown' ? `<br>Step-free: ${esc(String(v.stepFree))}` : ''}${v.booking ? `<br>Booking: ${esc(String(v.booking).replace(/_/g, ' '))}` : ''}${dietTxt ? `<br>Diet: ${esc(dietTxt)}` : ''}${dogsTxt ? `<br>${esc(dogsTxt)}` : ''}${toiletsTxt ? `<br>${esc(toiletsTxt)}` : ''}${v.sample ? '<br>Sample venue (demo).' : ''}</div>`;
     const ta = v.ta ? `<div class="pc-more"><a href="${esc(v.ta)}" target="_blank" rel="noopener">Reviews on Tripadvisor ↗</a></div>` : '';
     return hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(v.n)}</h2><div class="pc-sub">${esc(distLine(v))}</div>${actions}${info}${chips}${more}${ta}`;
+  }
+  // "Photo: Diliff · Wikimedia Commons", without saying Wikimedia Commons twice
+  // when that is the credit itself (review U4).
+  function photoCredit(c) {
+    const who = String(c || '').replace(/\s+/g, ' ').trim();
+    return /wikimedia commons/i.test(who) ? `Photo: ${who}` : `Photo: ${who} · Wikimedia Commons`;
   }
   function openStop(s, walking, via) {
     sheetMode = 'stop'; sheetItem = s;
@@ -1776,6 +1782,8 @@ window.AurumVersion = '197';
     const station = byId[M.STATION_ID];
     if (station && M.isStationQuery?.(q)) return station;
     const hit = S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
+    // "the Circus restaurant" is not The Circus (review A8).
+    if (hit && window.AurumLive?.kindConflict?.(q, hit.n)) return null;
     return hit || null;
   }
   // Old merged ids still resolve in saved walks / AI replies.
@@ -1930,6 +1938,7 @@ window.AurumVersion = '197';
     let text = '';
     let streamed = '';
     let dropped = false;
+    let serverErr = null; // error sent mid-stream by /api/chat (review A12)
     const t0 = Date.now();
     const toolNames = [];
     let toolRounds = 0;
@@ -1968,7 +1977,9 @@ window.AurumVersion = '197';
           if (evName === 'tool' || j.name) { calls.push(j); return; }
           if (j.delta) { streamed += j.delta; setMsg(idx, streamed); }
           if (j.done) final = j;
-          if (j.error) throw new Error(j.error);
+          // A flag, not a throw: parseSseChunk swallows throws, so the partial
+          // reply used to look complete (review A12).
+          if (j.error) serverErr = String(j.error);
         };
         try {
           for (;;) {
@@ -1980,7 +1991,7 @@ window.AurumVersion = '197';
           }
         } catch (e) { if (!dropped) throw e; }
         clearTimeout(idleTimer);
-        if (dropped) break;
+        if (dropped || serverErr) break;
         if (calls.length) {
           toolRounds++;
           const modelParts = [];
@@ -2005,7 +2016,11 @@ window.AurumVersion = '197';
         finalText = final?.text || streamed;
         break;
       }
-      if ((toolRounds >= CHAT_MAX_ROUNDS && !finalText) || (dropped && !finalText)) {
+      if (serverErr) {
+        ok = false;
+        // Keep what arrived, marked as cut off; with nothing, the fallback below answers.
+        text = streamed ? streamed + ' \u2026 (I was cut off. Please ask again in a moment.)' : '';
+      } else if ((toolRounds >= CHAT_MAX_ROUNDS && !finalText) || (dropped && !finalText)) {
         text = 'Sorry, that took too long. Could you ask again?';
         ok = false;
       } else {

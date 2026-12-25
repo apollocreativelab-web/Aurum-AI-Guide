@@ -19,6 +19,7 @@
   let connecting = false;
   let connectPromise = null; // in-flight connect() so a second start() waits instead of failing
   let sessionReady = false;  // setupComplete received for the current session
+  let readyGen = 0;          // connection generation of the last setupComplete (review A10)
   let preSetupMic = [];      // mic packets held until setupComplete (17 Dec night item 4f)
   let pendingClientTexts = []; // clientContent held until setupComplete
   let pendingStreamEnd = null; // audioStreamEnd held until setupComplete
@@ -250,7 +251,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=196')
+      sdkPromise = import('/vendor/genai.js?v=198')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1025,6 +1026,24 @@
     const nHit = nt.filter((n) => qt.some((q) => tokenClose(q, n))).length;
     return (hit / qt.length) * 0.75 + (nHit / nt.length) * 0.25;
   }
+  // Words that name a different KIND of place. A query with one the landmark's
+  // name lacks is not that landmark: "Bath Spa University" is not Thermae Bath
+  // Spa, "The Circus Restaurant" is not The Circus (review A8). Museum,
+  // theatre, gardens etc. are left out: they are often part of a name.
+  const OTHER_KIND = new Set(['university', 'uni', 'college', 'school', 'restaurant', 'cafe', 'coffee', 'pub', 'inn', 'bar', 'hotel', 'hostel',
+    'mill', 'shop', 'store', 'hospital', 'surgery', 'pharmacy', 'chemist', 'carpark', 'parking', 'apartment', 'apartments', 'cinema', 'gym', 'supermarket']);
+  function kindConflict(query, name) {
+    const nt = placeTokens(name);
+    return placeTokens(query.replace(/car park/gi, 'carpark').replace(/caf[eé]/gi, 'cafe')).some((w) => OTHER_KIND.has(w) && !nt.some((n) => tokenClose(w, n)));
+  }
+  // Fuzzy matching is for typos ("Royal Cresent"), so every meaningful word
+  // of the query must be close to a word of the name: "Bath Spa University"
+  // must not become the University of Bath (review A8).
+  const PLACE_FILLER = new Set(['please', 'take', 'me', 'us', 'go', 'get', 'show', 'way', 'there', 'number', 'no', 'near', 'nearest', 'place', 'want', 'like', 'see', 'visit']);
+  function allWordsClose(query, name) {
+    const nt = placeTokens(name);
+    return placeTokens(query).filter((w) => !PLACE_FILLER.has(w) && !/^\d+$/.test(w)).every((w) => nt.some((n) => tokenClose(w, n)));
+  }
   function findPlaceMatch(name) {
     const M = window.AurumMap;
     const all = M?.S || [];
@@ -1041,10 +1060,10 @@
     // checked before the loose matches (review C1).
     if (!hit && M.isStationQuery?.(raw) && M.byId?.[M.STATION_ID]) return { place: M.byId[M.STATION_ID], closest: [] };
     if (!hit && nq.length >= 3) {
-      hit = all.find((s) => { const n = normPlace(s.n); return n && (nq.includes(n) || n.includes(nq)); });
+      hit = all.find((s) => { const n = normPlace(s.n); return n && (nq.includes(n) || n.includes(nq)) && !kindConflict(raw, s.n); });
     }
     if (!hit) {
-      const scored = all.map((s) => ({ s, sc: placeScore(raw, s.n) })).filter((x) => x.sc >= 0.6)
+      const scored = all.map((s) => ({ s, sc: placeScore(raw, s.n) })).filter((x) => x.sc >= 0.6 && !kindConflict(raw, x.s.n) && allWordsClose(raw, x.s.n))
         .sort((a, b) => b.sc - a.sc || a.s.n.length - b.s.n.length);
       if (scored.length) hit = scored[0].s;
     }
@@ -1054,8 +1073,30 @@
     return { place: null, closest };
   }
   function findPlaceByName(name) { return findPlaceMatch(name).place; }
+  // show_walk's start, by voice. The model has no geocoder, so its lat/lng for
+  // an address is a guess (review B8). Accept only what the app can place:
+  // a named start, a guide place, or the visitor's real position.
+  function resolveVoiceStart(start) {
+    const M = window.AurumMap;
+    if (!M) return null;
+    const label = String(typeof start === 'string' ? start : start?.label || '').trim();
+    const q = label.toLowerCase();
+    if (q) {
+      const named = (M.STARTS || []).find((s) => q.includes(s.id) || q.includes(s.label.toLowerCase()) || (s.kind === 'parkride' && q.includes(s.label.split(' ')[0].toLowerCase())));
+      if (named) return { id: named.id, label: named.label, lat: named.lat, lng: named.lng, kind: named.kind };
+      if (M.isStationQuery?.(label)) { const st = M.startById?.('station'); if (st) return { id: st.id, label: st.label, lat: st.lat, lng: st.lng, kind: st.kind }; }
+      if (/\b(here|my (location|position)|where (i|we) am|where (i|we) are|current (location|position))\b/.test(q) && M.gpsFixed && M.me) return { id: 'here', label: 'Where you are now', lat: M.me.lat, lng: M.me.lng, kind: 'here' };
+      const place = findPlaceMatch(label).place;
+      if (place && place.id !== M.STATION_ID) return { id: place.id, label: place.n, lat: place.lat, lng: place.lng, kind: 'place' };
+    }
+    // Coordinates only when they are the visitor's own position (from the context).
+    const lat = Number(start?.lat), lng = Number(start?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && M.gpsFixed && M.me && M.dist(M.me, { lat, lng }) < 80) return { id: 'here', label: 'Where you are now', lat: M.me.lat, lng: M.me.lng, kind: 'here' };
+    return null;
+  }
   function logPlaceMiss(tool, query, closest) {
-    try { window.AurumTelemetry?.log('place-miss', { tool, query: String(query || '').slice(0, 80), closest }); } catch (e) {}
+    // GDPR-SENSITIVE: the visitor's own words (place they asked for), in the sensitive field only (review D4)
+    try { window.AurumTelemetry?.log('place-miss', { tool, closest }, { query: String(query || '').slice(0, 80) }); } catch (e) {}
   }
   function findVenueByName(name) {
     const Vv = window.AurumVenues;
@@ -1188,12 +1229,9 @@
         if (endWith && breakAfter == null) breakAfter = ids.length - 1;
         // Session 13: planning ahead — start point, date, time and loop.
         let planStart = null;
-        if (args.start && typeof args.start === 'object' && args.start.lat != null && args.start.lng != null) {
-          planStart = { label: String(args.start.label || 'Start'), lat: Number(args.start.lat), lng: Number(args.start.lng), kind: 'address' };
-        } else if (typeof args.start === 'string' && args.start.trim()) {
-          const q = args.start.toLowerCase();
-          const hit = (M.STARTS || []).find((s) => q.includes(s.id) || q.includes(s.label.toLowerCase()) || (s.kind === 'parkride' && q.includes(s.label.split(' ')[0].toLowerCase())));
-          if (hit) planStart = { label: hit.label, lat: hit.lat, lng: hit.lng, kind: hit.kind };
+        if (args.start) {
+          planStart = resolveVoiceStart(args.start);
+          if (!planStart) return { ok: false, error: 'I can only start a walk from Bath Spa station, Bath bus station, Bath Abbey, a Park & Ride, a place in the guide, or where the visitor is now. I cannot look up a hotel or street address by voice: ask them to use Plan a walk in the menu, where they can search the address, or pick one of those starts.' };
         }
         const plan = (args.date || args.time || planStart) ? { date: args.date || null, time: args.time || null, start: planStart } : null;
         const loop = args.loop != null ? !!args.loop : (plan ? M.defaultLoop(planStart) : undefined);
@@ -1315,38 +1353,9 @@
         const kind = ['cafe', 'lunch', 'dinner', 'afternoon_tea'].includes(args.kind) ? args.kind
           : /evening/.test(tod) ? 'dinner' : /lunchtime/.test(tod) ? 'lunch' : 'cafe';
         const band = ['£', '££', '£££'].includes(args.band) ? args.band : null;
-        // Fix 4: filters via AurumAmenities.findFood (including missing-one-filter fallback and visitor needs).
-        const A = window.AurumAmenities;
-        const UI = window.AurumUI;
-        if (A?.findFood && (args.filters?.length || args.good_for || args.open_now || args.band)) {
-          const f = {};
-          for (const x of (args.filters || [])) {
-            const k = String(x).toLowerCase().trim();
-            if (['vegan', 'vegetarian', 'gluten_free', 'dogs', 'kids', 'step_free', 'outdoor', 'quick', 'open_now'].includes(k)) f[k] = true;
-            else if (k === 'band' || k === '£' || k === '££' || k === '£££') f.band = k === 'band' ? '£' : k;
-          }
-          if (args.good_for) {
-            const g = String(args.good_for).toLowerCase();
-            if (g === 'vegan') f.vegan = true;
-            if (g === 'veggie' || g === 'vegetarian') f.vegetarian = true;
-            if (['kids', 'quick', 'outdoor'].includes(g)) f[g] = true;
-          }
-          if (args.open_now) f.open_now = true;
-          if (band) f.band = band;
-          Object.assign(f, UI?.needsFilters?.() || {});
-          const res = await A.findFood(kind, f, M.me, now);
-          for (const r of [...res.results, ...res.near].slice(0, 5)) nearbyCache.set(r.id, { id: r.id, name: r.name, lat: r.lat, lng: r.lng, kind: 'food', venueId: r.id });
-          const briefOf = (rows) => rows.length === 1
-            ? `${rows[0].name}, ${M.distLabel ? M.distLabel(rows[0]) : `${rows[0].walkMin} min walk`}`
-            : `${rows.length === 2 ? 'Two' : 'Three'} close by: ${rows.map((r) => `${r.name}, ${M.distLabel ? M.distLabel(r, { short: true }) : `${r.walkMin} min`}`).join('; ')}. Which one?`;
-          if (res.exact) {
-            const top = res.results.slice(0, 3);
-            return { ok: true, style: 'brief', brief: briefOf(top), kind, exact: true, ids: top.map((r) => ({ id: r.id, name: r.name })), venues: top.map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
-          }
-          const nearTop = res.near.slice(0, 3);
-          return { ok: true, style: 'brief', brief: briefOf(nearTop), kind, exact: false, ids: nearTop.map((r) => ({ id: r.id, name: r.name })), venues: nearTop.map((r) => `${r.name} (${r.band || '££'}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
-        }
-        try { M.revealVenues?.(); } catch (e) {}
+        // Where and when the food is wanted, shared by both branches below:
+        // with a filter or band, "on the walk" and arrival-time hours used to be
+        // ignored (review A9).
         const onWalk = args.near === 'on_walk' && M.trail;
         let anchor = M.me;
         if (args.near === 'next_stop' && M.trail) {
@@ -1366,6 +1375,48 @@
         } else if (anchor && anchor !== M.me) {
           arrival = new Date(now.getTime() + Math.max(1, Math.round((M.dist(M.me, anchor) * 1.3) / 60)) * 60000);
         }
+        // Fix 4: filters via AurumAmenities.findFood (including missing-one-filter fallback and visitor needs).
+        const A = window.AurumAmenities;
+        const UI = window.AurumUI;
+        if (A?.findFood && (args.filters?.length || args.good_for || args.open_now || args.band)) {
+          const f = {};
+          for (const x of (args.filters || [])) {
+            const k = String(x).toLowerCase().trim();
+            if (['vegan', 'vegetarian', 'gluten_free', 'dogs', 'kids', 'step_free', 'outdoor', 'quick', 'open_now'].includes(k)) f[k] = true;
+            else if (k === 'band' || k === '£' || k === '££' || k === '£££') f.band = k === 'band' ? '£' : k;
+          }
+          if (args.good_for) {
+            const g = String(args.good_for).toLowerCase();
+            if (g === 'vegan') f.vegan = true;
+            if (g === 'veggie' || g === 'vegetarian') f.vegetarian = true;
+            if (['kids', 'quick', 'outdoor'].includes(g)) f[g] = true;
+          }
+          if (args.open_now) f.open_now = true;
+          if (band) f.band = band;
+          Object.assign(f, UI?.needsFilters?.() || {});
+          // On the walk: search around the stop before the break.
+          let from = anchor;
+          if (onWalk) {
+            const t = M.trail;
+            const bi = Math.min(t.brAfter >= 0 ? t.brAfter : Math.floor((t.stops.length - 1) / 2), t.stops.length - 1);
+            from = M.byId[t.stops[bi]] || anchor;
+          }
+          const res = await A.findFood(kind, f, from, arrival);
+          const nearMinF = Math.min(...[...res.results, ...res.near].map((r) => r.walkMin || 0).filter(Boolean), Infinity);
+          const farF = !onWalk && from === M.me && Number.isFinite(nearMinF) && nearMinF > 12;
+          const farNoteF = farF ? ` IMPORTANT: the nearest match is about ${nearMinF} minutes away. Say Hannah's list only covers central Bath, then offer open_in_maps for food nearby.` : '';
+          for (const r of [...res.results, ...res.near].slice(0, 5)) nearbyCache.set(r.id, { id: r.id, name: r.name, lat: r.lat, lng: r.lng, kind: 'food', venueId: r.id });
+          const briefOf = (rows) => rows.length === 1
+            ? `${rows[0].name}, ${M.distLabel ? M.distLabel(rows[0]) : `${rows[0].walkMin} min walk`}`
+            : `${rows.length === 2 ? 'Two' : 'Three'} close by: ${rows.map((r) => `${r.name}, ${M.distLabel ? M.distLabel(r, { short: true }) : `${r.walkMin} min`}`).join('; ')}. Which one?`;
+          if (res.exact) {
+            const top = res.results.slice(0, 3);
+            return { ok: true, style: 'brief', brief: briefOf(top), kind, exact: true, far: farF, arrival: M.hm ? M.hm(arrival) : null, ids: top.map((r) => ({ id: r.id, name: r.name })), venues: top.map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' + farNoteF };
+          }
+          const nearTop = res.near.slice(0, 3);
+          return { ok: true, style: 'brief', brief: briefOf(nearTop), kind, exact: false, far: farF, arrival: M.hm ? M.hm(arrival) : null, ids: nearTop.map((r) => ({ id: r.id, name: r.name })), venues: nearTop.map((r) => `${r.name} (${r.band || '££'}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' + farNoteF };
+        }
+        try { M.revealVenues?.(); } catch (e) {}
         const wantKind = kind === 'afternoon_tea' ? 'cafe' : kind;
         let pool = Vv.all().filter((v) => (v.kinds || []).includes(wantKind));
         if (kind === 'afternoon_tea') pool = pool.filter((v) => /afternoon tea/i.test(v.cuisine || '') || /afternoon tea/i.test(v.d || ''));
@@ -1750,7 +1801,9 @@
           return { ok: true, action };
         }
         if (action === 'set_loop') {
-          const want = args.loop != null ? !!args.loop : !M.trail.loop;
+          // No value means "make it a loop": toggling turned a loop off when the
+          // visitor asked for one (review A7).
+          const want = args.loop != null ? args.loop !== false && args.loop !== 'false' : true;
           const ok = await M.setLoop(want);
           if (!ok) return { ok: false, error: 'Could not change the route type.' };
           UI?.refreshStopList?.();
@@ -1930,6 +1983,7 @@
           lastMsgAt = Date.now();
           if (msg.setupComplete) {
             sessionReady = true;
+            readyGen = gen;
             setupMs = connectStartedAt ? Date.now() - connectStartedAt : null;
             logSrv('setupComplete', { setupMs }, null, true);
             flushPreSetup();
@@ -2279,7 +2333,9 @@
         pendingGen = 0; connecting = false; refreshing = false;
         return;
       }
-      if (sessionReady) {
+      // Only once the NEW session has had setupComplete; sessionReady is still
+      // true from the old one here (review A10).
+      if (readyGen === pendingGen) {
         try {
           session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: summary }] }], turnComplete: false });
           logSend('clientContent', { chars: summary.length, refresh: true });
@@ -2316,7 +2372,13 @@
     if (reconnectTries >= RECONNECT_MAX) {
       console.log('[live] reconnect gave up after', reconnectTries, 'tries');
       try { window.AurumTelemetry?.log('milestone', { name: 'live-reconnect-gave-up', tries: reconnectTries }); } catch (e) {}
-      try { window.AurumUI?.banner?.('Weak signal — still trying…', 'Couldn\'t reach Hannah — tap to try again', { ms: 8000, onTap: () => { reconnectTries = 0; scheduleReconnect(true); } }); } catch (e) {}
+      // The call is over: call.js ends it and offers "try again", instead of
+      // a live-looking call pill with no voice (review A11).
+      let handled = false;
+      try { handled = !window.dispatchEvent(new CustomEvent('aurum-live-gave-up', { cancelable: true, detail: { tries: reconnectTries } })); } catch (e) {}
+      if (!handled) {
+        try { window.AurumUI?.banner?.('Weak signal — still trying…', 'Couldn\'t reach Hannah — tap to try again', { ms: 8000, onTap: () => { reconnectTries = 0; scheduleReconnect(true); } }); } catch (e) {}
+      }
       return;
     }
     reconnects++;
@@ -2326,6 +2388,10 @@
     reconnectTimer = setTimeout(async () => {
       reconnectTimer = null;
       if (!wantConnected || connected || connecting) return;
+      // The old session is dead: hold the "You were cut off" note and mic
+      // audio until the NEW session's setupComplete, as start() does
+      // (review A10).
+      sessionReady = false; pendingStreamEnd = null;
       const r = await connect(lastSystemInstruction);
       if (r && r.ok) { reconnectTries = 0; reconnectDelay = 2000; }
       else if (wantConnected) scheduleReconnect();
@@ -2641,7 +2707,7 @@
     get micPackets() { return micPackets; },
     get vadFloor() { return vadFloor; },
     start, stop, sendText, sendClientContent, stopPlayback, interrupt, unlockAudio, executeTool: runTool, runTool, loadTools,
-    findPlaceByName, findPlaceMatch,
+    findPlaceByName, findPlaceMatch, kindConflict,
     prefetchToken, preconnect, answerPrebuffered, discardPrebuffer, rebuffer, resetCall,
     setAnswerTap() { answerTapAt = Date.now(); },
     setPttHeld(v) {

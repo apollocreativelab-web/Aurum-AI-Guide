@@ -145,8 +145,10 @@
   const routeLayer = L.layerGroup().addTo(map);
   const meMarker = L.marker([START.lat, START.lng], {
     icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
-    interactive: false, zIndexOffset: 1000
+    interactive: false, keyboard: false, zIndexOffset: 1000
   }).addTo(map);
+  // Not a button: a labelled image, out of the tab order (review U3).
+  try { const el = meMarker.getElement(); el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Your position'); el.removeAttribute('tabindex'); } catch (e) {}
   // Accuracy circle around the blue dot (shows GPS precision)
   const meCircle = L.circle([START.lat, START.lng], { radius: 30, color: '#2f7cf6', weight: 1, fillColor: '#2f7cf6', fillOpacity: 0.12, interactive: false }).addTo(map);
 
@@ -210,6 +212,14 @@
   const PIN_HIT = 44;
   const CLUSTER_R = 46;
   function pinHit(inner) { return `<div class="pin-hit">${inner}</div>`; }
+  // Every pin is a button; give it a name screen readers can say (review U3).
+  function addNamed(m, label) {
+    m.addTo(pinsLayer);
+    const el = m.getElement?.();
+    if (el && label) { el.setAttribute('aria-label', label); el.removeAttribute('title'); }
+    return m;
+  }
+  const VENUE_WORD = { cafe: 'café', lunch: 'restaurant', dinner: 'restaurant or bar' };
   function addPoiPin(it) {
     const cls = `${it.cls}${it.small ? ' sm' : ''}${it.sel ? ' sel' : ''}`;
     const m = L.marker([it.lat, it.lng], {
@@ -217,7 +227,7 @@
       zIndexOffset: it.sel ? 800 : 0
     });
     m.on('click', () => window.AurumUI?.openStop(it.s, false, 'pin'));
-    m.addTo(pinsLayer);
+    addNamed(m, it.name);
   }
   function addVenuePin(it) {
     const band = it.v.band || '';
@@ -226,7 +236,7 @@
       zIndexOffset: it.sel ? 800 : 0
     });
     m.on('click', () => window.AurumUI?.openVenue(it.v, false, 'pin'));
-    m.addTo(pinsLayer);
+    addNamed(m, `${it.v.n}, ${VENUE_WORD[venueKind(it.v)] || 'food and drink'}`);
   }
   function addClusterPin(cl) {
     const count = cl.items.length;
@@ -243,7 +253,8 @@
       if (it.type === 'poi') window.AurumUI?.openStop(it.s, false, 'pin');
       else window.AurumUI?.openVenue(it.v, false, 'pin');
     });
-    m.addTo(pinsLayer);
+    const names = cl.items.slice(0, 3).map((it) => it.name);
+    addNamed(m, `${count} places: ${names.join(', ')}${count > 3 ? ' and more' : ''}. Zoom in`);
   }
   function drawPins() {
     pinsLayer.clearLayers();
@@ -274,7 +285,7 @@
           zIndexOffset: 650
         });
         m.on('click', () => window.AurumUI?.openVenue(v, false, 'pin'));
-        m.addTo(pinsLayer);
+        addNamed(m, `Break: ${v.n}`);
         continue;
       }
       if (!vsel && zoom < venueZoom) continue; // venue pins from zoom 16 (17 during an active walk)
@@ -312,7 +323,7 @@
             zIndexOffset: 700
           });
           m.on('click', () => window.AurumUI?.openDetourCard?.(detour, 'pin'));
-          m.addTo(pinsLayer);
+          addNamed(m, `Detour: ${s.n || 'toilet'}`);
           return;
         }
         const done = i < walk.leg;
@@ -323,7 +334,7 @@
           zIndexOffset: 600
         });
         m.on('click', () => window.AurumUI?.openStop(s, false, 'pin'));
-        m.addTo(pinsLayer);
+        addNamed(m, `Stop ${i + 1}: ${s.n}${skipped.has(i) ? ', skipped' : done ? ', visited' : ''}`);
       });
       // Session 13: a circular walk shows a navy flag pin at the start point.
       if (trail.loop && trail.origin) {
@@ -331,7 +342,7 @@
           icon: L.divIcon({ className: '', html: pinHit('<div class="pin-flag"><span>⚑</span></div>'), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
           zIndexOffset: 640
         });
-        m.addTo(pinsLayer);
+        addNamed(m, 'Start and finish of the walk');
       }
     }
   }

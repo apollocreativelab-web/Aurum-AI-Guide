@@ -244,6 +244,13 @@
     // The first greeting has now played (19 Dec brief, Part A): never introduce again.
     if (introPending) { introPending = false; markIntroduced(); }
   });
+  // Reconnecting gave up (about a minute of no signal): end the call with a
+  // "Couldn't reach Hannah, tap to try again" banner (review A11).
+  window.addEventListener('aurum-live-gave-up', (e) => {
+    if (!callActive) return;
+    e.preventDefault();
+    failCall('network', { gaveUp: e.detail?.tries || null });
+  });
   // One pill, three modes: idle (chat/call) / call (photo/mic/hangup) / ring (decline/answer)
   function setPillMode(mode) {
     const p = $('hannahPill');

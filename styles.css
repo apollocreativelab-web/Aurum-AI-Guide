@@ -529,4 +529,9 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 .sl-arrows{display:flex;gap:4px}
 .sl-arrow{width:36px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--brand);font-size:.8rem;line-height:1;padding:0}
 .sl-arrow:disabled{opacity:.35}
-.sl-row.locked{opacity:.9}.sl-warnrow{display:block;color:#8a4b00;font-weight:600}
+.sl-row.locked{opacity:.9}.sl-warnrow{display:block;color:#8a4b00;font-weight:600}/* Review U2: labels wrap instead of being cut off; the turn card is opaque so
+   map labels and the map buttons don't show through it. */
+.pc-row .btn{white-space:normal;line-height:1.15;text-align:center;padding:4px 6px}
+.opts button{min-width:0;padding:4px 3px;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+#status{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+@media (max-width:360px){.pc-row .btn{flex-direction:column;gap:2px;padding:4px}}

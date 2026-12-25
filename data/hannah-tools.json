@@ -53,16 +53,18 @@
             },
             "start": {
               "type": "OBJECT",
-              "description": "Optional start point for a planned walk: {label, lat, lng}. Use Bath Spa station, Bath bus station, Bath Abbey, a Park & Ride, or the visitor's hotel address.",
+              "description": "Optional start point for a planned walk. Give label only: \"Bath Spa station\", \"Bath bus station\", \"Bath Abbey\", a Park & Ride by name, a place in the guide, or \"here\" for where the visitor is now. Never make up lat/lng: you cannot look up addresses. For a hotel or street address, ask the visitor to use Plan a walk in the menu, which can search it.",
               "properties": {
                 "label": {
                   "type": "STRING"
                 },
                 "lat": {
-                  "type": "NUMBER"
+                  "type": "NUMBER",
+                  "description": "Only the visitor's own position from the context, never a guess"
                 },
                 "lng": {
-                  "type": "NUMBER"
+                  "type": "NUMBER",
+                  "description": "Only the visitor's own position from the context, never a guess"
                 }
               }
             },
@@ -218,13 +220,13 @@
       {
         "name": "open_in_maps",
         "behavior": "BLOCKING",
-        "description": "Open a place in the visitor's maps app (Google Maps in a new tab). Use ONLY when the visitor wants a place that is NOT a landmark or venue in Hannah's guide — a leisure centre, a pharmacy, a hotel, a shop, a train station, a specific street address. If a landmark in the list matches what they asked for, use guide_to_place instead. Say you can't guide them there yourself, but you can open it in their maps app, then call this tool.",
+        "description": "Open a place in the visitor's maps app (Google Maps in a new tab). Use ONLY when the visitor wants a place that is NOT a landmark or venue in Hannah's guide — a leisure centre, a hotel, a shop, a specific street address. Not for toilets, cash machines, pharmacies or the way back (use find_nearby), food (use find_food) or Bath Spa station (use guide_to_place). If a landmark in the list matches what they asked for, use guide_to_place instead. Say you can't guide them there yourself, but you can open it in their maps app, then call this tool.",
         "parameters": {
           "type": "OBJECT",
           "properties": {
             "query": {
               "type": "STRING",
-              "description": "What to search for, e.g. \"leisure centre\", \"Boots pharmacy\", \"Royal Hotel\""
+              "description": "What to search for, e.g. \"leisure centre\", \"10 Pulteney Road\", \"Royal Hotel\""
             }
           },
           "required": [
@@ -244,13 +246,17 @@
       {
         "name": "walk_control",
         "behavior": "BLOCKING",
-        "description": "Control the visitor's walk. Use when the visitor says things like \"let's skip that one\", \"pause the walk\", \"resume\", \"where next?\", \"we're lost\", or \"end the walk\".",
+        "description": "Control the visitor's walk. Use when the visitor says things like \"let's skip that one\", \"pause the walk\", \"resume\", \"where next?\", \"we're lost\", or \"end the walk\". For \"make it a loop\" / \"back to the start\" use set_loop with loop true; for \"one way is fine\" use loop false.",
         "parameters": {
           "type": "OBJECT",
           "properties": {
             "action": {
               "type": "STRING",
-              "description": "One of: pause, resume, skip_next, reroute_from_here, end_walk, next_stop_info"
+              "description": "One of: pause, resume, skip_next, reroute_from_here, end_walk, next_stop_info, set_loop"
+            },
+            "loop": {
+              "type": "BOOLEAN",
+              "description": "For set_loop only: true = come back to the start, false = one way"
             }
           },
           "required": [
@@ -401,13 +407,13 @@
       {
         "name": "move_stop",
         "behavior": "BLOCKING",
-        "description": "Move one stop (or the caf? break) to a new place in the walk order. Use for \"do the Circus before the Assembly Rooms\", \"move the caf? to the end\", \"put the Abbey first\". Visited and current stops cannot move.",
+        "description": "Move one stop (or the café break) to a new place in the walk order. Use for \"do the Circus before the Assembly Rooms\", \"move the café to the end\", \"put the Abbey first\". Visited and current stops cannot move.",
         "parameters": {
           "type": "OBJECT",
           "properties": {
             "name": {
               "type": "STRING",
-              "description": "The stop or caf? to move, as named by the visitor"
+              "description": "The stop or café to move, as named by the visitor"
             },
             "before": {
               "type": "STRING",
