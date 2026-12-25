@@ -260,13 +260,13 @@ test('W11: the day chips show 7 different days across the clock change', () => {
 });
 
 // ---- P1: plan sheet preview and save without a call ----
-test('P1: the plan sheet shows the walk first; the call is optional', () => {
+test('P1: the plan sheet shows the walk first; no call or ready-made detour (owner, Dec 2026)', () => {
   const html = slice(app, '  function planSheetHtml() {', '  function openPlanSheet() {', 'planSheetHtml');
-  const iShow = html.indexOf('data-act="plan-show"'), iPre = html.indexOf('data-act="plan-preset"'), iCall = html.indexOf('data-act="plan-hannah"');
-  assert.ok(iShow > 0 && iShow < iPre && iPre < iCall, 'Show my walk first, then ready-made, then the call');
+  assert.ok(html.includes('data-act="plan-show"'));
+  assert.ok(!html.includes('plan-preset') && !html.includes('plan-hannah'), 'no ready-made or call buttons: both are elsewhere in the app');
   assert.ok(html.includes('class="btn pri grow" data-act="plan-show"'), 'Show my walk is the main button');
-  assert.ok(html.includes('Talk it through with Hannah'));
-  const fn = slice(app, '  async function showPlannedWalk() {', '  async function planWithHannah() {', 'showPlannedWalk');
+  assert.ok(!html.includes('Talk it through with Hannah'));
+  const fn = slice(app, '  async function showPlannedWalk() {', '  // Share link, calendar, rename, delete.', 'showPlannedWalk');
   assert.ok(fn.includes("mode: 'build'") && fn.includes('local('), 'Hannah planner online, built-in planner offline');
   assert.ok(fn.includes('Object.assign(r, planAsTrail(d))'), 'day, time, start and route kept on the walk');
   assert.ok(fn.includes('openWalkSummary()'), 'opens the summary with Save, Share and Calendar');
@@ -277,7 +277,6 @@ test('P1: a ready-made walk picked from the plan sheet keeps the plan and opens 
   const fn = slice(app, '  async function pickPreset(title) {', "  $('preMenu')", 'pickPreset');
   assert.ok(fn.includes('...(pp ? planAsTrail(pp) : {})'));
   assert.ok(fn.includes('openWalkSummary()'));
-  assert.ok(app.includes("pendingPlan = { ...planDraft, at: Date.now() }"));
   // planAsTrail itself
   const ctx = vm.createContext({});
   vm.runInContext(slice(app, '  function planAsTrail(d) {', '  async function showPlannedWalk() {', 'planAsTrail') + '\nthis.p = planAsTrail;', ctx);

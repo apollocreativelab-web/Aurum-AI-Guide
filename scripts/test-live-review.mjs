@@ -52,19 +52,19 @@ test('2: chat placeholder is not a broken ellipsis', () => {
   assert.match(html, /placeholder="Ask Hannah\u2026"/);
 });
 
-test('3: the menu is a list; Popular walks and Create are their own pages', () => {
+test('3: the menu is a list; Popular walks is its own page; one Create a walk row', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const menu = html.slice(html.indexOf('<div class="modal" id="menu"'), html.indexOf('<div class="modal" id="walkEnd"'));
-  for (const id of ['menuPopular', 'menuCreate', 'menuPlan', 'menuSaved', 'menuNearby', 'menuChat', 'openSetMenu', 'menuWalk']) assert.ok(menu.includes(`id="${id}"`), id);
-  for (const v of ['home', 'popular', 'create']) assert.ok(menu.includes(`data-v="${v}"`), v);
+  for (const id of ['menuPopular', 'menuPlan', 'menuSaved', 'menuNearby', 'menuChat', 'openSetMenu', 'menuWalk']) assert.ok(menu.includes(`id="${id}"`), id);
+  for (const v of ['home', 'popular']) assert.ok(menu.includes(`data-v="${v}"`), v);
+  assert.ok(!menu.includes('data-v="create"') && !menu.includes('id="menuCreate"'), 'Create and Plan merged (owner, Dec 2026)');
+  assert.match(menu, /<b>Create a walk<\/b><span>Start now or plan for later<\/span>/);
   const popular = menu.match(/data-v="popular"[\s\S]*?<\/section>/)[0];
   assert.ok(popular.includes('id="preMenu"') && popular.includes('data-back'), 'popular page has the walks and a back button');
-  const create = menu.match(/data-v="create"[\s\S]*?<\/section>/)[0];
-  for (const id of ['qMenu', 'exMenu', 'buildMenu', 'micQMenu']) assert.ok(create.includes(`id="${id}"`), 'create page ' + id);
   assert.ok(!menu.includes('id="openNearby"'), 'no duplicate Nearby button');
   // Shortcuts that mean "choose a walk" land on Popular walks.
   assert.equal((app.match(/openModal\('menu'\)/g) || []).length, 1, 'only openMenu opens the modal');
-  assert.ok((app.match(/openMenu\('popular'\)/g) || []).length >= 5);
+  assert.ok((app.match(/openMenu\('popular'\)/g) || []).length >= 4);
   assert.match(app, /dataset\.view !== 'home'\) \{ menuView\('home'\); return; \}/, 'Escape on a page goes back to the list');
 });
 
@@ -73,12 +73,13 @@ test('3: menu view switching shows one page and labels the dialog', () => {
   const sections = ['home', 'popular', 'create'].map((v) => ({ dataset: { v }, hidden: false }));
   const attrs = {};
   const menu = { dataset: {}, classList: { contains: () => false }, querySelectorAll: () => sections, querySelector: () => null, setAttribute: (k, v) => { attrs[k] = v; } };
-  const ctx = { $: (id) => (id === 'menu' ? menu : null), M: { trail: null, walk: {} }, Sv: { all: () => [] }, setTimeout, openModal() {}, walkStarted: () => false, isLaterPlan: () => false };
+  const ctx = { $: (id) => (id === 'menu' ? menu : null), M: { trail: null, walk: {} }, Sv: { all: () => [] }, setTimeout, openModal() {}, walkStarted: () => false, isLaterPlan: () => false, syncPresetHearts() { ctx.synced = true; } };
   vm.createContext(ctx);
   vm.runInContext(src + 'this.menuView = menuView;', ctx);
   ctx.menuView('popular');
   assert.deepEqual(sections.map((s) => s.hidden), [true, false, true]);
   assert.equal(attrs['aria-labelledby'], 'menuPopH');
+  assert.equal(ctx.synced, true, 'hearts refreshed when Popular walks opens');
   ctx.menuView('nonsense');
   assert.equal(menu.dataset.view, 'home');
 });
@@ -175,4 +176,31 @@ test('owner: Add to walk is greyed out with no walk and explains instead of star
   assert.ok(!/guideTo/.test(tog), 'no route started from Add to walk');
   assert.match(slice('async function nearbyAdd(kind, id)', 'const A = '), /noWalkToAdd\(\)/);
   assert.match(app, /banner\('No walk yet', 'Plan a walk first, then add places to it'/);
+});
+
+test('owner: the Popular walks heart saves, and a second tap unsaves with Undo', () => {
+  const h = slice('function addPresetHearts()', 'addPresetHearts();\n');
+  assert.match(h, /const mine = Sv\.all\(\)\.filter\(\(x\) => x\.presetId === p\.title\);/);
+  assert.match(h, /await Sv\.remove\(x\.id\)/);
+  assert.match(h, /preMsg\(\`\$\{p\.title\} removed from Saved walks\.\`, async \(\) =>/, 'removal offers Undo');
+  assert.ok(!/banner\(\`\$\{p\.title/.test(h), 'no banner: it sits behind the open menu');
+  assert.match(h, /function syncPresetHearts\(\)/);
+  assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /id="preMsg"[^>]*role="status"/);
+  assert.match(app, /await Sv\.load\(\);\n\s*renderWelcome\(\);\n\s*syncPresetHearts\(\);/);
+});
+
+test('owner: one Create a walk planner for now or later, with optional free text', () => {
+  const html = slice('function planSheetHtml()', 'function openPlanSheet()');
+  assert.match(html, /<h2>Create a walk<\/h2>/);
+  assert.match(html, /data-date="now" aria-pressed="\$\{!!d\.now\}">Now<\/button>/);
+  assert.match(html, /\$\{d\.now \? '' : `<div class="grow"><p class="lbl">Start time<\/p>/, 'no start time for Now');
+  assert.match(html, /id="planExtra"/);
+  assert.match(html, /<option value="me"/);
+  const ctx = vm.createContext({});
+  vm.runInContext(slice('  function planAsTrail(d) {', '  async function showPlannedWalk() {') + '\nthis.p = planAsTrail;', ctx);
+  const now = JSON.parse(JSON.stringify(ctx.p({ now: true, date: '2026-12-25', time: '10:00', start: { id: 'me' }, loop: 1 })));
+  assert.deepEqual(now, { plan: { date: null, time: null, start: { id: 'me' } }, loop: true }, 'a Now walk has no planned date, so it starts at once');
+  const fn = slice('async function showPlannedWalk()', '// Share link, calendar');
+  assert.match(fn, /\$\{extra \? ' ' \+ extra : ''\}/, 'free text goes to Hannah');
+  assert.match(app, /function inBathNow\(\)/);
 });

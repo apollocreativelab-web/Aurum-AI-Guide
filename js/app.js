@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '204';
+window.AurumVersion = '205';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -964,7 +964,7 @@ window.AurumVersion = '204';
     const it = M.itinerary ? M.itinerary() : null;
     const tot = it?.totals;
     const realStops = t.stops.filter((id) => !byId[id]?.detour).length;
-    const when = t.plan?.date ? `${Sv.fmtDay(t.plan.date)}${t.plan.time ? ' · ' + t.plan.time : ''}` : 'Any day';
+    const when = t.plan?.date ? `${Sv.fmtDay(t.plan.date)}${t.plan.time ? ' · ' + t.plan.time : ''}` : Sv.getActive() ? 'Any day' : 'Today';
     // A walk built from the visitor's position is not a station start (W3);
     // the time after the day is the finish, so say so (W5).
     const start = t.startLabel || (t.origin && M.dist(t.origin, M.START) < 60 ? 'Bath Spa station' : 'Your location');
@@ -1549,10 +1549,6 @@ window.AurumVersion = '204';
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create my walk'; }
     if (fromMenu) closeModal('menu');
   }
-  $('buildMenu')?.addEventListener('click', () => build($('qMenu').value, true));
-  const exHtml = EX.map((x) => `<button type="button">${esc(x)}</button>`).join('');
-  if ($('exMenu')) $('exMenu').innerHTML = exHtml;
-  $('exMenu')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('qMenu').value = b.textContent; build(b.textContent, true); });
   const preHtml = PRE.map((p) => {
     const first = byId[p.stops[0]];
     const artHtml = first && first.img
@@ -1586,7 +1582,7 @@ window.AurumVersion = '204';
   // ---- Hamburger menu + walk pill + walk details ----
   // Live review 3: the menu is a short list (home); Popular walks and Create
   // your own are pages inside it, the other options open their own screens.
-  const MENU_HEADS = { home: 'menuH', popular: 'menuPopH', create: 'menuCreH' };
+  const MENU_HEADS = { home: 'menuH', popular: 'menuPopH' };
   function refreshMenuHome() {
     const t = M.trail, row = $('menuWalk');
     if (row) {
@@ -1609,6 +1605,7 @@ window.AurumVersion = '204';
     m.dataset.view = v;
     m.setAttribute('aria-labelledby', MENU_HEADS[v]);
     if (v === 'home') refreshMenuHome();
+    if (v === 'popular') syncPresetHearts();
     const box = m.querySelector('.box'); if (box) box.scrollTop = 0;
     if (m.classList.contains('on')) setTimeout(() => { try { $(MENU_HEADS[v])?.focus({ preventScroll: true }); } catch (e) {} }, 80);
   }
@@ -1618,7 +1615,7 @@ window.AurumVersion = '204';
     setTimeout(() => { try { $(MENU_HEADS[$('menu').dataset.view])?.focus({ preventScroll: true }); } catch (e) {} }, 80);
   }
   $('menuBtn')?.addEventListener('click', () => openMenu());
-  // Saved walks and Settings opened from the menu get a '‹ Menu' back button;
+  // Saved walks and Settings opened from the menu get a round ‹ back button;
   // opened from anywhere else they keep only Done.
   function markFromMenu(id) {
     const el = $(id); if (!el) return;
@@ -1629,7 +1626,6 @@ window.AurumVersion = '204';
     $(id)?.addEventListener('click', (e) => { if (e.target.closest('[data-menu-back]')) { closeModal(id); openMenu(); } });
   });
   $('menuPopular')?.addEventListener('click', () => menuView('popular'));
-  $('menuCreate')?.addEventListener('click', () => menuView('create'));
   $('menuWalk')?.addEventListener('click', () => { closeModal('menu'); if (M.trail) openWalkSummary(); });
   $('menuChat')?.addEventListener('click', () => { closeModal('menu'); openChat(); });
   $('menuNearby')?.addEventListener('click', () => { closeModal('menu'); openNearby(); });
@@ -1638,9 +1634,8 @@ window.AurumVersion = '204';
     if (e.target.id === 'menu') { closeModal('menu'); return; }
     if (e.target.closest('[data-back]')) { menuView('home'); return; }
     if (e.target.closest('[data-done]')) { closeModal('menu'); return; }
-    const go = e.target.closest('[data-go]'); if (go) menuView(go.dataset.go);
+    const go = e.target.closest('[data-go]'); if (go) { if (go.dataset.go === 'plan') { closeModal('menu'); openPlanSheet(); } else menuView(go.dataset.go); }
   });
-  $('micQMenu')?.addEventListener('click', () => window.AurumVoice.dictateTo($('qMenu'), $('micQMenu')));
   $('pillPocket')?.addEventListener('click', () => window.AurumPocket?.start());
 
 
@@ -2661,7 +2656,10 @@ window.AurumVersion = '204';
   function planSheetHtml() {
     const d = planDraft;
     const days = planDays();
-    const dayChips = days.map((x) => `<button type="button" data-act="day" data-date="${x.date}" aria-pressed="${d.date === x.date}">${esc(x.label)}</button>`).join('') + `<button type="button" data-act="pick-date" aria-pressed="${!days.some((x) => x.date === d.date)}">More dates</button>`;
+    // One row: Now, Today, Tomorrow, Other day (owner, Dec 2026: seven date
+    // chips took three rows). A date picked further ahead shows on the last chip.
+    const near = days.slice(0, 2), other = !d.now && !near.some((x) => x.date === d.date);
+    const dayChips = `<button type="button" data-act="day" data-date="now" aria-pressed="${!!d.now}">Now</button>` + near.map((x) => `<button type="button" data-act="day" data-date="${x.date}" aria-pressed="${!d.now && d.date === x.date}">${esc(x.label)}</button>`).join('') + `<button type="button" data-act="pick-date" aria-pressed="${other}">${other ? esc(Sv.fmtDay(d.date)) : 'Other day'}</button>`;
     const times = [];
     for (let h = 7; h <= 20; h++) for (const m of [0, 15, 30, 45]) times.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     // Today: only times that haven't passed (Bath time) (review W11).
@@ -2672,25 +2670,30 @@ window.AurumVersion = '204';
       if (!times.includes(d.time)) d.time = times[0];
     }
     const timeOpts = times.map((t) => `<option value="${t}"${t === d.time ? ' selected' : ''}>${t}</option>`).join('');
-    const starts = M.STARTS.map((s) => `<option value="${s.id}"${d.start?.id === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('') + `<option value="pin"${d.start?.id === 'pin' ? ' selected' : ''}>Drop a pin on the map</option><option value="address"${d.start?.id === 'address' ? ' selected' : ''}>Search an address (hotel)</option>`;
+    const meOpt = inBathNow() ? `<option value="me"${d.start?.id === 'me' ? ' selected' : ''}>Where I am</option>` : '';
+    const starts = meOpt + M.STARTS.map((s) => `<option value="${s.id}"${d.start?.id === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('') + `<option value="pin"${d.start?.id === 'pin' ? ' selected' : ''}>Drop a pin on the map</option><option value="address"${d.start?.id === 'address' ? ' selected' : ''}>Search an address (hotel)</option>`;
     const themes = VISITOR_THEMES.map((t) => `<button type="button" data-act="theme" data-id="${t.id}" aria-pressed="${d.theme === t.id}"><span aria-hidden="true">${t.ic}</span>${esc(t.short)}</button>`).join('');
-    return `<div class="sl-head"><h2>Plan a walk for later</h2></div>
-      <p class="lbl">Day</p><div class="chips" id="planDays">${dayChips}</div>
-      <div class="row" style="margin-top:10px"><div class="grow"><p class="lbl">Start time</p><select id="planTime" aria-label="Start time">${timeOpts}</select></div><div class="grow"><p class="lbl">Start from</p><select id="planStart" aria-label="Start from">${starts}</select></div></div>
+    return `<div class="sl-head"><h2>Create a walk</h2></div>
+      <p class="lbl">When</p><div class="chips" id="planDays">${dayChips}</div>
+      <div class="row" style="margin-top:10px">${d.now ? '' : `<div class="grow"><p class="lbl">Start time</p><select id="planTime" aria-label="Start time">${timeOpts}</select></div>`}<div class="grow"><p class="lbl">Start from</p><select id="planStart" aria-label="Start from">${starts}</select></div></div>
       <div id="planAddr" hidden><p class="lbl">Address or hotel</p><div class="row"><input id="planAddrQ" type="search" placeholder="e.g. Royal Hotel, Bath" aria-label="Search an address"><button type="button" class="btn" data-act="addr-go">Search</button></div><div id="planAddrRes" class="sl-res"></div><p class="note">Address search © OpenStreetMap contributors (Nominatim).</p></div>
       <p class="lbl">Route</p><div class="opts" id="planLoop" role="group" aria-label="Route type"><button type="button" data-act="loop" data-loop="0" aria-pressed="${!d.loop}">One way</button><button type="button" data-act="loop" data-loop="1" aria-pressed="${!!d.loop}">Back to start</button></div>
       <p class="lbl">How long</p><div class="opts" id="planLen" role="group" aria-label="How long"><button type="button" data-act="len" data-min="60" aria-pressed="${d.minutes === 60}">1 h</button><button type="button" data-act="len" data-min="120" aria-pressed="${d.minutes === 120}">2 h</button><button type="button" data-act="len" data-min="210" aria-pressed="${d.minutes === 210}">Half day</button></div>
       <p class="lbl">Theme <span class="lbl-hint">(pick one)</span></p><div class="chips" id="planThemes">${themes}</div>
+      <p class="lbl">Anything else? <span class="lbl-hint">(optional)</span></p><div class="row plan-extra"><textarea id="planExtra" rows="2" placeholder="For example: step-free please, finish with a glass of wine" aria-label="Anything else for your walk">${esc(d.extra || '')}</textarea><button type="button" class="btn mic" data-act="plan-mic" id="planMic" aria-label="Speak instead of typing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
       <div class="row plan-cta" style="margin-top:14px"><button type="button" class="btn pri grow" data-act="plan-show" id="planShow">Show my walk</button></div>
-      <p class="note" id="planMsg" role="status" aria-live="polite"></p>
-      <button type="button" class="btn" data-act="plan-preset" style="width:100%;margin-top:8px">Choose a ready-made walk</button>
-      <button type="button" class="btn" data-act="plan-hannah" style="width:100%;margin-top:8px">Talk it through with Hannah</button>`;
+      <p class="note" id="planMsg" role="status" aria-live="polite"></p>`;
   }
+  // One planner for now and later (owner, Dec 2026: 'Create your own walk' and
+  // 'Plan for another day' were two ways to do one thing).
+  function inBathNow() { return !!(M.me && M.dist(M.me, M.START) < 6000); }
+  function meStart() { return { id: 'me', label: 'Where you are', lat: M.me.lat, lng: M.me.lng, kind: 'address' }; }
   function openPlanSheet() {
     const today = Sv.todayStr();
     const t0 = Sv.parseDateStr(today);
     const tomorrow = Sv.dateStr(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 1));
-    planDraft = planDraft || { date: tomorrow, time: '10:00', start: { id: 'station', label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' }, loop: true, minutes: 120, theme: store.theme || 'surprise' };
+    const here = inBathNow();
+    planDraft = planDraft || { now: here, date: here ? today : tomorrow, time: '10:00', start: here ? meStart() : { id: 'station', label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' }, loop: true, minutes: 120, theme: store.theme || 'surprise', extra: '' };
     sheetMode = 'plan'; sheetItem = null;
     sheetOpen('plan', planSheetHtml(), 'full', null, true, 'sheet', 'plan');
     bindPlanSheet();
@@ -2700,12 +2703,17 @@ window.AurumVersion = '204';
     body.onclick = async (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
-      if (act === 'day') { planDraft.date = b.dataset.date; refreshPlanSheet(); return; }
+      if (act === 'day') {
+        if (b.dataset.date === 'now') { planDraft.now = true; planDraft.date = Sv.todayStr(); if (inBathNow() && planDraft.start?.id !== 'me' && planDraft.start?.kind === 'station') planDraft.start = meStart(); }
+        else { planDraft.now = false; planDraft.date = b.dataset.date; }
+        refreshPlanSheet(); return;
+      }
+      if (act === 'plan-mic') { window.AurumVoice?.dictateTo?.($('planExtra'), b); return; }
       if (act === 'pick-date') {
         const td = Sv.parseDateStr(Sv.todayStr());
         const inp = document.createElement('input'); inp.type = 'date'; inp.min = Sv.todayStr(); inp.max = Sv.dateStr(new Date(td.getFullYear(), td.getMonth(), td.getDate() + 60));
         inp.value = planDraft.date; inp.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(inp);
-        inp.addEventListener('change', () => { if (inp.value) { planDraft.date = inp.value; refreshPlanSheet(); } inp.remove(); });
+        inp.addEventListener('change', () => { if (inp.value) { planDraft.now = false; planDraft.date = inp.value; refreshPlanSheet(); } inp.remove(); });
         inp.click(); return;
       }
       if (act === 'loop') { planDraft.loop = b.dataset.loop === '1'; refreshPlanSheet(); return; }
@@ -2714,14 +2722,12 @@ window.AurumVersion = '204';
       if (act === 'addr-go') { await searchPlanAddress(); return; }
       if (act === 'addr-pick') { planDraft.start = { id: 'address', label: b.dataset.label, lat: Number(b.dataset.lat), lng: Number(b.dataset.lng), kind: 'address' }; planDraft.loop = true; refreshPlanSheet(); return; }
       if (act === 'plan-show') { await showPlannedWalk(); return; }
-      if (act === 'plan-hannah') { await planWithHannah(); return; }
-      // The chosen day, time, start and route type carry over to the
-      // ready-made walk picked next; its summary then offers Save.
-      if (act === 'plan-preset') { pendingPlan = { ...planDraft, at: Date.now() }; closePlanSheet(); openMenu('popular'); return; }
     };
+    body.oninput = (e) => { if (e.target.id === 'planExtra') planDraft.extra = e.target.value; };
     body.onchange = (e) => {
       const t = e.target;
       if (t.id === 'planTime') { planDraft.time = t.value; return; }
+      if (t.id === 'planStart' && t.value === 'me' && M.me) { planDraft.start = meStart(); planDraft.loop = true; refreshPlanSheet(); return; }
       if (t.id === 'planStart') {
         const id = t.value;
         if (id === 'pin') { closePlanSheet(); banner('Tap the map to drop a pin', 'Then plan your walk from there'); window.__planPin = true; return; }
@@ -2732,6 +2738,7 @@ window.AurumVersion = '204';
     };
   }
   function refreshPlanSheet() {
+    const ex = $('planExtra'); if (ex && planDraft) planDraft.extra = ex.value;
     if (window.AurumSheet?.isOpen && window.AurumSheet.kind === 'plan') {
       window.AurumSheet.setHtml(planSheetHtml());
       bindPlanSheet();
@@ -2764,6 +2771,7 @@ window.AurumVersion = '204';
     halloween: 'history', 'regency-days': 'georgian austen', festivals: 'culture theatre'
   };
   function planAsTrail(d) {
+    if (d.now) return { plan: d.start ? { date: null, time: null, start: d.start } : null, loop: !!d.loop };
     return { plan: { date: d.date, time: d.time, start: d.start || null }, loop: !!d.loop };
   }
   async function showPlannedWalk() {
@@ -2772,7 +2780,8 @@ window.AurumVersion = '204';
     if (btn) { btn.disabled = true; btn.textContent = 'Planning your walk…'; }
     const theme = VISITOR_THEMES.find((x) => x.id === d.theme) || VISITOR_THEMES[0];
     const len = d.minutes >= 210 ? 'half a day' : `${Math.round(d.minutes / 60)} hours`.replace(/^1 hours/, '1 hour');
-    const q = `A ${len} walk about ${theme.n.toLowerCase()}, starting from ${d.start?.label || 'Bath Spa station'}${d.loop ? ' and back to the start' : ''}.`;
+    const extra = String(d.extra || $('planExtra')?.value || '').trim().slice(0, 300);
+    const q = `A ${len} walk about ${theme.n.toLowerCase()}, starting from ${d.start?.id === 'me' ? 'where I am now' : d.start?.label || 'Bath Spa station'}${d.loop ? ' and back to the start' : ''}.${extra ? ' ' + extra : ''}`;
     let r = null;
     if (!isOffline()) {
       try {
@@ -2792,29 +2801,19 @@ window.AurumVersion = '204';
       } catch (e) {}
     }
     if (!r) {
-      r = local(`${d.minutes} min ${THEME_WORDS[d.theme] || ''}`);
+      r = local(`${d.minutes} min ${THEME_WORDS[d.theme] || ''} ${extra}`);
       if (d.theme !== 'surprise') r.title = `${theme.short} walk`;
     }
     r.fixed = 0; r.budgetMin = d.minutes; r.source = 'plan';
     Object.assign(r, planAsTrail(d));
     store.theme = d.theme; save(); applyPrefs();
-    Sv.logPlan({ mode: d.date === Sv.todayStr() ? 'today' : 'ahead', daysAhead: Sv.daysAhead(d.date), start: d.start?.kind || 'station', loop: d.loop, via: 'sheet-show' });
+    Sv.logPlan({ mode: d.now ? 'now' : d.date === Sv.todayStr() ? 'today' : 'ahead', daysAhead: d.now ? 0 : Sv.daysAhead(d.date), start: d.start?.id === 'me' ? 'me' : d.start?.kind || 'station', loop: d.loop, via: 'sheet-show' });
     const ok = await M.applyTrail(r, false, { replace: true });
     if (btn) { btn.disabled = false; btn.textContent = 'Show my walk'; }
     if (!ok) { if (msg) msg.textContent = M.lastApplyError || "Couldn't plan that walk. Try a different start or length."; return; }
     // Swap the summary into the open sheet: closing first and reopening at
     // once collides with the pane being torn down, and nothing shows.
     openWalkSummary();
-  }
-  async function planWithHannah() {
-    const d = planDraft;
-    plan = { date: d.date, time: d.time, start: d.start, loop: d.loop, minutes: d.minutes, theme: d.theme };
-    savePlan();
-    store.theme = d.theme; save(); applyPrefs();
-    Sv.logPlan({ mode: d.date === Sv.todayStr() ? 'today' : 'ahead', daysAhead: Sv.daysAhead(d.date), start: d.start?.kind || 'station', loop: d.loop, via: 'sheet' });
-    closePlanSheet();
-    if (window.AurumCall?.startIntake) window.AurumCall.startIntake(plan);
-    else openChat();
   }
   // Share link, calendar, rename, delete.
   async function shareSavedWalk(w) {
@@ -2920,15 +2919,51 @@ window.AurumVersion = '204';
       b.addEventListener('click', async (e) => {
         e.stopPropagation();
         const p = PRE.find((x) => x.title === card.dataset.t);
-        if (!p) return;
+        if (!p || b.disabled) return;
+        // Tap again to unsave (owner, Dec 2026: the heart only ever saved, so
+        // each tap added another copy). Undo puts them back.
+        const mine = Sv.all().filter((x) => x.presetId === p.title);
+        if (mine.length) {
+          b.disabled = true;
+          for (const x of mine) { await Sv.remove(x.id); if (Sv.getActive() === x.id) Sv.setActive(null); }
+          b.disabled = false;
+          syncPresetHearts(); renderWelcome();
+          preMsg(`${p.title} removed from Saved walks.`, async () => { for (const x of mine) await Sv.save(x); syncPresetHearts(); renderWelcome(); preMsg(`${p.title} is back in Saved walks.`); });
+          return;
+        }
         const w = { name: p.title, presetId: p.title, stops: p.stops.slice(), break: p.br ? { kind: p.br, venueId: null, after: p.brAt != null ? p.brAt : null } : null, start: { label: 'Bath Spa station', lat: M.START.lat, lng: M.START.lng, kind: 'station' }, date: null, time: null, loop: false, needs: getNeeds() };
         const saved = await Sv.save(w);
         Sv.log('favourite', { offline: 'pending', sizeKB: 0 });
-        b.textContent = '♥'; b.classList.add('on');
-        banner(`${p.title} saved`, 'Find it in Saved walks');
+        syncPresetHearts(); renderWelcome();
+        preMsg(`${p.title} saved. Tap ♥ again to remove it.`);
         Sv.offlinePack(saved, null);
       });
       card.appendChild(b);
+    });
+    syncPresetHearts();
+  }
+  // Feedback for the hearts shows on the Popular walks page itself: a banner
+  // sits behind the open menu, where it can't be read or tapped.
+  let preMsgTimer = 0;
+  function preMsg(text, undo) {
+    const box = $('preMsg'); if (!box) { banner(text, ''); return; }
+    $('preMsgT').textContent = text;
+    const u = $('preUndo');
+    if (u) { u.hidden = !undo; u.onclick = undo ? () => { u.hidden = true; undo(); } : null; }
+    box.hidden = false;
+    clearTimeout(preMsgTimer);
+    preMsgTimer = setTimeout(() => { box.hidden = true; }, 8000);
+  }
+  // Each heart shows whether that walk is in Saved walks now.
+  function syncPresetHearts() {
+    const saved = new Set((Sv.all() || []).map((x) => x.presetId).filter(Boolean));
+    document.querySelectorAll('#preMenu .walk').forEach((card) => {
+      const b = card.querySelector('.walk-save'); if (!b) return;
+      const on = saved.has(card.dataset.t);
+      b.textContent = on ? '♥' : '♡';
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-label', on ? 'Saved. Tap to remove from Saved walks' : 'Save this walk');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
   addPresetHearts();
@@ -3331,6 +3366,7 @@ window.AurumVersion = '204';
       await window.AurumVenues?.load?.();
       await Sv.load();
       renderWelcome();
+      syncPresetHearts();
       const shared = await openSharedWalk();
       if (shared) { M.drawPins(); return; }
       window.__restoringWalk = true;

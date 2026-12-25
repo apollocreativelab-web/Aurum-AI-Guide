@@ -578,3 +578,16 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 #banBtns:not([hidden]){flex:1 0 100%;justify-content:flex-end;margin-left:0}
 /* Add to walk with no walk: greyed out, tapping explains (owner, Dec 2026). */
 .btn.is-off{opacity:.45}
+/* Popular walks: save / remove feedback inside the page (the banner sits behind the menu). */
+.pre-msg{margin:4px 0 10px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--brand) 8%,var(--bg));color:var(--brand);font-weight:600;font-size:.95rem}
+.pre-msg[hidden]{display:none}
+.pre-msg .linkbtn{background:none;border:0;padding:0 0 0 6px;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer}
+.pre-msg{position:sticky;top:0;z-index:3;box-shadow:0 6px 14px -8px #0003}
+/* Back to menu: a round ‹ matching the round × (owner, Dec 2026). */
+.btn.mback,#menu .mback{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}
+.mhead .mback[hidden]{display:none}
+/* Create a walk: optional free text with a Speak button (owner, Dec 2026). */
+.plan-extra{gap:8px;align-items:stretch}
+.plan-extra textarea{flex:1;min-height:56px;resize:vertical}
+.plan-extra .btn.mic{flex:none;width:52px;padding:0;display:grid;place-items:center}
+.plan-extra .btn.mic svg{width:22px;height:22px}
