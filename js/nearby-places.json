@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20",
+ "generated": "2026-12-25",
  "source": "OpenStreetMap contributors (ODbL 1.0), via Overpass API; fixed places from Bath guide",
  "counts": {
   "bus_station": 1,
@@ -37,20 +37,20 @@
    "note": "bank (ATM)"
   },
   {
+   "id": "cash-n24",
+   "kind": "cash",
+   "name": "HSBC UK",
+   "lat": 51.378861,
+   "lng": -2.359818,
+   "note": "cash machine"
+  },
+  {
    "id": "cash-n23",
    "kind": "cash",
    "name": "HSBC UK",
    "lat": 51.378901,
    "lng": -2.359978,
    "note": "bank (ATM)"
-  },
-  {
-   "id": "cash-n24",
-   "kind": "cash",
-   "name": "HSBC UK",
-   "lat": 51.37894,
-   "lng": -2.359819,
-   "note": "cash machine"
   },
   {
    "id": "cash-n22",
@@ -64,8 +64,8 @@
    "id": "cash-n33",
    "kind": "cash",
    "name": "Metro Bank",
-   "lat": 51.379699,
-   "lng": -2.359569,
+   "lat": 51.379725,
+   "lng": -2.359605,
    "note": "cash machine"
   },
   {
@@ -96,8 +96,8 @@
    "id": "cash-n28",
    "kind": "cash",
    "name": "Santander",
-   "lat": 51.38076,
-   "lng": -2.360788,
+   "lat": 51.380775,
+   "lng": -2.360794,
    "note": "cash machine"
   },
   {

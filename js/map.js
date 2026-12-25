@@ -241,7 +241,7 @@
   function addClusterPin(cl) {
     const count = cl.items.length;
     const m = L.marker([cl.lat, cl.lng], {
-      icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-cluster"><span>${count}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
+      icon: L.divIcon({ className: '', html: pinHit(`<div class="pin-cluster${trail ? ' muted' : ''}"><span>${count}</span></div>`), iconSize: [PIN_HIT, PIN_HIT], iconAnchor: [PIN_HIT / 2, PIN_HIT / 2] }),
       zIndexOffset: 100
     });
     m.on('click', () => {
@@ -570,6 +570,37 @@
     return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true, { replace: true });
   }
 
+  // Rough walk length in minutes (straight line x 1.3, steep x 1.25, plus
+  // time at each stop, plus the way back on a loop): same model as estArrival.
+  function estWalkMinutes(ids, origin, loop) {
+    let mins = 0, prev = origin;
+    for (const id of ids) {
+      const s = byId[id]; if (!s) continue;
+      mins += walkMin(dist(prev, s) * 1.3) * (s.steep ? 1.25 : 1) + (s.m || 0);
+      prev = s;
+    }
+    if (loop && ids.length) mins += walkMin(dist(prev, origin) * 1.3);
+    return mins;
+  }
+  // Drop stops until the walk fits (10% slack), never below two: minor places
+  // first (layer 3, then 2), headline sights (layer 1) last; within a layer,
+  // the one that saves the most time.
+  function trimToBudget(ids, origin, loop, budget) {
+    if (!budget || budget <= 0) return ids;
+    let out = ids.slice();
+    while (out.length > 2 && estWalkMinutes(out, origin, loop) > budget * 1.1) {
+      const layerOf = (id) => byId[id]?.layer || 3;
+      const top = Math.max(...out.map(layerOf));
+      let best = -1, bestMins = Infinity;
+      for (let i = 0; i < out.length; i++) {
+        if (layerOf(out[i]) !== top) continue;
+        const m = estWalkMinutes(out.filter((_, j) => j !== i), origin, loop);
+        if (m < bestMins) { bestMins = m; best = i; }
+      }
+      out.splice(best, 1);
+    }
+    return out;
+  }
   function estArrival(origin, ids, brAfter) {
     let mins = 0, prev = origin;
     for (let i = 0; i <= brAfter; i++) {
@@ -609,6 +640,9 @@
     // Fixed routes (direct guidance to one place) keep their exact stops —
     // no extra fillers, the visitor asked for the direct way there.
     if (!t.fixed) ids = fillGaps(ids, origin, { gentle, allowEdge, withChildren: !!t.withChildren }); // insert guidance POIs on long empty legs
+    // Keep to the time the visitor chose (live review 5: a "2 h" plan came
+    // back as 2 h 55 min with a steep climb to Beckford's Tower).
+    if (!t.fixed && t.budgetMin) ids = trimToBudget(ids, origin, loop, t.budgetMin - (t.br || t.brKind || t.venueId ? 30 : 0));
     // Break: explicit venue (venueId) wins; otherwise pick by kind/band.
     const Vv = window.AurumVenues;
     const rawKind = t.brKind || ({ wine: 'dinner', coffee: 'cafe', food: 'lunch' }[t.br] || null);
@@ -1281,8 +1315,25 @@
     let hit = -1;
     for (let i = walk.leg; i < trail.stops.length; i++) {
       if (dist(me, byId[trail.stops[i]]) < radius) { hit = i; break; }
+      // The next stop also counts as reached at the end of its route: the
+      // footpath can end well away from the pin (live review 5: the Royal
+      // Crescent's route ends 41 m from its pin on the lawn, so a visitor
+      // standing in front of it never arrived).
+      if (i === walk.leg) {
+        const L = trail.legs?.[i], e = L?.pts?.[L.pts.length - 1];
+        const end = e ? (Array.isArray(e) ? { lat: e[0], lng: e[1] } : e) : null;
+        if (end && dist(end, byId[trail.stops[i]]) < 150 && dist(me, end) < radius) { hit = i; break; }
+      }
     }
     if (hit < 0) { aheadHit = null; return false; }
+    // A later stop that the route to the current one passes by is not a
+    // jump ahead (live review 5: the way to Great Pulteney Street crosses
+    // Pulteney Bridge, stop 10, and stop 9 was skipped).
+    if (hit > walk.leg) {
+      const L = trail.legs?.[walk.leg], p = byId[trail.stops[hit]];
+      const onTheWay = !!L?.pts?.length && (L.pts || []).some((q) => dist(Array.isArray(q) ? { lat: q[0], lng: q[1] } : q, p) < radius + 10);
+      if (onTheWay && walk.d < (L.len || 0) - 60) { aheadHit = null; return false; }
+    }
     // Jumping ahead to a later stop skips every stop in between, so it needs a
     // good fix (≤ 50 m) at that stop twice in a row; one wild fix or brushing
     // past a later stop no longer drops stories (review B3).
@@ -1324,6 +1375,10 @@
     syncMapBtn();
     window.AurumUI?.updateLocLabel?.();
     if (!trail || walk.leg >= trail.stops.length) { checkReturnArrival(); return; }
+    // A walk planned from home is a preview; once the visitor is in Bath it
+    // is not (live review 5: the 'You're not in Bath yet' line stayed on
+    // at Bath Spa station).
+    if (trail.preview && dist(me, BATH_ABBEY) <= 5000) { trail.preview = false; saveWalk(); window.AurumUI?.status?.(); }
     // B1: a walk picked before location was granted was planned from Bath
     // Spa station. Once GPS fixes near Bath, re-plan it from the visitor.
     // Only for walks with no chosen start: a walk the visitor set to start at
@@ -1906,7 +1961,7 @@
 
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, STATION_ID, isStationQuery, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
+    map, byId, S, V, START, STATION_ID, isStationQuery, dist, fmt, km, walkMin, estWalkMinutes, trimToBudget, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
     WALK_RESTORE_MS, STARTS, startById, defaultLoop, planDate, fromLondon, sunsetHm, sunsetDate, endsAfterDark, setLoop, startFromHere, checkReturnArrival,
     get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },

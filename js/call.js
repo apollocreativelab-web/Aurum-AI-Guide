@@ -1071,6 +1071,7 @@
     onSignalDrop, refreshCallIcon, signalBack, presetNote, planNote, liveSystemInstruction, loadRules,
     pickGreet, openerPrompt, intakePrompt, introduced, markIntroduced, RECONNECT_TEXT,
     isActive: () => callActive,
+    isRinging: () => $('hannahPill')?.dataset.mode === 'ring',
     get callStop() { return callStop; },
     set callStop(v) { callStop = v; }
   };

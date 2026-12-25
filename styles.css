@@ -566,3 +566,9 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 /* Live review 3: a small round close button instead of Done */
 .btn.xbtn{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}
 .btn.xbtn svg{width:18px;height:18px}
+/* Live review 5: with a walk on the map, groups of other places are light so they never look like numbered stops */
+.pin-cluster.muted{width:28px;height:28px;background:#fff;color:var(--brand);border:2px solid color-mix(in srgb,var(--brand) 55%,#fff);box-shadow:0 1px 4px #0003;font-size:11px}
+.lbl-hint{font-weight:400;color:var(--mute)}
+/* Live review 5: the planner's main button stays in view while choosing */
+.plan-cta{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 0 calc(env(safe-area-inset-bottom) + 6px);margin-bottom:-6px;box-shadow:0 -10px 14px -10px #0002}
+.pc-hero .img-credit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 70px)}

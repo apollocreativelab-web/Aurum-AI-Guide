@@ -86,8 +86,83 @@ test('3: menu view switching shows one page and labels the dialog', () => {
 test('4: Save answers at once; the offline map downloads in the background', () => {
   const fn = slice('async function saveCurrentWalk(', '// Plan sheet');
   assert.ok(!/await Sv\.offlinePack/.test(fn), 'offline pack is not awaited');
-  assert.match(fn, /Sv\.offlinePack\(saved, M\.trail\)\.then/);
+  assert.match(fn, /Sv\.offlinePack\(saved, T\)\.then/);
   const h = slice("if (act === 'ws-save') {", "if (act === 'ws-share')");
   assert.match(h, /b\.disabled = true; b\.textContent = 'Saving…'/);
   assert.match(slice('function walkSummaryHtml()', 'function openWalkSummary()'), /Sv\.getActive\(\) \? '♥ Saved' : '♥ Save'/);
+});
+
+// ---- Journey test (2026-12-25): a first-time visitor plans at home, then walks it in Bath ----
+const mapSrc = fs.readFileSync(new URL('../js/map.js', import.meta.url), 'utf8');
+const navSrc = fs.readFileSync(new URL('../js/nav.js', import.meta.url), 'utf8');
+const callSrc = fs.readFileSync(new URL('../js/call.js', import.meta.url), 'utf8');
+function sliceOf(src, start, end) { const a = src.indexOf(start), b = src.indexOf(end, a); assert.ok(a >= 0 && b > a, 'slice ' + start); return src.slice(a, b); }
+
+test('journey F7: a 2 h plan is trimmed to fit, never below two stops', () => {
+  // Points on a line, x in metres; 80 m a minute; 10 min at each stop.
+  const byId = {}; for (let i = 1; i <= 10; i++) byId['s' + i] = { x: i * 300, m: 10 };
+  const ctx = { byId, dist: (a, b) => Math.abs(a.x - b.x), walkMin: (m) => m / 80 };
+  vm.createContext(ctx);
+  vm.runInContext(sliceOf(mapSrc, 'function estWalkMinutes(', 'function estArrival(') + 'this.f = { estWalkMinutes, trimToBudget };', ctx);
+  const ids = Object.keys(byId), origin = { x: 0 };
+  assert.ok(ctx.f.estWalkMinutes(ids, origin, true) > 120 * 1.1);
+  const out = ctx.f.trimToBudget(ids, origin, true, 120);
+  assert.ok(ctx.f.estWalkMinutes(out, origin, true) <= 120 * 1.1, 'fits the budget');
+  assert.ok(out.length >= 2 && out.length < ids.length);
+  assert.equal(ctx.f.trimToBudget(ids, origin, true, 5).length, 2);
+  assert.deepEqual(ctx.f.trimToBudget(ids, origin, true, 0), ids);
+  // Headline sights (layer 1) stay while minor places can go.
+  byId.s10.layer = 1; byId.s9.layer = 1;
+  const kept = ctx.f.trimToBudget(ids, origin, true, 120);
+  assert.ok(kept.includes('s10') && kept.includes('s9'), 'headline sights kept');
+  assert.match(mapSrc, /if \(!t\.fixed && t\.budgetMin\) ids = trimToBudget\(/);
+});
+
+test('journey F13: raw Commons photo credits are cleaned and kept short', () => {
+  const ctx = {}; vm.createContext(ctx);
+  vm.runInContext(slice('function photoCredit(c)', 'function openStop(') + 'this.f = photoCredit;', ctx);
+  assert.equal(ctx.f('Thermae_Spa.jpg: NH53 derivative work: Simple Bob (talk)'), 'Photo: Simple Bob · Wikimedia Commons');
+  assert.equal(ctx.f('Diliff'), 'Photo: Diliff · Wikimedia Commons');
+  assert.ok(ctx.f('x'.repeat(80)).length < 48 + 30);
+});
+
+test('journey F16: asides skip facts about the stop just visited or the next one', () => {
+  const ctx = { M: { trail: { stops: ['a', 'b', 'c'] }, walk: { leg: 1 }, dist: (p, q) => Math.abs(p.lat - q.lat) * 111000 }, byId: { a: { n: 'Abbey', lat: 51.38 }, b: { n: 'Pump Room', lat: 51.381 }, c: { n: 'Circus', lat: 51.386 } } };
+  vm.createContext(ctx);
+  vm.runInContext(slice('function asideAboutStop(g)', 'function chattyTick()') + 'this.f = asideAboutStop;', ctx);
+  assert.equal(ctx.f({ title: 'Pump Room', lat: 51.39 }), true);
+  assert.equal(ctx.f({ title: 'Statue', lat: 51.3801 }), true, 'within 70 m of the last stop');
+  assert.equal(ctx.f({ title: 'Statue', lat: 51.395, fact: 'Near the Abbey…' }), true);
+  assert.equal(ctx.f({ title: 'Cross Bath', lat: 51.395, fact: 'Hot spring.' }), false);
+});
+
+test('journey F17/F20: arrival at the leg end; a later stop on the way is not a skip', () => {
+  const ca = sliceOf(mapSrc, 'function checkArrival()', '\n  function ');
+  assert.match(ca, /150/, 'leg end within 150 m of the stop counts');
+  assert.match(ca, /onTheWay && walk\.d < \(L\.len \|\| 0\) - 60/);
+});
+
+test('journey F21: a loop walk ends at the start, not at its last stop', () => {
+  assert.match(app, /if \(!opts\.force && t\.loop && t\.returnLeg && M\.walk\.run\)/);
+  assert.match(app, /That was the last stop/);
+  assert.match(app, /showEndCard\(\{ force: true \}\)/);
+});
+
+test('journey F1/F8: Plan a walk opens the planner; Now and Skip only once started', () => {
+  assert.match(app, /welcomeLog\('plan'\); hideWelcome\(\); openPlanSheet\(\);/);
+  assert.match(app, /const now = i === M\.walk\.leg && walkStarted\(\);/);
+});
+
+test('journey: Save on the walk-complete card saves the finished walk without making it active', () => {
+  const fn = slice('async function saveCurrentWalk(', '// Plan sheet');
+  assert.match(fn, /const T = opts\.trail \|\| M\.trail;/);
+  assert.match(fn, /if \(!opts\.trail\) Sv\.setActive\(saved\.id\)/);
+  assert.match(app, /saveCurrentWalk\(M\.trail \? \{\} : \{ trail: endTrail \}\)/);
+  assert.match(app, /endTrail = M\.trail;\n\s*const wasSaved = !!Sv\.getActive\(\);/);
+});
+
+test('journey F18/F19: no leg cue while the call rings; no turn banner over the turn card', () => {
+  assert.match(callSrc, /isRinging: \(\) => \$\('hannahPill'\)\?\.dataset\.mode === 'ring'/);
+  assert.match(navSrc, /const arrivalBusy = window\.AurumCall\?\.isRinging\?\.\(\)/);
+  assert.match(navSrc, /if \(cardShown && kind !== 'leg-start'\) return;/);
 });

@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '200';
+window.AurumVersion = '202';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -284,6 +284,8 @@ window.AurumVersion = '200';
       pocketOffered = true;
       setTimeout(() => {
         if (!M.walk.run || window.AurumPocket?.on) return;
+        // Not while Hannah rings about a stop: offer it on a later update.
+        if (window.AurumCall?.isRinging?.()) { pocketOffered = false; return; }
         pulsePocket();
         if (window.AurumCall?.isActive?.() && window.AurumLive?.connected) {
           try { window.AurumLive.sendClientContent('Say now, briefly: "Want to pop your phone in your pocket? Tap Pocket and I\'ll guide you by voice."'); } catch (e) {}
@@ -468,14 +470,18 @@ window.AurumVersion = '200';
     const hero = `<div class="pc-hero">${s.img ? `<img src="${esc(s.img)}" alt="${esc(s.n)}" loading="lazy">` : art(s.a)}${s.imgCredit ? `<div class="img-credit">${esc(photoCredit(s.imgCredit))}</div>` : ''}</div>`;
     const addLabel = onWalk ? 'Remove from walk' : 'Add to walk';
     const addIcon = onWalk ? SHEET_IC.minus : SHEET_IC.plus;
+    // Standing at the stop (mode 'walk'): no Remove, no Directions, only the
+    // story and the website; Remove is never styled as a main button (live
+    // review 5).
+    const here = mode === 'walk';
     const actions = `<div class="pc-actions"><button type="button" class="btn pri" data-act="hear">${SHEET_IC.speaker}Hear the story</button></div>
-      <div class="pc-row"><button type="button" class="btn${onWalk ? ' on' : ''}" data-act="toggle">${addIcon}${addLabel}</button><button type="button" class="btn" data-act="dir">${SHEET_IC.nav}Directions</button><button type="button" class="btn" data-act="web">${SHEET_IC.globe}Website</button></div>`;
+      <div class="pc-row">${here ? '' : `<button type="button" class="btn" data-act="toggle">${addIcon}${addLabel}</button><button type="button" class="btn" data-act="dir">${SHEET_IC.nav}Directions</button>`}<button type="button" class="btn" data-act="web">${SHEET_IC.globe}Website</button></div>`;
     const info = `<div class="pc-info"><span>${SHEET_IC.clock}Hours not in our guide yet</span><span>${SHEET_IC.ticket}Check before you go</span></div>`;
     const story = `<p class="pc-story">${esc(s.s)}${s.changeable ? ' Check before you go.' : ''}</p>`;
     const facts = placeFacts(s);
     const factsHtml = facts.length ? `<ul class="pc-facts">${facts.map((g) => `<li><b>${esc(g.title)}</b>${esc(g.fact)}</li>`).join('')}</ul>` : '';
     const more = `<div class="pc-more"><b>Good to know</b><br>${esc((s.t || []).filter((x) => x !== 'indoor').map((x) => x[0].toUpperCase() + x.slice(1)).join(' · '))}${s.m ? ` · about ${s.m} min to look around` : ''}${s.steep ? ' · includes a steep climb' : ''}${s.sf === false ? ' · not step-free' : ''}</div>`;
-    return hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(s.n)}</h2><div class="pc-sub">${esc(distLine(s))}</div>${actions}${info}${story}${factsHtml}${more}`;
+    return hero + `<div class="pc-kick">${esc(kick)}</div><h2 class="pc-name">${esc(s.n)}</h2>${here ? '' : `<div class="pc-sub">${esc(distLine(s))}</div>`}${actions}${info}${story}${factsHtml}${more}`;
   }
   function venueCardHtml(v, mode) {
     const Vv = window.AurumVenues;
@@ -499,8 +505,14 @@ window.AurumVersion = '200';
   // "Photo: Diliff · Wikimedia Commons", without saying Wikimedia Commons twice
   // when that is the credit itself (review U4).
   function photoCredit(c) {
-    const who = String(c || '').replace(/\s+/g, ' ').trim();
-    return /wikimedia commons/i.test(who) ? `Photo: ${who}` : `Photo: ${who} · Wikimedia Commons`;
+    let who = String(c || '').replace(/\s+/g, ' ').trim();
+    // Raw Commons credits read like "Thermae_Spa.jpg: NH53 derivative work:
+    // Simple Bob (talk)": keep the last author only (live review 5).
+    who = who.split(/derivative work:/i).pop();
+    who = who.replace(/^[^:]*\.(jpe?g|png|tiff?|gif|webp|svg)\s*:\s*/i, '').replace(/\((talk|contribs?)\)/gi, '').replace(/\s+/g, ' ').trim();
+    if (who.length > 48) who = who.slice(0, 46).trim() + '\u2026';
+    const commons = /wikimedia commons/i.test(who);
+    return commons ? `Photo: ${who}` : `Photo: ${who} · Wikimedia Commons`;
   }
   function openStop(s, walking, via) {
     sheetMode = 'stop'; sheetItem = s;
@@ -646,7 +658,9 @@ window.AurumVersion = '200';
         const s = byId[r.id];
         const isSkipped = M.skipped?.has(i);
         const done = i < M.walk.leg && !isSkipped;
-        const now = i === M.walk.leg;
+        // 'Now' and Skip only once the walk has started: a walk planned for
+        // tomorrow has no current stop (live review 5).
+        const now = i === M.walk.leg && walkStarted();
         const cls = isSkipped ? 'skipped' : done ? 'done' : now ? 'now' : '';
         const locked = M.isLockedRow ? M.isLockedRow(i) : false;
         const sub = isSkipped ? 'Skipped' : done ? `Visited · ${r.arrive === 'Visited' ? '' : ''}${r.arrive}` : now ? `Now${r.arrive ? ` · ${r.arrive}` : ''}` : r.arrive;
@@ -1036,7 +1050,7 @@ window.AurumVersion = '200';
     try {
       if (M.trail && M.walk.leg > 0) {
         if (M.walk.leg < M.trail.stops.length) await M.skipCurrent();
-        if (M.trail && M.walk.leg >= M.trail.stops.length) showEndCard();
+        if (M.trail && M.walk.leg >= M.trail.stops.length) showEndCard({ force: true });
       }
     } catch (e) {}
     if (M.trail) endWalkAndClear(via);
@@ -1331,6 +1345,7 @@ window.AurumVersion = '200';
     if (body) body.onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'det-skip') { window.AurumSheet?.close('skip'); skipDetourFromUi(); } };
   }
 
+
   function hm12(d) {
     const x = M.londonDate ? M.londonDate(d) : d;
     const h = x.getHours(), m = String(x.getMinutes()).padStart(2, '0');
@@ -1403,7 +1418,8 @@ window.AurumVersion = '200';
         : paused
           ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Resume'
           : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause';
-    const planLine = t.plan && t.plan.date ? `<div class="turn-sub">Planned for ${esc(window.AurumSaved?.fmtDay?.(t.plan.date) || t.plan.date)}${t.plan.time ? ' at ' + esc(t.plan.time) : ''}${t.plan.start?.label ? ' · from ' + esc(t.plan.start.label) : ''}</div>` : '';
+    // The plan line belongs to the preview; once walking it is clutter.
+    const planLine = !started && t.plan && t.plan.date ? `<div class="turn-sub">${t.plan.date === window.AurumSaved?.todayStr?.() ? 'Planned for today' : 'Planned for ' + esc(window.AurumSaved?.fmtDay?.(t.plan.date) || t.plan.date)}${t.plan.time ? ' at ' + esc(t.plan.time) : ''}${t.plan.start?.label ? ' · from ' + esc(t.plan.start.label) : ''}</div>` : '';
     const skipDetBtn = (isDetourStop || detPaused) ? `<button class="turn-btn det-skip" id="turnSkipDet">Skip ${det && det.kind === 'toilet' ? 'toilet stop' : 'stop'}</button>` : '';
     const playCls = (!started || paused || detPaused) ? 'turn-btn go' : 'turn-btn';
     st.innerHTML = `<div class="nav-row"><span class="nav-arrow" aria-hidden="true">${turnIcon(icon)}</span><div class="nav-main">${dist ? `<div class="turn-dist">${esc(dist)}</div>` : ''}<div class="turn-main">${esc(main)}</div><div class="turn-sub">${sub}</div></div><span class="turn-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="turn-btns"><button class="${playCls}" id="turnPause">${playBtn}</button><button class="turn-btn end" id="turnEnd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>${started ? 'End walk' : 'Close'}</button></div>${skipDetBtn}<div class="nav-bar"><i style="width:${legPct}%"></i></div>${locLine}${previewLine}${approxLine}${planLine}${prog}`;
@@ -1416,7 +1432,9 @@ window.AurumVersion = '200';
 
   // (Stop list lives in the walk-details modal — see pillInfo below.)
 
+  let lastArrivalAt = 0;
   function arrive(i, via) {
+    lastArrivalAt = Date.now();
     const s = byId[M.trail.stops[i]];
     try { window.AurumTelemetry?.log('milestone', { name: 'arrival', stop: s.n, via: via || 'gps' }); } catch (e) {}
     // Dog warning before a stop, from data (B3): unknown means "check at the door".
@@ -1628,11 +1646,22 @@ window.AurumVersion = '200';
   let endShownFor = null;
   let endRating = 0;
   let endSummary = null;
+  let endTrail = null; // the finished walk, for Save on the end card (it is cleared from the map)
   let endThumbCanvas = null;
   let endThumbShare = null;
-  function showEndCard() {
+  let backLegNoted = null;
+  function showEndCard(opts = {}) {
     const t = M.trail;
     if (!t || M.walk.leg < t.stops.length) return;
+    // A 'back to start' walk is complete at the start, not at its last stop:
+    // keep guiding the visitor back (live review 5: the summary showed and
+    // the walk was cleared 0.9 km from the station). checkReturnArrival
+    // stops the walk there and calls this again.
+    if (!opts.force && t.loop && t.returnLeg && M.walk.run) {
+      const k = t.title + '|' + (M.walk.startedAt || 0);
+      if (backLegNoted !== k) { backLegNoted = k; banner('That was the last stop', `Now back to ${t.startLabel || 'the start'}: follow the card at the top`, { id: 'back-leg', ms: 7000 }); }
+      return;
+    }
     const key = t.title + '|' + t.stops.join(',') + '|' + (M.walk.startedAt || 0);
     if (endShownFor === key) return;
     endShownFor = key;
@@ -1670,6 +1699,12 @@ window.AurumVersion = '200';
     try { window.AurumTelemetry?.log('milestone', { name: 'walk-complete', title: sum.title, visited: visitedN, skipped: sum.skipped.length, metres: sum.distanceM, minutes: sum.minutes }); } catch (e) {}
     // The walk is finished: clear it from the map and storage now, keeping
     // the card's captured summary and thumbnail on screen.
+    // Save on the card works on a copy: the walk is cleared next. A walk that
+    // is already saved says so. No banner left over the card (journey audit).
+    endTrail = M.trail;
+    const wasSaved = !!Sv.getActive();
+    const ws = $('weSave'); if (ws) { ws.disabled = wasSaved; ws.textContent = wasSaved ? '♥ Saved' : '♥ Save walk'; }
+    $('banner')?.classList.remove('on');
     endWalkAndClear('finished', { silent: true, keepEndCard: true });
     const st = $('status'); if (st) { st.hidden = true; st.innerHTML = ''; st.onclick = null; }
     openModal('walkEnd');
@@ -1677,7 +1712,7 @@ window.AurumVersion = '200';
   function closeEndCard() {
     closeModal('walkEnd');
     if (M.trail) endWalkAndClear('finished', { silent: true, keepEndCard: true });
-    endSummary = null; endThumbCanvas = null; endThumbShare = null;
+    endSummary = null; endThumbCanvas = null; endThumbShare = null; endTrail = null;
   }
   $('weX')?.addEventListener('click', closeEndCard);
   $('walkEnd')?.addEventListener('click', (e) => { if (e.target.id === 'walkEnd') closeEndCard(); });
@@ -2456,6 +2491,7 @@ window.AurumVersion = '200';
     openModal, closeModal, openStop, openVenue, openCluster, renderTrail, status, arrive, banner, logNotice, showEndCard, openWalkInfo, askEndWalk, endWalk, endWalkAndClear, finishWalkEarly,
     refreshStopList, walkStopsLine, tellHannahWalk, detourArrive, skipDetourFromUi, openDetourCard, openToiletCard, openNearby, cacheDetourClip,
     setNeeds, clearNeeds, getNeeds, needsFilters, toiletNeedsFilters, needLabel,
+    lastArrivalAt: () => lastArrivalAt,
     openChat, pushMsg, setMsg, recentHistory, context, freshContext, beginConversation, offline, trCache, storyTranslation, consumeTypedEcho, renderDebug,
     ask, build, local, updateLocLabel, guideRequest, findPlace, noWalkRunning, onSignalDrop, prefetchAhead,
     openPlanSheet, openSavedWalks, renderSavedWalks, saveCurrentWalk, startSavedWalk, planningLine, isPlanning, planningBanner, openWalkSummary,
@@ -2516,7 +2552,7 @@ window.AurumVersion = '200';
     window.AurumUIEnsureGpsExplained?.();
     // Away from the saved start (on its day, or an "Any day" walk): ask once
     // where to start from (review W4).
-    if (!opts.noAsk && (!w.date || w.date === Sv.todayStr()) && M.gpsFixed && M.dist(M.me, M.trail.origin) > 80) {
+    if (!opts.noAsk && (!w.date || w.date === Sv.todayStr()) && M.gpsFixed && !M.trail.preview && M.dist(M.me, M.trail.origin) > 80) {
       banner('Start from here?', `Or start at ${w.start?.label || 'Bath Spa station'}`, {
         id: 'start-from-here', ms: 12000,
         buttons: [
@@ -2587,17 +2623,20 @@ window.AurumVersion = '200';
   }
   // Save the current walk (heart button on the summary / preset).
   async function saveCurrentWalk(opts = {}) {
-    if (!M.trail) return null;
-    const existing = Sv.getActive();
-    const w = Sv.fromTrail(M.trail, { id: existing || null, name: opts.name || (existing ? Sv.get(existing)?.name : null), needs: getNeeds() });
+    const T = opts.trail || M.trail;
+    if (!T) return null;
+    const existing = opts.trail ? null : Sv.getActive();
+    const w = Sv.fromTrail(T, { id: existing || null, name: opts.name || (existing ? Sv.get(existing)?.name : null), needs: getNeeds() });
     const saved = await Sv.save(w);
-    Sv.setActive(saved.id);
+    // A finished walk (end card) is saved but not made active: the next walk
+    // must not be written into it (review W1).
+    if (!opts.trail) Sv.setActive(saved.id);
     Sv.log('save', { offline: Sv.offlineStatus(saved.id).status, sizeKB: Sv.offlineStatus(saved.id).sizeKB || 0 });
     renderWelcome();
     // The offline map downloads in the background: the walk is saved now, so
     // say so at once (live review 4: Save looked dead for seconds and was
     // tapped three times).
-    Sv.offlinePack(saved, M.trail).then((pack) => {
+    Sv.offlinePack(saved, T).then((pack) => {
       Sv.log('save', { offline: pack.status, sizeKB: pack.sizeKB });
       renderWelcome();
       try { opts.onPack?.(pack); } catch (e) {}
@@ -2639,8 +2678,8 @@ window.AurumVersion = '200';
       <div id="planAddr" hidden><p class="lbl">Address or hotel</p><div class="row"><input id="planAddrQ" type="search" placeholder="e.g. Royal Hotel, Bath" aria-label="Search an address"><button type="button" class="btn" data-act="addr-go">Search</button></div><div id="planAddrRes" class="sl-res"></div><p class="note">Address search © OpenStreetMap contributors (Nominatim).</p></div>
       <p class="lbl">Route</p><div class="opts" id="planLoop" role="group" aria-label="Route type"><button type="button" data-act="loop" data-loop="0" aria-pressed="${!d.loop}">One way</button><button type="button" data-act="loop" data-loop="1" aria-pressed="${!!d.loop}">Back to start</button></div>
       <p class="lbl">How long</p><div class="opts" id="planLen" role="group" aria-label="How long"><button type="button" data-act="len" data-min="60" aria-pressed="${d.minutes === 60}">1 h</button><button type="button" data-act="len" data-min="120" aria-pressed="${d.minutes === 120}">2 h</button><button type="button" data-act="len" data-min="210" aria-pressed="${d.minutes === 210}">Half day</button></div>
-      <p class="lbl">Interests</p><div class="chips" id="planThemes">${themes}</div>
-      <div class="row" style="margin-top:14px"><button type="button" class="btn pri grow" data-act="plan-show" id="planShow">Show my walk</button></div>
+      <p class="lbl">Theme <span class="lbl-hint">(pick one)</span></p><div class="chips" id="planThemes">${themes}</div>
+      <div class="row plan-cta" style="margin-top:14px"><button type="button" class="btn pri grow" data-act="plan-show" id="planShow">Show my walk</button></div>
       <p class="note" id="planMsg" role="status" aria-live="polite"></p>
       <button type="button" class="btn" data-act="plan-preset" style="width:100%;margin-top:8px">Choose a ready-made walk</button>
       <button type="button" class="btn" data-act="plan-hannah" style="width:100%;margin-top:8px">Talk it through with Hannah</button>`;
@@ -2862,9 +2901,9 @@ window.AurumVersion = '200';
       b.addEventListener('click', async () => {
         if (b.disabled) return;
         b.disabled = true; b.textContent = 'Saving…';
-        const saved = await saveCurrentWalk();
+        const saved = await saveCurrentWalk(M.trail ? {} : { trail: endTrail });
         b.disabled = false;
-        if (saved) { b.textContent = '♥ Saved'; banner('Saved to Saved walks', 'Find it in the menu'); } else b.textContent = '♥ Save walk';
+        if (saved) { b.disabled = true; b.textContent = '♥ Saved'; banner('Saved to Saved walks', 'Find it in the menu'); } else b.textContent = '♥ Save walk';
       });
       btns.insertBefore(b, btns.firstChild);
     }
@@ -2909,6 +2948,15 @@ window.AurumVersion = '200';
   function hideWelcome() {
     const sp = $('startPage'); if (sp) sp.hidden = true;
     window.AurumSyncBarColour?.();
+    // First visit: one tip, only if the visitor lands on the bare map in Bath
+    // (someone planning from home gets the planning banner instead).
+    if (!store.onboarded) {
+      store.onboarded = true; save();
+      setTimeout(() => {
+        if (isPlanning() || document.querySelector('.modal.on') || window.AurumSheet?.isOpen || M.trail) return;
+        banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Hannah');
+      }, 600);
+    }
   }
   const PHONE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25a11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
   function renderWelcome() {
@@ -2964,7 +3012,9 @@ window.AurumVersion = '200';
     store.lang = b.dataset.lang; save(); applyPrefs();
     closeModal('langSheet');
   });
-  $('chipWalk')?.addEventListener('click', () => { welcomeLog('walks'); hideWelcome(); openMenu('popular'); });
+  // 'Plan a walk' opens the planner; 'Pick a ready-made walk' is the button
+  // for Popular walks (live review 5: both opened Popular walks).
+  $('chipWalk')?.addEventListener('click', () => { welcomeLog('plan'); hideWelcome(); openPlanSheet(); });
   $('chipAsk')?.addEventListener('click', () => { welcomeLog('chat'); hideWelcome(); openChat(); });
   $('chipFood')?.addEventListener('click', () => { welcomeLog('food'); hideWelcome(); openNearby('food'); });
 
@@ -3125,6 +3175,11 @@ window.AurumVersion = '200';
 
   // ---- Chatty asides: one short fact between stops (text card; spoken in-call) ----
   let lastAsideAt = 0;
+  function asideAboutStop(g) {
+    const t = M.trail; if (!t) return false;
+    const ids = [t.stops[M.walk.leg - 1], t.stops[M.walk.leg]].filter(Boolean);
+    return ids.some((id) => { const s = byId[id]; return s && (g.stop === id || g.title === s.n || (g.lat != null && M.dist(g, s) < 70) || String(g.fact || '').includes(s.n)); });
+  }
   function chattyTick() {
     const level = store.chatty || 'occasional';
     if (level === 'off') return;
@@ -3135,8 +3190,10 @@ window.AurumVersion = '200';
     if (now - lastAsideAt < gap) return;
     const F = window.AurumFacts;
     if (!F?.ready?.()) return;
-    const near = F.nearby(M.me, { radiusM: 40, limit: 1, theme: store.theme || 'surprise', heading: M.gpsHeading });
-    const g = near.find((x) => x.confidence === 'high' && x.visible);
+    const near = F.nearby(M.me, { radiusM: 40, limit: 4, theme: store.theme || 'surprise', heading: M.gpsHeading });
+    // Asides are for what lies between stops: not the stop just visited or
+    // the next one, whose story the visitor gets on arrival (live review 5).
+    const g = near.find((x) => x.confidence === 'high' && x.visible && !asideAboutStop(x));
     if (!g) return;
     lastAsideAt = now;
     F.markTold(g.id);
@@ -3300,10 +3357,8 @@ window.AurumVersion = '200';
   window.AurumAmenities?.load?.().catch(() => {});
   // Real venues likewise (demo samples only with ?demo=1); redraw pins when ready.
   window.AurumVenues?.load?.().then(() => M.drawPins()).catch(() => {});
-  if (!store.onboarded) {
-    banner('Welcome to Bath', 'Tap ☰ (top left) to choose a walk, tap a pin to learn about a place, or tap the green phone to talk to Hannah');
-    store.onboarded = true; save();
-  }
+  // The first-visit tip shows when the welcome screen closes onto the map
+  // (hideWelcome), not behind it at load (live review 5).
 
   // Service worker (PWA install + offline shell)
   if ('serviceWorker' in navigator) {

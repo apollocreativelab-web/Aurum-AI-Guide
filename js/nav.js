@@ -285,6 +285,12 @@
       return;
     }
     speakFallback(text);
+    // The turn card at the top already shows the next turn: a banner with the
+    // same words only covered the map (live review 5: 36 in three legs).
+    // Keep it only for the leg-start cue and when the card is hidden.
+    const card = typeof document !== 'undefined' ? document.getElementById('status') : null;
+    const cardShown = !!card && !card.hidden;
+    if (cardShown && kind !== 'leg-start') return;
     try { window.AurumUI?.banner?.(text, '', { ms: 5000, id: 'nav-' + kind, trigger: 'nav' }); } catch (e) {}
   }
 
@@ -332,7 +338,11 @@
     st.lastAt = proj.at; st.lastOffM = proj.offM;
     if (proj.offM <= OFF_M) walk.d = proj.at;
 
-    if (!st.started) {
+    // Hold the 'head towards the next stop' cue while Hannah rings about the
+    // stop just reached or its story card is open (live review 5: the cue
+    // talked over the arrival call).
+    const arrivalBusy = window.AurumCall?.isRinging?.() || (window.AurumSheet?.isOpen && Date.now() - (window.AurumUI?.lastArrivalAt?.() || 0) < 60000);
+    if (!st.started && !arrivalBusy) {
       st.started = true; st.run = true;
       const sc = leg.startCue;
       if (sc) {
