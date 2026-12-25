@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '194';
+window.AurumVersion = '195';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -306,8 +306,8 @@ window.AurumVersion = '194';
   // turn, second line = walk progress, then [Pause] [End walk]. Tapping the
   // card opens the stop list.
   const TURN_ICONS = {
-    left: '<path d="M9 20V10a4 4 0 0 1 4-4h5"/><path d="M14 2l4 4-4 4"/>',
-    right: '<path d="M15 20V10a4 4 0 0 0-4-4H6"/><path d="M10 2L6 6l4 4"/>',
+    left: '<path d="M15 20V10a4 4 0 0 0-4-4H6"/><path d="M10 2L6 6l4 4"/>',
+    right: '<path d="M9 20V10a4 4 0 0 1 4-4h5"/><path d="M14 2l4 4-4 4"/>',
     'slight-left': '<path d="M10 20V11l-4-4"/><path d="M6 11V7h4"/>',
     'slight-right': '<path d="M14 20V11l4-4"/><path d="M18 11V7h-4"/>',
     'sharp-left': '<path d="M10 20V8l-5 5"/><path d="M5 13V8h5"/>',
@@ -987,6 +987,9 @@ window.AurumVersion = '194';
     if (!t) return false;
     const stopsTotal = t.stops.length;
     const stopsVisited = Math.min(M.walk.leg, stopsTotal);
+    // The walk on the map is no longer a saved walk: later walks must not be
+    // written into it (review W1). startSavedWalk sets it again after this.
+    try { window.AurumSaved?.setActive?.(null); } catch (e) {}
     M.stopWalk();
     try { window.AurumPocket?.exit?.(); } catch (e) {}
     const S = window.AurumSheet;
@@ -1742,10 +1745,10 @@ window.AurumVersion = '194';
   const GUIDE_RE = /\b(take me|guide me|lead me|get me|direct me|show me the way|how do i get|how to get|navigate|directions? to)\b/i;
   function findPlace(q) {
     const low = q.toLowerCase();
+    const station = byId[M.STATION_ID];
+    if (station && M.isStationQuery?.(q)) return station;
     const hit = S.find((s) => low.includes(s.n.toLowerCase().replace(/^the /, '')) || low.includes(s.id.replace(/_/g, ' ')));
-    if (hit) return hit;
-    if (/\b(station|train|railway)\b/.test(low) && byId.bathspa) return byId.bathspa;
-    return null;
+    return hit || null;
   }
   // Old merged ids still resolve in saved walks / AI replies.
   const normId = (i) => M.normId ? M.normId(i) : i;
@@ -1802,10 +1805,11 @@ window.AurumVersion = '194';
     }
     // The way back to the station.
     if (/\b(back to the station|to the station|bath spa station|train station|get the train|catch the train|back to bath spa)\b/.test(low)) {
-      if (byId.bathspa) {
-        const d = Math.round(M.dist(M.me, byId.bathspa));
+      const station = byId[M.STATION_ID];
+      if (station) {
+        const d = Math.round(M.dist(M.me, station));
         const mins = Math.max(1, Math.round(walkMin(d * 1.3)));
-        const line = M.distLabel ? M.distLabel(byId.bathspa) : `about ${km(d)} away — roughly ${mins} min walk`;
+        const line = M.distLabel ? M.distLabel(station) : `about ${km(d)} away — roughly ${mins} min walk`;
         return `Bath Spa station is ${line}. Tap "Take me there" or ask me to guide you when you have signal, and I'll put the route on the map.`;
       }
     }
@@ -2368,8 +2372,9 @@ window.AurumVersion = '194';
     Sv.log('start', { offline: Sv.offlineStatus(w.id).status, sizeKB: Sv.offlineStatus(w.id).sizeKB || 0 });
     closeModal('savedWalks');
     window.AurumUIEnsureGpsExplained?.();
-    // On the day: ask once where to start from.
-    if (!opts.noAsk && w.date === Sv.todayStr() && M.gpsFixed && M.dist(M.me, M.trail.origin) > 80) {
+    // Away from the saved start (on its day, or an "Any day" walk): ask once
+    // where to start from (review W4).
+    if (!opts.noAsk && (!w.date || w.date === Sv.todayStr()) && M.gpsFixed && M.dist(M.me, M.trail.origin) > 80) {
       banner('Start from here?', `Or start at ${w.start?.label || 'Bath Spa station'}`, {
         id: 'start-from-here', ms: 12000,
         buttons: [
@@ -2590,13 +2595,29 @@ window.AurumVersion = '194';
     let code = null;
     try { code = new URLSearchParams(location.search).get('walk'); } catch (e) {}
     if (!code) return false;
+    // Read the link once: a reload (iOS reloads background tabs) must not
+    // import it again and restart the walk (review D1).
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('walk');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
     const known = S.map((s) => s.id);
     const dec = Sv.decode(code, known);
     if (!dec || !dec.walk || !dec.walk.stops.length) { banner('That walk link could not be read', 'Ask for the link again'); return false; }
     const w = dec.walk;
-    const saved = await Sv.save(w);
-    Sv.setActive(saved.id);
+    const same = (Sv.all() || []).find((x) => x.name === w.name && JSON.stringify(x.stops) === JSON.stringify(w.stops));
+    const saved = same || await Sv.save(w);
     if (dec.dropped.length) banner('Some stops were not recognised', `${dec.dropped.length} stop${dec.dropped.length === 1 ? '' : 's'} dropped from this walk`);
+    if (hasWalkInProgress()) {
+      const open = await window.AurumDialog?.showConfirm?.({
+        id: 'shared-walk', title: 'Open the shared walk?',
+        message: `You have a walk in progress. Opening "${saved.name}" ends it. Either way, "${saved.name}" is in Saved walks.`,
+        confirmText: 'Open shared walk', cancelText: 'Keep my walk'
+      });
+      if (!open) { renderWelcome(); return false; }
+    }
+    Sv.setActive(saved.id);
     await startSavedWalk(saved, { noAsk: true });
     renderWelcome();
     return true;

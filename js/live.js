@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=194')
+      sdkPromise = import('/vendor/genai.js?v=195')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1037,6 +1037,9 @@
       const alias = PLACE_ALIASES[nq] || PLACE_ALIASES[low];
       if (alias) hit = all.find((s) => normPlace(s.n) === normPlace(alias));
     }
+    // "Take me back to the station" / "Bath Spa station" → the railway station,
+    // checked before the loose matches (review C1).
+    if (!hit && M.isStationQuery?.(raw) && M.byId?.[M.STATION_ID]) return { place: M.byId[M.STATION_ID], closest: [] };
     if (!hit && nq.length >= 3) {
       hit = all.find((s) => { const n = normPlace(s.n); return n && (nq.includes(n) || n.includes(nq)); });
     }
@@ -1046,8 +1049,6 @@
       if (scored.length) hit = scored[0].s;
     }
     if (hit) return { place: hit, closest: [] };
-    // "Take me back to the station" → Bath Spa station (session 06 item 2).
-    if (/\b(station|train|railway)\b/.test(low) && M.byId?.bathspa) return { place: M.byId.bathspa, closest: [] };
     const closest = all.map((s) => ({ s, sc: placeScore(raw, s.n) }))
       .sort((a, b) => b.sc - a.sc || a.s.n.length - b.s.n.length).slice(0, 3).map((x) => x.s.n);
     return { place: null, closest };

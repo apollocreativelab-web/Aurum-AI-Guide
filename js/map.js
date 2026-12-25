@@ -14,8 +14,21 @@
   };
   for (const [a, t] of Object.entries(ALIAS)) if (byId[t]) byId[a] = byId[t];
   // Bath Spa station is the walk start, not one of the 93 POIs; add it as a
-  // routable target so "take me back to the station" works (session 06 item 2).
-  if (!byId.bathspa) byId.bathspa = { id: 'bathspa', n: 'Bath Spa station', lat: START.lat, lng: START.lng, t: ['station'], m: 0, p: 0, a: 'station', s: 'Bath Spa station — the city\'s main railway station, a short walk from the Abbey and the Roman Baths.', zone: 'centre', layer: 1 };
+  // routable target so "take me back to the station" works. Its own id: the
+  // old POI id `bathspa` is an alias of the Roman Baths (review C1).
+  const STATION_ID = 'station';
+  byId[STATION_ID] = { id: STATION_ID, n: 'Bath Spa station', lat: START.lat, lng: START.lng, t: ['station'], m: 0, p: 0, a: 'station', s: 'Bath Spa station — the city\'s main railway station, a short walk from the Abbey and the Roman Baths.', zone: 'centre', layer: 1 };
+  // True when the visitor means the railway station, not a guide place with
+  // "Station" in its name (Green Park Station, Claverton Pumping Station…).
+  const STATION_GENERIC = new Set(['station', 'stations', 'train', 'trains', 'railway', 'rail', 'the', 'bath', 'spa', 'main', 'back', 'to', 'take', 'me', 'get', 'go', 'way', 'nearest', 'a', 'and', 'of', 'please', 'how', 'far', 'is', 'where', 'guide', 'show', 'route', 'directions', 'for', 'my', 'i', 'need', 'want']);
+  const stationWords = (s) => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/&/g, ' ').split(/[^a-z0-9]+/).filter((w) => w && !STATION_GENERIC.has(w));
+  function isStationQuery(text) {
+    const low = String(text || '').toLowerCase();
+    if (!/\b(station|train|railway)\b/.test(low)) return false;
+    const q = stationWords(low);
+    if (!q.length) return true;
+    return !S.some((s) => /station/i.test(s.n) && stationWords(s.n).some((w) => w.length >= 4 && q.some((x) => x === w || (x.length >= 5 && w.startsWith(x.slice(0, 5))))));
+  }
   const normId = (i) => ALIAS[i] || i;
   const $ = (id) => document.getElementById(id);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -757,6 +770,8 @@
         steps: trail.legs.map((l) => l.steps || null), startCues: trail.legs.map((l) => l.startCue || null),
         loop: trail.loop ? 1 : 0, returnSteps: trail.returnLeg?.steps || null, returnStartCue: trail.returnLeg?.startCue || null,
         startLabel: trail.startLabel || null, startKind: trail.startKind || null, plan: trail.plan || null,
+        origin: trail.origin || null,
+        detourStop: trail.stops.includes('__detour__') && byId.__detour__ ? { n: byId.__detour__.n, lat: byId.__detour__.lat, lng: byId.__detour__.lng } : null,
         detour: detour ? { kind: detour.kind, id: detour.id, name: detour.name, lat: detour.lat, lng: detour.lng, dwellMin: detour.dwellMin, stopIndex: detour.stopIndex, arrived: detour.arrived, pausedAt: detour.pausedAt, oneOff: detour.oneOff } : null
       }));
     } catch (e) {}
@@ -772,15 +787,24 @@
   async function restoreWalk() {
     const w = loadSavedWalk();
     if (!w) return false;
+    // A stop Hannah swapped in (replace_next) lives only in byId: put it back
+    // so later stops keep their positions (review B2).
+    if (w.detourStop && w.stops.includes('__detour__') && !byId.__detour__) {
+      byId.__detour__ = { id: '__detour__', n: w.detourStop.n, lat: w.detourStop.lat, lng: w.detourStop.lng, t: ['detour'], m: 0, p: 0, a: 'detour', s: '', zone: 'centre', layer: 1, detour: true };
+    }
     const ids = w.stops.map(normId).filter((i) => byId[i]);
     if (!ids.length) return false;
+    // Restore exactly the saved order: never re-sort, add fillers or reverse,
+    // or visited stops and the next stop change after a reload (review B2).
+    const o = w.origin && w.origin.lat != null ? w.origin : START;
     const ok = await applyTrail({
-      title: w.title, stops: ids, fixed: w.fixed ? 1 : 0, preset: w.preset ? 1 : 0, edited: !!w.edited,
+      title: w.title, stops: ids, fixed: 1, noReverse: true, preset: w.preset ? 1 : 0, edited: !!w.edited,
       venueId: w.venueId, brAfter: w.brAfter, brMinutes: w.brMinutes,
       loop: w.loop ? true : undefined, plan: w.plan || undefined,
-      start: w.plan?.start || (w.startLabel ? { label: w.startLabel, lat: START.lat, lng: START.lng, kind: w.startKind || 'station' } : undefined)
+      start: w.plan?.start || (w.startLabel ? { label: w.startLabel, lat: o.lat, lng: o.lng, kind: w.startKind || 'station' } : undefined)
     }, true);
     if (!ok || !trail) return false;
+    trail.fixed = !!w.fixed;
     // Offline restore: OSRM was unreachable, so reuse the saved turn steps.
     if (Array.isArray(w.steps)) {
       trail.legs.forEach((leg, i) => {
@@ -833,18 +857,34 @@
     arriveAt(i, 'manual');
     return true;
   }
+  // Re-route only the leg being walked, from where the visitor is now. Stops,
+  // progress, skipped stops, start time, break and the walk's start point
+  // (a circular walk still returns there) are all kept (review W8).
   async function rerouteFromHere() {
-    if (!trail) return false;
-    const remaining = trail.stops.slice(walk.leg);
-    if (!remaining.length) return false;
-    const wasRun = walk.run;
-    const ok = await applyTrail({
-      title: trail.title, stops: remaining, fixed: trail.fixed ? 1 : 0, preset: trail.preset ? 1 : 0,
-      venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes,
-      loop: trail.loop, plan: trail.plan, start: trail.plan?.start || (trail.startLabel ? { label: trail.startLabel, lat: trail.origin.lat, lng: trail.origin.lng, kind: trail.startKind || 'station' } : undefined)
-    }, true);
-    if (!ok) return false;
-    walk.run = wasRun;
+    if (!trail || !me) return false;
+    const onReturn = walk.leg >= trail.stops.length && trail.loop && trail.returnLeg;
+    if (walk.leg >= trail.stops.length && !onReturn) return false;
+    const i = walk.leg;
+    const target = onReturn ? trail.origin : byId[trail.stops[i]];
+    if (!target) return false;
+    const from = { lat: me.lat, lng: me.lng };
+    const t0 = trail;
+    const leg = await osrmLeg(from, target);
+    if (trail !== t0 || walk.leg !== i) return false; // the walk changed while routing
+    const stop = onReturn ? { n: trail.startLabel || 'the start', steep: false } : target;
+    window.AurumNav?.buildLeg(leg, leg.rawSteps, { stop, origin: from, S });
+    delete leg.rawSteps;
+    const old = onReturn ? trail.returnLeg : trail.legs[i];
+    trail.len = Math.max(0, (trail.len || 0) - (old?.len || 0) + leg.len);
+    if (onReturn) {
+      trail.returnLeg = leg;
+      trail.returnMin = Math.max(1, Math.round(walkMin(leg.len)));
+    } else {
+      trail.legs[i] = leg;
+    }
+    walk.d = 0;
+    drawRoute();
+    window.AurumNav?.reset?.();
     window.AurumUI?.status?.();
     saveWalk();
     return true;
@@ -1241,7 +1281,9 @@
     if (!trail || walk.leg >= trail.stops.length) { checkReturnArrival(); return; }
     // B1: a walk picked before location was granted was planned from Bath
     // Spa station. Once GPS fixes near Bath, re-plan it from the visitor.
-    if (walk.leg === 0 && !trail.preview && trail.origin
+    // Only for walks with no chosen start: a walk the visitor set to start at
+    // the station keeps that start, else every fix re-planned it (review W2).
+    if (walk.leg === 0 && !trail.preview && trail.origin && !trail.startLabel && !trail.plan?.start
       && dist(trail.origin, START) < 5 && dist(me, START) > 50 && dist(me, BATH_ABBEY) <= 5000) {
       replanFromHere();
       return;
@@ -1818,7 +1860,7 @@
 
   // Expose
   window.AurumMap = {
-    map, byId, S, V, START, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
+    map, byId, S, V, START, STATION_ID, isStationQuery, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
     STARTS, startById, defaultLoop, planDate, sunsetHm, setLoop, startFromHere, checkReturnArrival,
     get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
