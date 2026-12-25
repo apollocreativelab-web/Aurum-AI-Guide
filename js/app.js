@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '196';
+window.AurumVersion = '197';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -3168,8 +3168,9 @@ window.AurumVersion = '196';
   })();
   // Session 13: planning banner when not in Bath / location off / future day.
   setTimeout(() => { try { planningBanner(); } catch (e) {} }, 2500);
-  // Warm the Live SDK + a token while the signal is good (item 2a/7).
-  setTimeout(() => { window.AurumLive?.prefetchToken?.().catch(() => {}); }, 4000);
+  // No token on app open (review D2): each one is a paid mint, and most
+  // visits never call. A token is fetched when a call starts, or ahead of
+  // the next stop on a walk (prefetchAhead).
   // Facts layer loads after the map is ready (never blocks start-up); SW caches it offline.
   window.AurumFacts?.load?.().catch(() => {});
   // Practical amenities (toilets, benches, pharmacies…) likewise.

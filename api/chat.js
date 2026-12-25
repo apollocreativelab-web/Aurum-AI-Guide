@@ -2,7 +2,7 @@
 // Typed chat (session 15): same rules and tools as a voice call. The server
 // streams text deltas and tool calls; the client runs the tools and posts the
 // turn back with `contents` (stateless server).
-import { catalog, venuesForKind, langName, sendJson, readJson, geminiText, geminiChatStream, normalizeStops, publicError, loadTools, loadRules, allPlaceNames, nearestStories, bathTimeOfDay } from './_lib.js';
+import { catalog, venuesForKind, langName, sendJson, readJson, geminiText, geminiChatStream, normalizeStops, publicError, loadTools, loadRules, allPlaceNames, nearestStories, bathTimeOfDay, guard, bodyError } from './_lib.js';
 
 const TYPED_CHAT_LINE = "This is typed chat. Same rules and tools as a call. Reply in short plain text; a short list is fine when giving options. Don't say 'tap Continue when you're ready' unless the app shows that button.";
 
@@ -23,6 +23,26 @@ function buildTypedSystem(lang, context, nearPos) {
   ].filter(Boolean).join('\n\n');
 }
 
+// The app sends at most 20 history turns plus 5 tool rounds; these caps are
+// well above that and stop the endpoint being used as a free Gemini relay.
+export const CHAT_CAPS = { message: 2000, context: 8000, history: 40, contents: 60 };
+export function checkChatBody(b) {
+  if (!b || typeof b !== 'object') return { status: 400, error: 'bad body' };
+  if (b.message != null && typeof b.message !== 'string') return { status: 400, error: 'message must be text' };
+  if (b.mode != null && b.mode !== 'chat' && b.mode !== 'build') return { status: 400, error: 'bad mode' };
+  if (b.lang != null && (typeof b.lang !== 'string' || b.lang.length > 5)) return { status: 400, error: 'bad lang' };
+  if (b.context != null && typeof b.context !== 'string') return { status: 400, error: 'bad context' };
+  if ((b.message || '').length > CHAT_CAPS.message || (b.context || '').length > CHAT_CAPS.context) return { status: 413, error: 'too_big' };
+  if (b.history != null && (!Array.isArray(b.history) || b.history.length > CHAT_CAPS.history)) return { status: 413, error: 'too_big' };
+  if (b.contents != null) {
+    if (!Array.isArray(b.contents) || b.contents.length > CHAT_CAPS.contents) return { status: 413, error: 'too_big' };
+    for (const t of b.contents) {
+      if (!t || (t.role !== 'user' && t.role !== 'model') || !Array.isArray(t.parts)) return { status: 400, error: 'bad contents' };
+    }
+  }
+  return null;
+}
+
 function sse(res, event, data) {
   if (event) res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
@@ -30,9 +50,14 @@ function sse(res, event, data) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!guard(req, res, 'chat')) return;
   let body;
-  try { body = await readJson(req); } catch (e) { return sendJson(res, 400, { error: 'bad json' }); }
+  try { body = await readJson(req, 256 * 1024); } catch (e) { return bodyError(res, e); }
   const { mode = 'chat', message = '', lang = 'en', context = '', history = [], contents = null } = body;
+  // Check types and sizes before anything reaches Gemini (review A3, A3b):
+  // a non-string message used to throw a raw 500.
+  const bad = checkChatBody(body);
+  if (bad) return sendJson(res, bad.status, { error: bad.error });
   if (!message.trim() && !Array.isArray(contents)) return sendJson(res, 400, { error: 'message required' });
 
   const nearMatch = String(context || '').match(/LIVE GPS position:\s*([\d.]+),\s*([-\d.]+)/);

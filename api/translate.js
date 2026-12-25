@@ -1,12 +1,16 @@
 // POST /api/translate { text, lang, name } -> { text }
-import { langName, sendJson, readJson, geminiText, publicError } from './_lib.js';
+import { langName, LANG_NAMES, sendJson, readJson, bodyError, geminiText, publicError, guard } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!guard(req, res, 'translate')) return;
   let body;
-  try { body = await readJson(req); } catch (e) { return sendJson(res, 400, { error: 'bad json' }); }
+  try { body = await readJson(req, 16 * 1024); } catch (e) { return bodyError(res, e); }
   const { text = '', lang = 'en', name = '' } = body;
-  if (!text) return sendJson(res, 400, { error: 'text required' });
+  // Strings only, story-sized, and a language the app offers (review A3).
+  if (typeof text !== 'string' || !text.trim()) return sendJson(res, 400, { error: 'text required' });
+  if (text.length > 6000 || typeof name !== 'string' || name.length > 120) return sendJson(res, 413, { error: 'too_big' });
+  if (typeof lang !== 'string' || !LANG_NAMES[lang]) return sendJson(res, 400, { error: 'bad lang' });
   if (lang === 'en') return sendJson(res, 200, { text });
   try {
     const out = await geminiText(

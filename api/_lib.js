@@ -186,11 +186,90 @@ export function publicError(e) {
   return 'failed';
 }
 
-export async function readJson(req) {
+// Reads a JSON body, refusing anything over maxBytes (review A3): a huge
+// body can't be relayed to Gemini or tie up the function.
+export async function readJson(req, maxBytes = 16 * 1024) {
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > maxBytes) { const e = new Error('too_big'); e.code = 'too_big'; throw e; }
+    chunks.push(c);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
   return raw ? JSON.parse(raw) : {};
+}
+export function bodyError(res, e) {
+  return e && e.code === 'too_big' ? sendJson(res, 413, { error: 'too_big' }) : sendJson(res, 400, { error: 'bad json' });
+}
+
+// ---- Abuse guard for the paid endpoints (review A3) ----
+// 1. Only the app's own pages may call them: the browser always sends Origin
+//    on a POST; a missing or foreign Origin (curl, another site) gets 403.
+//    Allowed: production, this deployment's own URLs (Vercel sets VERCEL_URL
+//    and VERCEL_BRANCH_URL, so previews work), localhost, and any origin in
+//    the ALLOWED_ORIGINS env var (comma-separated, e.g. a custom domain).
+//    Not a name pattern: anyone can make a project called aurum-ai-guide-x.
+// 2. A per-IP limit per endpoint in a rolling window. It lives in the
+//    function's memory, so it is per instance and resets on a cold start:
+//    it stops a loop from one address, not a determined attacker spread
+//    over many instances. Limits are loose because a hotel Wi-Fi or a mobile
+//    network can put many visitors behind one IP. Over the limit: 429 busy,
+//    which the app already shows as "Hannah is very busy, try again".
+const PROD_ORIGIN = 'https://aurum-ai-guide.vercel.app';
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+export function originAllowed(origin, env = process.env) {
+  if (!origin) return false;
+  const o = String(origin).replace(/\/+$/, '').toLowerCase();
+  if (o === PROD_ORIGIN || LOCAL_ORIGIN.test(o)) return true;
+  const own = [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map((h) => 'https://' + String(h).toLowerCase());
+  const extra = String(env.ALLOWED_ORIGINS || '').split(',').map((x) => x.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
+  return own.includes(o) || extra.includes(o);
+}
+function requestOrigin(req) {
+  const h = req.headers || {};
+  if (h.origin && h.origin !== 'null') return h.origin;
+  try { return h.referer ? new URL(h.referer).origin : ''; } catch (e) { return ''; }
+}
+export function clientIp(req) {
+  const h = req.headers || {};
+  const fwd = String(h['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || String(h['x-real-ip'] || '') || req.socket?.remoteAddress || 'unknown';
+}
+export const RATE_LIMITS = {
+  'live-token': { limit: 20, windowMs: 10 * 60 * 1000 },
+  chat: { limit: 60, windowMs: 10 * 60 * 1000 },
+  photo: { limit: 15, windowMs: 10 * 60 * 1000 },
+  translate: { limit: 120, windowMs: 10 * 60 * 1000 }
+};
+const hits = new Map(); // "name|ip" -> timestamps in the window
+export function rateAllowed(name, ip, now = Date.now()) {
+  const cfg = RATE_LIMITS[name];
+  if (!cfg) return true;
+  const key = name + '|' + ip;
+  const list = (hits.get(key) || []).filter((t) => now - t < cfg.windowMs);
+  if (list.length >= cfg.limit) { hits.set(key, list); return false; }
+  list.push(now);
+  hits.set(key, list);
+  if (hits.size > 5000) { for (const [k, v] of hits) { if (!v.length || now - v[v.length - 1] >= cfg.windowMs) hits.delete(k); } }
+  return true;
+}
+export function resetRateLimits() { hits.clear(); }
+// Returns true if the request may go on; otherwise it has already answered.
+export function guard(req, res, name) {
+  const origin = requestOrigin(req);
+  if (!originAllowed(origin)) {
+    console.log(`[guard] ${name} refused origin`, JSON.stringify(String(origin).slice(0, 80)));
+    sendJson(res, 403, { error: 'forbidden' });
+    return false;
+  }
+  if (!rateAllowed(name, clientIp(req))) {
+    console.log(`[guard] ${name} rate limited`);
+    res.setHeader('Retry-After', '60');
+    sendJson(res, 429, { error: 'busy' });
+    return false;
+  }
+  return true;
 }
 
 // Minimal Gemini REST call (no SDK needed). Returns text.

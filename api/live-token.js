@@ -4,7 +4,7 @@
 // server-side (model, voice, tools) via bidiGenerateContentSetup — the REST
 // name for liveConnectConstraints — so the browser cannot change them.
 // System instruction stays client-sent: it carries per-call context/history.
-import { sendJson, readJson, loadTools } from './_lib.js';
+import { sendJson, readJson, loadTools, guard } from './_lib.js';
 
 export const LIVE_MODEL = 'gemini-4-live';
 const LIVE_VOICE = 'Kore';
@@ -23,10 +23,11 @@ function shortHash(s) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!guard(req, res, 'live-token')) return;
   const key = process.env.GEMINI_API_KEY;
   if (!key) return sendJson(res, 500, { error: 'GEMINI_API_KEY not set' });
   let lang = 'en';
-  try { lang = String((await readJson(req)).lang || 'en').toLowerCase(); } catch (e) {}
+  try { lang = String((await readJson(req, 2048)).lang || 'en').toLowerCase().slice(0, 5); } catch (e) {}
   const languageCode = LANG_CODES[lang] || LANG_CODES.en;
   const LIVE_TOOLS = loadTools();
   const now = Date.now();

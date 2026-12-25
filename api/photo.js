@@ -1,12 +1,19 @@
 // POST /api/photo  multipart: image (jpeg), question, lang, near
 // Returns { text }
-import { stories, storiesNear, langName, sendJson, geminiText, publicError } from './_lib.js';
+import { stories, storiesNear, langName, sendJson, geminiText, publicError, guard } from './_lib.js';
 
 export const config = { api: { bodyParser: false } };
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 async function readMultipart(req) {
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    // A phone photo resized by the app is well under 1 MB (review A3).
+    if (n > MAX_PHOTO_BYTES) { const e = new Error('too_big'); e.code = 'too_big'; throw e; }
+    chunks.push(c);
+  }
   const buf = Buffer.concat(chunks);
   const ct = req.headers['content-type'] || '';
   const boundary = ct.split('boundary=')[1];
@@ -38,13 +45,15 @@ async function readMultipart(req) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!guard(req, res, 'photo')) return;
   try {
-    const parts = await readMultipart(req);
+    let parts;
+    try { parts = await readMultipart(req); } catch (e) { return sendJson(res, e.code === 'too_big' ? 413 : 400, { error: e.code === 'too_big' ? 'too_big' : 'bad body' }); }
     const img = parts.image;
     if (!img) return sendJson(res, 400, { error: 'image required' });
-    const q = parts.question || 'What is this?';
-    const lang = parts.lang || 'en';
-    const near = parts.near || '';
+    const q = String(parts.question || 'What is this?').slice(0, 500);
+    const lang = String(parts.lang || 'en').slice(0, 5);
+    const near = String(parts.near || '').slice(0, 2000);
     const lat = parseFloat(parts.lat);
     const lng = parseFloat(parts.lng);
     const hasPos = Number.isFinite(lat) && Number.isFinite(lng);
@@ -53,7 +62,7 @@ The visitor has just taken this photo and asks: "${q}"
 ${near}
 Work out what the photo shows: a landmark, a building or architectural detail, a carving or plaque, a shop, a café, a pub or a restaurant, or something else. Use the visitor's position to help.
 - If it is a landmark or building, say what it is and share one or two memorable facts, then suggest what to look for.
-- If it is a café, pub or restaurant, describe what you can see (style, what it seems to serve, any menu or sign you can read). Never invent ratings, prices or opening hours. If it matches one of the sample partner venues listed, say so and note that it is a sample venue in this demo.
+- If it is a café, pub or restaurant, describe what you can see (style, what it seems to serve, any menu or sign you can read). Never invent ratings, prices or opening hours.
 - If you cannot tell for sure, say what it might be and how confident you are. Never guess a name as if it were certain.
 Keep it to 3–5 sentences.
 Known landmark stories you can draw on:

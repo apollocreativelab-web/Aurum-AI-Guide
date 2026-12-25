@@ -20,10 +20,13 @@ function fakeRes() {
     json() { return JSON.parse(out.chunks.join('')); }
   };
 }
+let reqN = 0;
 function fakeReq(body, url = '/api/chat?stream=1') {
   const raw = Buffer.from(JSON.stringify(body));
   return {
     method: 'POST', url,
+    // The app's own page, one address per request (review A3 guard).
+    headers: { origin: 'https://aurum-ai-guide.vercel.app', 'x-forwarded-for': '10.15.0.' + (++reqN) },
     async *[Symbol.asyncIterator]() { yield raw; }
   };
 }
