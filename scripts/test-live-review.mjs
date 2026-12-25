@@ -166,3 +166,13 @@ test('journey F18/F19: no leg cue while the call rings; no turn banner over the 
   assert.match(navSrc, /const arrivalBusy = window\.AurumCall\?\.isRinging\?\.\(\)/);
   assert.match(navSrc, /if \(cardShown && kind !== 'leg-start'\) return;/);
 });
+
+test('owner: Add to walk is greyed out with no walk and explains instead of starting a route', () => {
+  const card = slice('function placeCardHtml(s, mode)', 'const info =');
+  assert.match(card, /class="btn\$\{M\.trail \? '' : ' is-off'\}" data-act="toggle"/);
+  const tog = slice('async function toggleStopOnWalk(s)', 'const i = M.trail.stops.indexOf');
+  assert.match(tog, /if \(!M\.trail\) \{ noWalkToAdd\(\); return; \}/);
+  assert.ok(!/guideTo/.test(tog), 'no route started from Add to walk');
+  assert.match(slice('async function nearbyAdd(kind, id)', 'const A = '), /noWalkToAdd\(\)/);
+  assert.match(app, /banner\('No walk yet', 'Plan a walk first, then add places to it'/);
+});

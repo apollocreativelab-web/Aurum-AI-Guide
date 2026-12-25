@@ -1,5 +1,5 @@
 /* Aurum app — UI, walks, chat, photo, settings. Ported from Sulis demo. */
-window.AurumVersion = '203';
+window.AurumVersion = '204';
 (function () {
   'use strict';
   const D = window.AURUM_DATA;
@@ -475,7 +475,7 @@ window.AurumVersion = '203';
     // review 5).
     const here = mode === 'walk';
     const actions = `<div class="pc-actions"><button type="button" class="btn pri" data-act="hear">${SHEET_IC.speaker}Hear the story</button></div>
-      <div class="pc-row">${here ? '' : `<button type="button" class="btn" data-act="toggle">${addIcon}${addLabel}</button><button type="button" class="btn" data-act="dir">${SHEET_IC.nav}Directions</button>`}<button type="button" class="btn" data-act="web">${SHEET_IC.globe}Website</button></div>`;
+      <div class="pc-row">${here ? '' : `<button type="button" class="btn${M.trail ? '' : ' is-off'}" data-act="toggle"${M.trail ? '' : ' aria-disabled="true"'}>${addIcon}${addLabel}</button><button type="button" class="btn" data-act="dir">${SHEET_IC.nav}Directions</button>`}<button type="button" class="btn" data-act="web">${SHEET_IC.globe}Website</button></div>`;
     const info = `<div class="pc-info"><span>${SHEET_IC.clock}Hours not in our guide yet</span><span>${SHEET_IC.ticket}Check before you go</span></div>`;
     const story = `<p class="pc-story">${esc(s.s)}${s.changeable ? ' Check before you go.' : ''}</p>`;
     const facts = placeFacts(s);
@@ -555,13 +555,14 @@ window.AurumVersion = '203';
       const s = byId[id]; if (s) openStop(s, false, 'list');
     };
   }
+  // With no walk, Add to walk is greyed out and says how to get a walk;
+  // Directions is the way to go somewhere (owner, Dec 2026: it used to start
+  // a route, the same as Directions).
+  function noWalkToAdd() {
+    banner('No walk yet', 'Plan a walk first, then add places to it', { ms: 7000, id: 'no-walk-add', buttons: [{ label: 'Plan a walk', onClick: () => { window.AurumSheet?.close('add'); openPlanSheet(); } }] });
+  }
   async function toggleStopOnWalk(s) {
-    if (!M.trail) {
-      window.AurumSheet?.close('add');
-      const ok = await M.guideTo(s.id);
-      if (ok) banner(`Heading to ${s.n}`, 'Follow the route on the map');
-      return;
-    }
+    if (!M.trail) { noWalkToAdd(); return; }
     const i = M.trail.stops.indexOf(s.id);
     if (i >= 0) {
       if (i < M.walk.leg) { banner('Already visited', `${s.n} is behind you on this walk`); return; }
@@ -1187,7 +1188,7 @@ window.AurumVersion = '203';
     const sub = r.sublabel ? `<div class="nb-tags">${esc(r.sublabel)}</div>` : '';
     const miss = (r.missing || []).length ? `<div class="nb-miss">${esc(r.missing.join(' · '))}</div>` : '';
     const note = r.note ? `<div class="nb-note">${esc(r.note)}</div>` : '';
-    const actions = kind === 'help' ? '' : `<div class="nb-acts"><button type="button" class="btn pri" data-act="go" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Go now</button><button type="button" class="btn" data-act="add" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Add to walk</button></div>`;
+    const actions = kind === 'help' ? '' : `<div class="nb-acts"><button type="button" class="btn pri" data-act="go" data-id="${esc(r.id)}" data-kind="${esc(kind)}">Go now</button><button type="button" class="btn${M.trail ? '' : ' is-off'}" data-act="add" data-id="${esc(r.id)}" data-kind="${esc(kind)}"${M.trail ? '' : ' aria-disabled="true"'}>Add to walk</button></div>`;
     return `<div class="nb-row" data-id="${esc(r.id)}" data-kind="${esc(kind)}" data-row="1"><div class="nb-row-t"><b>${esc(r.name)}</b><span>${esc(mins)}${r.cuisine ? ' · ' + esc(r.cuisine) : ''}</span></div><div class="nb-hours">${esc(hours)}</div>${sub}${tags ? `<div class="nb-tags">${esc(tags)}</div>` : ''}${miss}${note}${actions}</div>`;
   }
   async function renderNearby() {
@@ -1277,6 +1278,7 @@ window.AurumVersion = '203';
     }
   }
   async function nearbyAdd(kind, id) {
+    if (!M.trail) { noWalkToAdd(); return; }
     const A = window.AurumAmenities;
     const rows = await A.find(kind, {}, M.me, M.nowDate ? M.nowDate() : new Date());
     const r = rows.find((x) => x.id === id);

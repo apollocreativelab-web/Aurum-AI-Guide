@@ -576,3 +576,5 @@ select{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line
 #banner{flex-wrap:wrap}
 #banner > div:not(#banBtns){flex:1 1 0;min-width:0}
 #banBtns:not([hidden]){flex:1 0 100%;justify-content:flex-end;margin-left:0}
+/* Add to walk with no walk: greyed out, tapping explains (owner, Dec 2026). */
+.btn.is-off{opacity:.45}
