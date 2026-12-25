@@ -19,7 +19,8 @@
   // ---- Pure helpers ----
   function pad2(n) { return String(n).padStart(2, '0'); }
   function dateStr(d) { const x = d instanceof Date ? d : new Date(d); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; }
-  function todayStr() { return dateStr(window.AurumMap?.nowDate ? window.AurumMap.nowDate() : new Date()); }
+  // Bath's date, not the phone's: a visitor planning from abroad (review B1).
+  function todayStr() { const M = window.AurumMap; return dateStr(M?.londonDate ? M.londonDate() : new Date()); }
   function parseDateStr(s) {
     const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
@@ -180,12 +181,17 @@
     return out.join('\r\n');
   }
   function ics(walk, stops, opts = {}) {
-    const date = walk.date || todayStr();
+    // An "Any day" walk goes in tomorrow's calendar, not today (maybe already
+    // past) (review W10).
+    const t0 = parseDateStr(todayStr());
+    const date = walk.date || dateStr(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 1));
     const time = walk.time || '10:00';
     const [hh, mm] = time.split(':').map(Number);
     const start = `${date.replace(/-/g, '')}T${pad2(hh)}${pad2(mm)}00`;
     const mins = opts.minutes || 120;
-    const endD = new Date(parseDateStr(date).getTime() + (hh * 60 + mm + mins) * 60000);
+    // By the clock, not by elapsed time: correct on the days the clocks change.
+    const d0 = parseDateStr(date);
+    const endD = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, hh * 60 + mm + mins);
     const end = `${dateStr(endD).replace(/-/g, '')}T${pad2(endD.getHours())}${pad2(endD.getMinutes())}00`;
     const url = shareUrl(walk);
     const stopNames = (stops || []).map((s) => (typeof s === 'string' ? s : s.n)).filter(Boolean);
@@ -195,6 +201,12 @@
       'VERSION:2.0',
       'PRODID:-//Hannah Bath Guide//EN',
       'CALSCALE:GREGORIAN',
+      // Europe/London rules, so calendar apps that need VTIMEZONE (older
+      // Outlook) show Bath time (review W10).
+      'BEGIN:VTIMEZONE', 'TZID:Europe/London',
+      'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0100', 'TZNAME:BST', 'DTSTART:19700329T010000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
+      'BEGIN:STANDARD', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0000', 'TZNAME:GMT', 'DTSTART:19701025T020000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD',
+      'END:VTIMEZONE',
       'BEGIN:VEVENT',
       `UID:${walk.id || 'walk'}@hannah-bath`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`,
@@ -328,7 +340,17 @@
   function fromTrail(trail, opts = {}) {
     if (!trail) return null;
     const stops = (trail.stops || []).filter((id) => id !== '__detour__');
-    const start = trail.origin ? { label: trail.startLabel || 'Bath Spa station', lat: trail.origin.lat, lng: trail.origin.lng, kind: trail.startKind || 'station' } : null;
+    // A walk built from the visitor's position is not a station start (review W3).
+    let start = null;
+    if (trail.origin) {
+      const S0 = window.AurumMap?.START;
+      const atStation = S0 && Math.hypot((trail.origin.lat - S0.lat) * 111320, (trail.origin.lng - S0.lng) * 69440) < 60;
+      start = trail.startLabel
+        ? { label: trail.startLabel, lat: trail.origin.lat, lng: trail.origin.lng, kind: trail.startKind || 'station' }
+        : atStation
+          ? { label: 'Bath Spa station', lat: trail.origin.lat, lng: trail.origin.lng, kind: 'station' }
+          : { label: 'Your starting point', lat: trail.origin.lat, lng: trail.origin.lng, kind: 'here' };
+    }
     return {
       id: opts.id || null,
       name: opts.name || trail.title || '',
@@ -340,6 +362,8 @@
       time: trail.plan?.time || null,
       loop: !!trail.loop,
       needs: opts.needs || null,
+      // Its length, for the calendar entry (review W10).
+      mins: trail.mins || (trail === window.AurumMap?.trail ? window.AurumMap.itinerary?.()?.totals?.totalMinutes : null) || null,
       createdAt: opts.createdAt || Date.now()
     };
   }

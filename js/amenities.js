@@ -98,7 +98,7 @@
     if (!closeStr) return null;
     const [h, m] = String(closeStr).split(':').map(Number);
     if (isNaN(h) || isNaN(m)) return null;
-    const nowM = date.getHours() * 60 + date.getMinutes();
+    const nowM = window.AurumVenues?.londonParts ? window.AurumVenues.londonParts(date).mins : date.getHours() * 60 + date.getMinutes();
     let diff = h * 60 + m - nowM;
     if (diff < 0) diff += 1440;
     return diff;
@@ -214,7 +214,7 @@
   // Venue cafés with no hours are only offered in daytime (08:00-17:00 arrival).
   function unknownVenueHoursOk(c, arrival) {
     if (c.hours || c.source !== 'venue') return true;
-    const m = arrival.getHours() * 60 + arrival.getMinutes();
+    const m = window.AurumVenues?.londonParts ? window.AurumVenues.londonParts(arrival).mins : arrival.getHours() * 60 + arrival.getMinutes();
     return m >= 8 * 60 && m < 17 * 60;
   }
 
@@ -505,7 +505,7 @@
   function label(kind) { return KINDS[normKind(kind)] || String(kind || ''); }
 
   window.AurumAmenities = {
-    load, ready, all, nearby, find, findFood: findFoodFiltered, describe, label, normKind, KINDS, NEW_KINDS,
+    load, ready, all, nearby, find, findFood: findFoodFiltered, venueMatches, describe, label, normKind, KINDS, NEW_KINDS,
     meta: () => meta,
     toilets: () => toilets || [],
     places: () => places || [],

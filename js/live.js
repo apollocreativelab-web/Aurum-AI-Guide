@@ -250,7 +250,7 @@
     if (window.GoogleGenAI) return window.GoogleGenAI;
     if (!sdkPromise) {
       // Vendored locally (precached by the SW) — no CDN download on weak signal.
-      sdkPromise = import('/vendor/genai.js?v=195')
+      sdkPromise = import('/vendor/genai.js?v=196')
         .then((m) => { window.GoogleGenAI = m.GoogleGenAI; window.Modality = m.Modality; return m.GoogleGenAI; })
         .catch(() => null);
     }
@@ -1243,6 +1243,16 @@
         const m = findPlaceMatch(args.place);
         const s = m.place;
         if (!s) {
+          // A café, pub or restaurant from the venue list: route to the venue
+          // itself (review A2).
+          const v = findVenueByName(args.place);
+          if (v && v.lat != null) {
+            const res = await M.startDetour('food', { id: v.id, name: v.n, lat: v.lat, lng: v.lng, kind: (v.kinds || [])[0] || 'cafe', venueId: v.id });
+            if (!res.ok) return { ok: false, error: res.error || 'Could not plan a route there.' };
+            try { UI?.status?.(); } catch (e) {}
+            const vm = M.dist && M.walkMin && M.me ? Math.max(1, Math.round(M.walkMin(M.dist(M.me, v) * 1.3))) : null;
+            return { ok: true, style: 'brief', brief: vm ? `${v.n}, about ${vm} min walk` : v.n, destination: v.n, walkMin: vm, venue: true };
+          }
           logPlaceMiss('guide_to_place', args.place, m.closest);
           return { ok: false, error: `Place not recognised. Closest names in the guide: ${m.closest.join(', ')}. Offer these to the visitor.`, closest: m.closest };
         }
@@ -1325,15 +1335,16 @@
           if (band) f.band = band;
           Object.assign(f, UI?.needsFilters?.() || {});
           const res = await A.findFood(kind, f, M.me, now);
+          for (const r of [...res.results, ...res.near].slice(0, 5)) nearbyCache.set(r.id, { id: r.id, name: r.name, lat: r.lat, lng: r.lng, kind: 'food', venueId: r.id });
           const briefOf = (rows) => rows.length === 1
             ? `${rows[0].name}, ${M.distLabel ? M.distLabel(rows[0]) : `${rows[0].walkMin} min walk`}`
             : `${rows.length === 2 ? 'Two' : 'Three'} close by: ${rows.map((r) => `${r.name}, ${M.distLabel ? M.distLabel(r, { short: true }) : `${r.walkMin} min`}`).join('; ')}. Which one?`;
           if (res.exact) {
             const top = res.results.slice(0, 3);
-            return { ok: true, style: 'brief', brief: briefOf(top), kind, exact: true, venues: top.map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
+            return { ok: true, style: 'brief', brief: briefOf(top), kind, exact: true, ids: top.map((r) => ({ id: r.id, name: r.name })), venues: top.map((r) => `${r.name} (${r.band || '££'}${r.partner ? ', Partner' : ''}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} Hours: ${r.hoursText}`), note: 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". Mention hours only when the place closes within 30 minutes, with "last time I checked".' };
           }
           const nearTop = res.near.slice(0, 3);
-          return { ok: true, style: 'brief', brief: briefOf(nearTop), kind, exact: false, venues: nearTop.map((r) => `${r.name} (${r.band || '££'}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
+          return { ok: true, style: 'brief', brief: briefOf(nearTop), kind, exact: false, ids: nearTop.map((r) => ({ id: r.id, name: r.name })), venues: nearTop.map((r) => `${r.name} (${r.band || '££'}, ${M.distLabel ? M.distLabel(r) : `about ${r.walkMin} min walk`}): ${r.note} · missing: ${r.missing.join(', ')}`), note: 'No exact match nearby. Say so, then offer these nearest places that miss only one filter, saying which one (e.g. "Dogs welcome · vegan options not known").' };
         }
         try { M.revealVenues?.(); } catch (e) {}
         const onWalk = args.near === 'on_walk' && M.trail;
@@ -1362,6 +1373,15 @@
         if (band) { const b = pool.filter((v) => (v.band || '££') === band); if (b.length) pool = b; }
         if (args.good_for) pool = pool.filter((v) => (v.goodFor || []).includes(String(args.good_for).toLowerCase()));
         if (args.open_now) pool = pool.filter((v) => Vv.openNow(v) !== false);
+        // Visitor needs ("I'm coeliac", "vegan", dog, step-free) apply to every
+        // food pick, not only filtered ones (review A1).
+        const needF = UI?.needsFilters?.() || {};
+        let needsNote = '';
+        if (Object.keys(needF).length && A?.venueMatches) {
+          const suits = pool.filter((v) => A.venueMatches(v, needF, arrival));
+          if (suits.length) pool = suits;
+          else needsNote = ` None of these is known to suit the visitor's needs (${Object.keys(needF).join(', ').replace(/_/g, ' ')}). Say so plainly and suggest asking staff before ordering.`;
+        }
         // Open at expected arrival ranks above hours not known; closed ranks last.
         const openRank = (v) => { const o = Vv.openAt ? Vv.openAt(v, arrival) : Vv.openNow(v); return o === true ? 0 : o === null ? 1 : 2; };
         const detourOf = (v) => {
@@ -1378,6 +1398,7 @@
         // Minutes at 60 m/min x 1.3 for straight-line distances, said as "about".
         const mins = (d) => Math.max(1, Math.round((d * 1.3) / 60));
         const nearestMin = ranked.length ? mins(ranked[0].d) : 0;
+        for (const { v } of ranked) nearbyCache.set(v.id, { id: v.id, name: v.n, lat: v.lat, lng: v.lng, kind: 'food', venueId: v.id });
         const far = !onWalk && nearestMin > 12;
         const farNote = far
           ? ` IMPORTANT: the nearest place in Hannah's list is about ${nearestMin} minutes away — too far to walk for food. Do NOT list or recommend these venues as if they were nearby. Say plainly that Hannah's list only covers central Bath and there is nothing close to the visitor's current position in it, then offer to open a maps search for food nearby (call open_in_maps with "restaurants near me" or the kind asked for).`
@@ -1393,11 +1414,12 @@
           nearestMin,
           arrival: M.hm ? M.hm(arrival) : null,
           timeOfDay: tod,
+          ids: ranked.map(({ v }) => ({ id: v.id, name: v.n })),
           venues: ranked.map(({ v, d }) => {
             const h = Vv.hoursAt ? Vv.hoursAt(v, arrival) : { text: Vv.hoursText(v) };
             return `${v.n} (${v.band || '££'}${v.partner ? ', Partner' : ''}, ${onWalk ? `about ${mins(d)} min detour` : (M.distLabel ? M.distLabel(v) : `about ${mins(d)} min walk`)}): ${v.d} Hours: ${h.text}`;
           }),
-          note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best".' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + farNote
+          note: (ranked.length ? 'Describe venues only from this. Never give ratings or review quotes. Partners may be mentioned first but never as "best". To guide the visitor to one, call go_to_nearby with its id from ids.' : 'No venues match. Say so honestly and offer the nearest alternatives without inventing.') + needsNote + farNote
         };
       }
       if (name === 'find_nearby') {
@@ -1482,7 +1504,11 @@
             if (r) { found = r; foundKind = k; break; }
           }
         }
-        if (!found) return { ok: false, error: 'Place not found. Use an id from find_nearby.' };
+        if (!found) {
+          const v = window.AurumVenues?.ready?.() ? window.AurumVenues.all().find((x) => x.id === id) : null;
+          if (v) { found = { id: v.id, name: v.n, lat: v.lat, lng: v.lng, kind: (v.kinds || [])[0] || 'cafe', venueId: v.id }; foundKind = 'food'; }
+        }
+        if (!found) return { ok: false, error: 'Place not found. Use an id from find_nearby or find_food.' };
         if (mode === 'end_walk') {
           UI?.endWalkAndClear?.(via, { silent: true });
           const res = await M.startDetour(foundKind, found);
@@ -1496,7 +1522,7 @@
           stops[prevLeg] = '__detour__';
           const prevById = M.byId.__detour__;
           M.byId.__detour__ = { id: '__detour__', n: found.name, lat: found.lat, lng: found.lng, t: ['detour'], m: 0, p: 0, a: 'detour', s: '', zone: 'centre', layer: 1, detour: true };
-          const ok = await M.applyTrail({ title: prevTrail.title, stops, fixed: 1, preset: prevTrail.preset ? 1 : 0, edited: true, venueId: prevTrail.venue?.id || null, brAfter: prevTrail.brAfter, brMinutes: prevTrail.brMinutes }, true);
+          const ok = await M.applyTrail({ title: prevTrail.title, stops, fixed: 1, noReverse: true, preset: prevTrail.preset ? 1 : 0, edited: true, venueId: prevTrail.venue?.id || null, brAfter: prevTrail.brAfter, brMinutes: prevTrail.brMinutes }, true);
           if (!ok) { if (prevById) M.byId.__detour__ = prevById; else delete M.byId.__detour__; return { ok: false, error: 'Could not replace the next stop.' }; }
           M.trail.origin = prevTrail.origin || M.trail.origin;
           M.walk.leg = prevLeg;
@@ -1573,7 +1599,7 @@
         const snap = await M.removeStop(idx);
         if (!snap) return { ok: false, error: 'Could not remove that stop.' };
         if (snap.last) {
-          UI?.endWalkAndClear?.('last_stop_removed');
+          await (UI?.finishWalkEarly || UI?.endWalkAndClear)?.('last_stop_removed');
           return { ok: true, removed: name, ended: true, stops: [], stopsNow: '', note: 'Say the change in one short line, e.g. "Done, I\'ve taken it off and ended the walk."' };
         }
         UI?.refreshStopList?.();
@@ -1683,7 +1709,7 @@
         try { window.AurumTelemetry?.log('walk_edit', { action: 'skip', stop: snap.name, via, stopsLeft: M.trail.stops.length }); } catch (e) {}
         const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
         if (!next) {
-          UI?.endWalkAndClear?.('last_stop_removed');
+          await (UI?.finishWalkEarly || UI?.endWalkAndClear)?.('last_stop_removed');
           return { ok: true, skipped: snap.name, next: null, ended: true, stopsNow: '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one — that was the last stop, so the walk is finished."' };
         }
         return { ok: true, skipped: snap.name, next, stopsNow: UI?.walkStopsLine?.() || '', note: 'Say the change in one short line, e.g. "Done, we\'ll skip that one."' };
@@ -1702,16 +1728,15 @@
         if (action === 'skip_next') {
           const leg = M.walk.leg;
           if (leg >= M.trail.stops.length) return { ok: false, error: 'The walk is finished.' };
-          const skippedName = M.byId[M.trail.stops[leg]]?.n || '';
-          M.skipped.add(leg);
-          M.walk.leg = leg + 1;
-          M.walk.d = 0;
-          M.drawRoute(); M.drawPins();
-          UI?.renderTrail?.(); UI?.status?.();
-          M.saveWalk?.();
+          // Same path as the Skip button: re-routes from here, keeps the break
+          // and the times right (review B6).
+          const snap = await M.skipCurrent();
+          if (!snap) return { ok: false, error: 'Could not skip that stop.' };
+          const skippedName = snap.name;
+          UI?.refreshStopList?.(); UI?.renderTrail?.(); UI?.status?.();
           const next = M.walk.leg < M.trail.stops.length ? M.byId[M.trail.stops[M.walk.leg]]?.n : null;
           if (!next) {
-            UI?.endWalkAndClear?.('last_stop_removed');
+            await (UI?.finishWalkEarly || UI?.endWalkAndClear)?.('last_stop_removed');
             return { ok: true, action, skipped: skippedName, next: null, ended: true };
           }
           return { ok: true, action, skipped: skippedName, next };

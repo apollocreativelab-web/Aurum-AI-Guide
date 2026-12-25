@@ -38,7 +38,10 @@ function makeMapHarness(opts = {}) {
     AurumVenues: { hoursAt: () => ({ open: true, text: 'open' }) },
     itinerary: () => ({ totals: { totalMinutes: 100, metres: 3600, endsAt: '11:45' }, rows: [] }),
     planDate: () => new Date('2026-12-22T10:00:00'), nowDate: () => new Date('2026-12-19T12:00:00'),
-    sunsetHm: () => '16:03', fmt: (m) => `${Math.floor(m / 60)} hr ${m % 60} min`,
+    sunsetHm: () => '16:03', londonDate: (d) => d,
+    // Review B7: the real check compares finish and sunset as times on the day.
+    endsAfterDark: (it) => it.totals.endsAt > '16:03',
+    fmt: (m) => `${Math.floor(m / 60)} hr ${m % 60} min`,
     async editTrail(stops, o) {
       state.trail = { ...state.trail, stops: stops.slice(), brAfter: o.brAfter ?? state.trail.brAfter, venue: o.venueId ? state.trail.venue : null };
       return true;

@@ -53,13 +53,32 @@
     const m = String(plan.date).match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     const [hh, mm] = String(plan.time || '10:00').split(':').map(Number);
-    return new Date(+m[1], +m[2] - 1, +m[3], hh || 0, mm || 0, 0, 0);
+    return fromLondon(+m[1], +m[2] - 1, +m[3], hh || 0, mm || 0);
   }
-  function sunsetHm(date) {
+  // The moment when Bath's clocks show y-mo-d hh:mm. A planned 10:00 walk
+  // starts at 10:00 Bath time whatever time zone the phone is in (review B1).
+  function fromLondon(y, mo, d, hh, mm) {
+    const want = Date.UTC(y, mo, d, hh, mm);
+    let t = want;
+    for (let k = 0; k < 3; k++) {
+      const l = londonDate(new Date(t));
+      const diff = Date.UTC(l.getFullYear(), l.getMonth(), l.getDate(), l.getHours(), l.getMinutes()) - want;
+      if (!diff) break;
+      t -= diff;
+    }
+    return new Date(t);
+  }
+  function sunsetDate(date) {
     const st = window.AurumSaved?.sunTimes?.(date, BATH_ABBEY.lat, BATH_ABBEY.lng);
     if (!st?.sunset) return null;
-    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), st.sunset.h, st.sunset.m));
-    return hm(d);
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), st.sunset.h, st.sunset.m));
+  }
+  function sunsetHm(date) { const d = sunsetDate(date); return d ? hm(d) : null; }
+  // Compare moments, not "HH:MM" text: a walk ending at 00:30 is after dark
+  // (review B7).
+  function endsAfterDark(it, day) {
+    const sun = day ? sunsetDate(day) : null;
+    return !!(sun && it?.totals?.endsAtDate && it.totals.endsAtDate.getTime() > sun.getTime());
   }
 
   function haversine(a, b) {
@@ -174,6 +193,10 @@
   let skipped = new Set(); // stop indices passed without stopping (item 7)
   let selected = null; // { kind: 'poi'|'venue'|'stop', id } — pin shown bigger/navy while its card is open (session 12)
   let offRouteSince = 0, offRouteShown = false;
+  // A walk is restored within 8 h; the welcome screen uses the same limit (review B4).
+  const WALK_RESTORE_MS = 8 * 3600 * 1000;
+  let aheadHit = null; // { i, n }: fixes in a row at a later stop (review B3)
+  const AHEAD_ACC_MAX = 50;
   let venueReveal = false; // visitor asked for food → show venue pins during a walk
 
   // Venues come from js/venues.js (real venues; demo samples only with ?demo=1).
@@ -644,7 +667,9 @@
     }
     let len = 0, mins = 0;
     const arrivals = [];
-    let clock = nowDate().getTime();
+    // A planned walk is timed from its planned start, so the break's opening
+    // hours are checked for that day and time, not for now.
+    let clock = (planDate(plan) || nowDate()).getTime();
     let brArrive = null;
     legs.forEach((L, i) => {
       const s = byId[ids[i]];
@@ -689,7 +714,7 @@
     walk = { leg: 0, d: 0, run: false, last: 0, startedAt: 0 };
     detour = null; detourPaused = false;
     skipped = new Set();
-    offRouteSince = 0; offRouteShown = false;
+    offRouteSince = 0; offRouteShown = false; aheadHit = null;
     venueReveal = false;
     if (t.source) {
       const req = t.requestedVenue || null;
@@ -780,7 +805,7 @@
     try {
       const w = JSON.parse(localStorage.getItem('aurum-walk') || 'null');
       if (!w || !Array.isArray(w.stops) || !w.stops.length) return null;
-      if (Date.now() - (w.savedAt || 0) > 8 * 3600 * 1000) return null;
+      if (Date.now() - (w.savedAt || 0) > WALK_RESTORE_MS) return null;
       return w;
     } catch (e) { return null; }
   }
@@ -1128,9 +1153,9 @@
     const t = trail;
     const it = itinerary();
     if (!it) return out;
-    const day = t.plan?.date ? planDate(t.plan) : nowDate();
+    const day = londonDate(t.plan?.date ? planDate(t.plan) : nowDate());
     const sun = day ? sunsetHm(day) : null;
-    if (sun && it.totals.endsAt && it.totals.endsAt > sun) out.push({ row: null, text: `Finishes after dark — sunset ${sun}` });
+    if (sun && endsAfterDark(it, day)) out.push({ row: null, text: `Finishes after dark — sunset ${sun}` });
     if (it.totals.totalMinutes > 240) out.push({ row: null, text: `The walk is over 4 hours (${fmt(it.totals.totalMinutes)})` });
     if (t.venue && t.brAfter >= 0) {
       const brRow = it.rows.find((r) => r.type === 'break');
@@ -1246,7 +1271,16 @@
     for (let i = walk.leg; i < trail.stops.length; i++) {
       if (dist(me, byId[trail.stops[i]]) < radius) { hit = i; break; }
     }
-    if (hit < 0) return false;
+    if (hit < 0) { aheadHit = null; return false; }
+    // Jumping ahead to a later stop skips every stop in between, so it needs a
+    // good fix (≤ 50 m) at that stop twice in a row; one wild fix or brushing
+    // past a later stop no longer drops stories (review B3).
+    if (hit > walk.leg && useGps) {
+      if (gpsAccuracy != null && gpsAccuracy > AHEAD_ACC_MAX) return false;
+      if (!aheadHit || aheadHit.i !== hit) { aheadHit = { i: hit, n: 1 }; return false; }
+      if (++aheadHit.n < 2) return false;
+    }
+    aheadHit = null;
     for (let i = walk.leg; i < hit; i++) skipped.add(i);
     walk.leg = hit + 1;
     if (skipped.size) { drawPins(); }
@@ -1467,7 +1501,7 @@
     pendingBreak = false;
     follow = false;
     skipped = new Set();
-    offRouteSince = 0; offRouteShown = false;
+    offRouteSince = 0; offRouteShown = false; aheadHit = null;
     lastApplyError = null;
     window.AurumNav?.reset();
     venueReveal = false;
@@ -1536,10 +1570,11 @@
       rows.push({ type: 'return', to: t.startLabel || 'the start', arrive: hm(round5(new Date(clock))), minutes: returnMin });
     }
     const totalMinutes = Math.round(walkMinutes + stayMinutes);
-    const endsAt = hm(round5(new Date(start.getTime() + totalMinutes * 60000)));
+    const endsAtDate = round5(new Date(start.getTime() + totalMinutes * 60000));
+    const endsAt = hm(endsAtDate);
     return {
       rows,
-      totals: { walkMinutes: Math.round(walkMinutes), metres: Math.round(metres), stayMinutes: Math.round(stayMinutes), totalMinutes, endsAt, returnMin },
+      totals: { walkMinutes: Math.round(walkMinutes), metres: Math.round(metres), stayMinutes: Math.round(stayMinutes), totalMinutes, endsAt, endsAtDate, returnMin },
       started: walk.leg > 0 || walk.d > 0
     };
   }
@@ -1695,7 +1730,7 @@
     byId.__detour__ = target;
     const stops = [...trail.stops.slice(0, walk.leg), '__detour__', ...trail.stops.slice(walk.leg)];
     const ok = await applyTrail({
-      title: trail.title, stops, fixed: 1, preset: trail.preset ? 1 : 0, edited: true,
+      title: trail.title, stops, fixed: 1, noReverse: true, preset: trail.preset ? 1 : 0, edited: true,
       venueId: trail.venue?.id || null, brAfter: trail.brAfter, brMinutes: trail.brMinutes,
       loop: trail.loop, plan: trail.plan, start: trail.plan?.start || (trail.startLabel ? { label: trail.startLabel, lat: trail.origin.lat, lng: trail.origin.lng, kind: trail.startKind || 'station' } : undefined)
     }, true);
@@ -1861,7 +1896,7 @@
   // Expose
   window.AurumMap = {
     map, byId, S, V, START, STATION_ID, isStationQuery, dist, fmt, km, walkMin, esc, normId, itinerary, walkSummary, walkThumb, nowDate, hm, londonDate, breakKindFor, BREAK_MIN, isTeaOnly, isTeaTime, distLabel, FAR_WALK_M, FAR_BATH_M,
-    STARTS, startById, defaultLoop, planDate, sunsetHm, setLoop, startFromHere, checkReturnArrival,
+    WALK_RESTORE_MS, STARTS, startById, defaultLoop, planDate, fromLondon, sunsetHm, sunsetDate, endsAfterDark, setLoop, startFromHere, checkReturnArrival,
     get lastApplyError() { return lastApplyError; },
     get venues() { return window.AurumVenues?.ready?.() ? window.AurumVenues.all() : []; },
     get trail() { return trail; },

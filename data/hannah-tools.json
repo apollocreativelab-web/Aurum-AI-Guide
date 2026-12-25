@@ -88,7 +88,7 @@
       {
         "name": "guide_to_place",
         "behavior": "BLOCKING",
-        "description": "Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place. If the place they name matches a landmark in the list even partially (e.g. \"Combe Down\" matches \"Combe Down & the Tunnels\"), use this tool — not open_in_maps.",
+        "description": "Guide the visitor straight to one place from their current position, adding interesting places directly on the path. Use when they ask to be taken or guided to a specific place. If the place they name matches a landmark in the list even partially (e.g. \"Combe Down\" matches \"Combe Down & the Tunnels\"), use this tool — not open_in_maps. A café or restaurant name from find_food also works here, but go_to_nearby with its id is better.",
         "parameters": {
           "type": "OBJECT",
           "properties": {
@@ -161,7 +161,7 @@
       {
         "name": "find_food",
         "behavior": "BLOCKING",
-        "description": "Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. Mention hours only when the place closes within 30 minutes, with \"last time I checked\".",
+        "description": "Find real cafés, lunch and dinner places in Bath. Use whenever the visitor asks for food, coffee, lunch, dinner, afternoon tea or a break. Returns up to 3 venues with exact name, price band, walking minutes or detour, description, hours at the expected arrival time and partner flag. Results include ids: when the visitor wants to go to one, call go_to_nearby with its id. Describe venues ONLY from what this returns. Never give star ratings, review scores or quotes, or say what other visitors think. Mention hours only when the place closes within 30 minutes, with \"last time I checked\".",
         "parameters": {
           "type": "OBJECT",
           "properties": {
@@ -293,13 +293,13 @@
       {
         "name": "go_to_nearby",
         "behavior": "BLOCKING",
-        "description": "Switch to another nearby option returned by find_nearby, or add a food/coffee stop to the walk. mode: detour (temporary stop before the next stop), replace_next (replace the next stop), end_walk (end the walk and route to the place).",
+        "description": "Switch to another nearby option returned by find_nearby, or go to a café, pub or restaurant returned by find_food (add it to the walk, or go straight there). mode: detour (temporary stop before the next stop), replace_next (replace the next stop), end_walk (end the walk and route to the place).",
         "parameters": {
           "type": "OBJECT",
           "properties": {
             "id": {
               "type": "STRING",
-              "description": "The id of the place from find_nearby"
+              "description": "The id of the place from find_nearby or find_food (the ids list)"
             },
             "mode": {
               "type": "STRING",

@@ -106,28 +106,30 @@ test('session 18: noNote skips the Hannah note (button end closes the call itsel
 test('session 18: every end path calls endWalkAndClear', () => {
   assert.ok(app.includes("endWalkAndClear('button', { noNote: true })"), 'endWalk uses endWalkAndClear');
   assert.ok(app.includes("endWalkAndClear('button', { silent: true })"), 'getting_back ends the walk first');
-  assert.ok(app.includes("endWalkAndClear('last_stop_removed')"), 'last stop removed/skipped ends the walk');
+  // Review B5: the last stop goes through finishWalkEarly (end card, then clear).
+  assert.ok(app.includes("finishWalkEarly('last_stop_removed')") && /async function finishWalkEarly[\s\S]{0,400}endWalkAndClear\(via\)/.test(app), 'last stop removed/skipped ends the walk');
   assert.ok(app.includes("endWalkAndClear('finished', { silent: true, keepEndCard: true })"), 'end-of-walk card clears the walk');
   assert.ok(map.includes("window.AurumUI?.endWalkAndClear?.('replaced', { silent: true })"), 'replacing a walk clears the old one');
   assert.ok(live.includes("UI?.endWalkAndClear?.(via)"), 'clear_walk / walk_control end_walk');
   assert.ok(live.includes("UI?.endWalkAndClear?.(via, { silent: true })"), 'go_to_nearby end_walk');
-  assert.ok(live.includes("UI?.endWalkAndClear?.('last_stop_removed')"), 'voice last stop removed/skipped');
+  assert.ok(live.includes("(UI?.finishWalkEarly || UI?.endWalkAndClear)?.('last_stop_removed')"), 'voice last stop removed/skipped');
   assert.ok(!live.includes('M.stopWalk()'), 'no direct stopWalk left in live.js');
   assert.ok(app.includes('endWalkAndClear,'), 'endWalkAndClear exported on AurumUI');
 });
 
 test('session 18: new walks replace the old one; internal rebuilds do not', () => {
   assert.ok(app.includes("await M.applyTrail(r, false, { replace: true })"), 'build replaces');
-  assert.ok(app.includes("await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset' }, false, { replace: true })"), 'pickPreset replaces');
+  assert.ok(app.includes("await M.applyTrail({ ...p, fixed: 1, preset: 1, source: 'preset', ...(pp ? planAsTrail(pp) : {}) }, false, { replace: true })"), 'pickPreset replaces');
   assert.ok(app.includes("M.applyTrail(w, false, { replace: true })"), 'offline walk replaces');
   assert.ok(map.includes("return applyTrail({ title: 'To ' + target.n, stops, fixed: 1, br: null }, true, { replace: true })"), 'guideTo replaces');
   assert.ok(live.includes('}, true, { replace: true });'), 'show_walk replaces');
-  assert.ok(app.includes("await M.applyTrail({ title: M.trail.title, stops: [...M.trail.stops], venueId: v.id, brAfter: M.trail.brAfter, edited: true }, true);"), 'addVenueBreak does not replace');
+  // Review batch 2: addVenueBreak edits the walk in place (keeps progress).
+  assert.ok(app.includes('M.editTrail([...M.trail.stops], { venueId: v.id'), 'addVenueBreak does not replace');
 });
 
 test('session 18: removing the last stop ends the walk; stop list shows the remove button', () => {
   assert.ok(map.includes('if (trail.stops.length <= 1) return { ...snap, name, kind: \'stop\', index, last: true };'), 'removeStop flags the last stop');
-  assert.ok(app.includes('if (snap.last) { endWalkAndClear(\'last_stop_removed\'); return; }'), 'stop list ends on last stop');
+  assert.ok(app.includes('if (snap.last) { await finishWalkEarly(\'last_stop_removed\'); return; }'), 'stop list ends on last stop');
   assert.ok(!app.includes('t.stops.length > 1 ? `<button type="button" class="sl-btn sl-x"'), 'remove button shown for the last stop too');
   assert.ok(!app.includes('A walk needs at least one stop</div>'), 'no "needs at least one stop" hint');
   assert.ok(live.includes('if (snap.last) {'), 'voice remove_stop handles the last stop');
